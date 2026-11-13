@@ -8,6 +8,16 @@ page](https://github.com/mydevmachine/devmachine/releases).
 
 To get the latest version, see [Upgrade](upgrade.md).
 
+## App v0.12.1 — 2026-11-13
+
+### Fixed
+
+- Clicking a tab in the strip above the terminal did nothing, or worked
+  once and then stopped until you clicked the terminal. The strip sits
+  under the window's title bar, which took the click. Each tab, its × and
+  the + now take their own clicks, and a right click on a tab offers Close.
+  The empty part of the strip still moves the window.
+
 ## App v0.12.0 — 2026-11-05
 
 ### Changed
