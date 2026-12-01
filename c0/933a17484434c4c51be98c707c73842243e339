@@ -1,0 +1,41 @@
+SURFACE.txt
+  s_18f1c106805a76::t_06e17f992e2dc3 104
+docs/concepts/widgets.md
+  s_18f1c106805a76::t_dc33b262df83b2 85-87
+docs/how-it-works/home-has-pages.md
+  s_18f1c106805a76::t_3268f27a48cf8f 1-39
+docs/index.md
+  s_18f1c106805a76::t_5744542cdc47be 176
+docs/reference/commands.md
+  s_18f1c106805a76::t_c076a7f603b19f 741-742,745-746,749-756
+internal/commands/widgets.go
+  s_18f1c106805a76::t_89fd2688f38417 37
+internal/commands/widgets_board.go
+  s_18f1c106805a76::t_1be9d1348abf74 18,28,56-59,78,144,146,152,199,216-219,221,223,234,236,241,273,336-362,366,369-371
+internal/commands/widgets_pages.go
+  s_18f1c106805a76::t_d4a84796c6ea7b 1-46
+internal/commands/widgets_pages_test.go
+  s_18f1c106805a76::t_1e00195d0bb2ef 1-121
+internal/commands/widgets_set.go
+  s_18f1c106805a76::t_6a2700f748b5ad 24,47-50,52,54,86,94
+internal/commands/widgets_validate.go
+  s_18f1c106805a76::t_22bbeed471e0cc 253-257
+internal/widgets/board.go
+  s_18f1c106805a76::t_0997df2936186e 110-157,240
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "c0933a17484434c4c51be98c707c73842243e339",
+  "prompts": {},
+  "sessions": {
+    "s_18f1c106805a76": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "87e4db45-66e0-4b27-8e39-a5dbbe1efb9d",
+        "model": "claude-fable-5-2"
+      },
+      "human_author": "Djalma Araujo <djalma@nossomos.cc>"
+    }
+  }
+}
