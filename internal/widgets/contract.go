@@ -70,9 +70,10 @@ const (
 
 // The control views: a tile to press instead of an output to read.
 const (
-	ViewButton  = "button"
-	ViewToggle  = "toggle"
-	ViewButtons = "buttons"
+	ViewButton   = "button"
+	ViewToggle   = "toggle"
+	ViewButtons  = "buttons"
+	ViewLauncher = "launcher"
 )
 
 // The types a source or view field takes, as the contract names them.
@@ -505,6 +506,13 @@ func CurrentContract() Contract {
 			ViewButtons: {Accepts: []string{AcceptsKind + SourceNone}, Fields: map[string]Field{
 				"buttons": {Type: FieldList, Required: true, Min: 1, Max: 12, Fields: gridButton},
 				"columns": {Type: FieldInt, Min: 1, Max: 6},
+			}},
+			ViewLauncher: {Accepts: []string{AcceptsKind + SourceNone}, Fields: map[string]Field{
+				"icon":      {Type: FieldString},
+				"label":     {Type: FieldString},
+				"url":       {Type: FieldURL},
+				"workspace": {Type: FieldString},
+				"session":   {Type: FieldString},
 			}},
 		},
 		SourceKinds: []string{SourceProvider, SourceCommand, SourceURL, SourcePrompt, SourceSession, SourceNone},

@@ -181,8 +181,8 @@ these when something behaves in a way that surprises you.
   checks never runs on a timer.
 - [Control widgets](how-it-works/control-widgets.md) — why a button is a
   view over a manual command, why a toggle keeps its two commands in the
-  view, why a grid sits on a source that reads nothing, and why one approval
-  covers every command a widget can run.
+  view, why a grid sits on a source that reads nothing, why a launcher
+  never asks, and why one approval covers every command a widget can run.
 - [Updating](how-it-works/updating.md) — why `update` stops before your
   machines, hands over to the new CLI, and goes through Homebrew when
   Homebrew installed it.

@@ -285,6 +285,7 @@ outputs each view takes; a view that cannot draw the source is refused.
 | `button` | a `command` source with `every: manual`; a press runs it | `icon`, `label`, `hold` (true: it runs only after a one second hold) |
 | `toggle` | `text`, `number`, `json`: the state, on or off | `turn_on`, `turn_off` (both required), `is_on` rule, `value`, `icon`, `label` |
 | `buttons` | nothing: it sits on `source: {kind: none}` | `buttons` (1 to 12, each `label`, `icon`, `hold` and a command), `columns` (1–6) |
+| `launcher` | nothing: it sits on `source: {kind: none}` | one of `url`, `workspace` + `session`, `session`, `workspace`; `icon`, `label` |
 
 **Picking a value out of JSON.** With `parse: json`, `number`, `gauge`,
 `status` and `sparkline` need `value`, a template naming a field:
@@ -299,7 +300,7 @@ that holds picks the colour; none holding means failing.
 `{{item}}` is the whole item; `{{item.name}}` reads a field of a JSON
 item. `title` is `{{item}}` unless you set it.
 
-**Control views.** `button`, `toggle` and `buttons` are a tile to press, not an output
+**Control views.** `button`, `toggle`, `buttons` and `launcher` are a tile to press, not an output
 to read: the whole widget is the control, with no title row. `icon` is an SF Symbol name
 (`play.fill` unless you set it; a name the system does not have draws the
 default) and `label` is the widget's title unless you set it. The tile
@@ -370,6 +371,26 @@ what a finger can hit.
 ```
 
 One approval covers every button, with its label and its `hold`.
+
+**Launcher.** A tile that opens something and runs nothing, so it never
+waits for approval. It opens one of:
+
+- `url`: a web page, in your default browser. Only `http://` and
+  `https://` addresses are taken.
+- `workspace` and `session`: that session of that workspace, in the app.
+- `session` alone: a session on your own computer.
+- `workspace` alone: the workspace's sessions, side by side.
+
+```yaml
+- id: status
+  title: Status page
+  source: {kind: none}
+  view: {kind: launcher, icon: safari, url: "https://example.com/status"}
+  frame: {x: 720, y: 24, w: 160, h: 160}
+  size: small
+```
+
+A launcher takes no template: it names one thing to open.
 
 **Web.** The page is loaded in a private browser store that keeps no
 cookies between launches, and reloaded on `every`. `source.parse` does
@@ -662,6 +683,7 @@ A package declares providers in its `package.yml`; a widget names one `<package>
 | `button` | `kind:command` | canvas, stack, tabs | `hold` bool, default `false`; `icon` string; `label` string |
 | `buttons` | `kind:none` | canvas, stack, tabs | `buttons` list, required, min 1, max 12 (`args` list; `hold` bool, default `false`; `icon` string; `label` string, required; `run` string, required; `shell` bool, default `false`; `target` target, default `local`; `timeout` duration, default `30s`, max 10m); `columns` int, min 1, max 6 |
 | `gauge` | `number`, `json` | canvas, stack, tabs | `crit` number; `max` number, default `100`; `min` number, default `0`; `unit` string; `value` template; `warn` number |
+| `launcher` | `kind:none` | canvas, stack, tabs | `icon` string; `label` string; `session` string; `url` url; `workspace` string |
 | `list` | `lines`, `json` | canvas, stack, tabs; grows with its content | `item` object (`link` template; `status` template; `subtitle` template; `title` template, default `{{item}}`) |
 | `markdown` | `text` | canvas, stack, tabs; grows with its content | none |
 | `number` | `number`, `json`, `app/open-pull-requests` | any layout; grows with its content | `format` enum, plain/percent/bytes/duration, default `plain`; `hide_zero` bool, default `false`; `unit` string; `value` template |

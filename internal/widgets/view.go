@@ -2,6 +2,7 @@ package widgets
 
 import (
 	"fmt"
+	"net/url"
 	"regexp"
 	"slices"
 	"strings"
@@ -11,29 +12,32 @@ import (
 
 // ViewRef is how a widget is drawn: a view, and the fields that view takes.
 type ViewRef struct {
-	Kind     string    `yaml:"kind" json:"kind"`
-	Wrap     *bool     `yaml:"wrap,omitempty" json:"wrap,omitempty"`
-	Tail     int       `yaml:"tail,omitempty" json:"tail,omitempty"`
-	Unit     string    `yaml:"unit,omitempty" json:"unit,omitempty"`
-	Format   string    `yaml:"format,omitempty" json:"format,omitempty"`
-	HideZero *bool     `yaml:"hide_zero,omitempty" json:"hide_zero,omitempty"`
-	Value    string    `yaml:"value,omitempty" json:"value,omitempty"`
-	Min      any       `yaml:"min,omitempty" json:"min,omitempty"`
-	Max      any       `yaml:"max,omitempty" json:"max,omitempty"`
-	Warn     any       `yaml:"warn,omitempty" json:"warn,omitempty"`
-	Crit     any       `yaml:"crit,omitempty" json:"crit,omitempty"`
-	OK       any       `yaml:"ok,omitempty" json:"ok,omitempty"`
-	Zoom     any       `yaml:"zoom,omitempty" json:"zoom,omitempty"`
-	Border   *bool     `yaml:"border,omitempty" json:"border,omitempty"`
-	Icon     string    `yaml:"icon,omitempty" json:"icon,omitempty"`
-	Label    string    `yaml:"label,omitempty" json:"label,omitempty"`
-	Hold     *bool     `yaml:"hold,omitempty" json:"hold,omitempty"`
-	IsOn     any       `yaml:"is_on,omitempty" json:"is_on,omitempty"`
-	TurnOn   *Action   `yaml:"turn_on,omitempty" json:"turn_on,omitempty"`
-	TurnOff  *Action   `yaml:"turn_off,omitempty" json:"turn_off,omitempty"`
-	Buttons  []Button  `yaml:"buttons,omitempty" json:"buttons,omitempty"`
-	Columns  any       `yaml:"columns,omitempty" json:"columns,omitempty"`
-	Item     *ListItem `yaml:"item,omitempty" json:"item,omitempty"`
+	Kind      string    `yaml:"kind" json:"kind"`
+	Wrap      *bool     `yaml:"wrap,omitempty" json:"wrap,omitempty"`
+	Tail      int       `yaml:"tail,omitempty" json:"tail,omitempty"`
+	Unit      string    `yaml:"unit,omitempty" json:"unit,omitempty"`
+	Format    string    `yaml:"format,omitempty" json:"format,omitempty"`
+	HideZero  *bool     `yaml:"hide_zero,omitempty" json:"hide_zero,omitempty"`
+	Value     string    `yaml:"value,omitempty" json:"value,omitempty"`
+	Min       any       `yaml:"min,omitempty" json:"min,omitempty"`
+	Max       any       `yaml:"max,omitempty" json:"max,omitempty"`
+	Warn      any       `yaml:"warn,omitempty" json:"warn,omitempty"`
+	Crit      any       `yaml:"crit,omitempty" json:"crit,omitempty"`
+	OK        any       `yaml:"ok,omitempty" json:"ok,omitempty"`
+	Zoom      any       `yaml:"zoom,omitempty" json:"zoom,omitempty"`
+	Border    *bool     `yaml:"border,omitempty" json:"border,omitempty"`
+	Icon      string    `yaml:"icon,omitempty" json:"icon,omitempty"`
+	Label     string    `yaml:"label,omitempty" json:"label,omitempty"`
+	Hold      *bool     `yaml:"hold,omitempty" json:"hold,omitempty"`
+	IsOn      any       `yaml:"is_on,omitempty" json:"is_on,omitempty"`
+	TurnOn    *Action   `yaml:"turn_on,omitempty" json:"turn_on,omitempty"`
+	TurnOff   *Action   `yaml:"turn_off,omitempty" json:"turn_off,omitempty"`
+	Buttons   []Button  `yaml:"buttons,omitempty" json:"buttons,omitempty"`
+	Columns   any       `yaml:"columns,omitempty" json:"columns,omitempty"`
+	URL       string    `yaml:"url,omitempty" json:"url,omitempty"`
+	Workspace string    `yaml:"workspace,omitempty" json:"workspace,omitempty"`
+	Session   string    `yaml:"session,omitempty" json:"session,omitempty"`
+	Item      *ListItem `yaml:"item,omitempty" json:"item,omitempty"`
 }
 
 // Action is one command a control view runs on a press. It takes what a
@@ -182,6 +186,9 @@ func checkViewFields(v ViewRef, node *yaml.Node, view View, s Source, output str
 	if v.Kind == ViewButton {
 		checkButton(s, at)
 	}
+	if v.Kind == ViewLauncher {
+		checkLauncher(v, at)
+	}
 	if v.Kind == ViewButtons {
 		checkButtons(v, node, view, scope, c, at)
 	}
@@ -282,6 +289,29 @@ func checkButtons(v ViewRef, node *yaml.Node, view View, scope sourceScope, c Co
 		if n, ok := floatOf(v.Columns); !ok || n != float64(int(n)) || int(n) < intOf(f.Min) || int(n) > intOf(f.Max) {
 			at("view.columns", "view.columns %v is outside %v to %v", v.Columns, f.Min, f.Max)
 		}
+	}
+}
+
+// checkLauncher checks what a launcher opens: one thing, named outright,
+// and for an address a web page only. A launcher runs nothing.
+func checkLauncher(v ViewRef, at reporter) {
+	address, workspace, session := strings.TrimSpace(v.URL), strings.TrimSpace(v.Workspace), strings.TrimSpace(v.Session)
+	for _, f := range []struct{ name, value string }{{"url", address}, {"workspace", workspace}, {"session", session}} {
+		if template.MatchString(f.value) {
+			at("view."+f.name, "view.%s cannot hold a template: it names one thing to open", f.name)
+			return
+		}
+	}
+	switch {
+	case address != "" && (workspace != "" || session != ""):
+		at("view.url", "view.url opens a web page, so the launcher takes no workspace or session beside it")
+	case address != "":
+		parsed, err := url.Parse(address)
+		if err != nil || (parsed.Scheme != "http" && parsed.Scheme != "https") || parsed.Host == "" {
+			at("view.url", "view.url %q starts with http:// or https://", address)
+		}
+	case workspace == "" && session == "":
+		at("view", "a launcher view needs something to open: view.url, view.workspace, or view.session (with view.workspace, or alone for a session on this Mac)")
 	}
 }
 

@@ -342,3 +342,50 @@ func TestEachGridRuleReportsItsOwnProblem(t *testing.T) {
 		})
 	}
 }
+
+const launcherWidget = `format: 1
+name: status
+summary: Opens the status page.
+requires: {engine: ">= 1.8"}
+fits: [canvas]
+source: {kind: none}
+view: {kind: launcher, icon: safari, label: Status, url: "https://example.com/status"}
+sizes: [small]
+default_size: small
+`
+
+func TestALauncherOpensAPageASessionOrAWorkspace(t *testing.T) {
+	opens := `url: "https://example.com/status"`
+	for _, view := range []string{opens, "workspace: alice, session: main", "session: notes", "workspace: alice"} {
+		w, problems := Load(writeWidget(t, t.TempDir(), "status", edited(t, launcherWidget, opens, view)))
+		if len(problems) != 0 {
+			t.Fatalf("%s: %v", view, problems)
+		}
+		if WidgetRunsCode(w) {
+			t.Fatalf("%s: a launcher runs nothing", view)
+		}
+	}
+}
+
+func TestALauncherOpensOneThingAndOnlyAWebAddress(t *testing.T) {
+	opens := `url: "https://example.com/status"`
+	cases := []struct{ name, view, want string }{
+		{"empty", `url: ""`, "a launcher view needs something to open"},
+		{"a file", `url: "file:///etc/passwd"`, `view.url "file:///etc/passwd" starts with http:// or https://`},
+		{"no scheme", "url: example.com", `view.url "example.com" starts with http:// or https://`},
+		{"no host", `url: "https://"`, `view.url "https://" starts with http:// or https://`},
+		{"two things", opens + ", session: main", "view.url opens a web page, so the launcher takes no workspace or session beside it"},
+		{"a template", `workspace: "{{context.workspace}}"`, "view.workspace cannot hold a template: it names one thing to open"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			_, problems := Load(writeWidget(t, t.TempDir(), "status", edited(t, launcherWidget, opens, tc.view)))
+			if len(problems) != 1 || !strings.Contains(problems[0].Message, tc.want) {
+				t.Fatalf("want one problem containing %q, got %v", tc.want, problems)
+			}
+			if problems[0].Line == 0 {
+				t.Fatalf("the problem names no line: %v", problems[0])
+			}
+		})
+	}
+}

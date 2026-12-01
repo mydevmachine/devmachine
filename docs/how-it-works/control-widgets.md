@@ -108,6 +108,28 @@ reads its data. The view holds the two a press can run.
 - **An override of `every` is refused** for a grid and for a button: they
   run when pressed, and at no other time.
 
+## A launcher
+
+```yaml
+- id: status
+  title: Status page
+  source: {kind: none}
+  view: {kind: launcher, url: "https://example.com/status"}
+```
+
+A launcher opens a web page, a session or a workspace. It runs no command.
+
+- **Why it never asks.** Approval is for what runs. A launcher only takes
+  you where you could go by hand: a page in your browser, a session you
+  could click in the sidebar.
+- **Why only `http` and `https`.** An address is handed to the system to
+  open. A `file:` address, or one of the many schemes that start an app
+  with arguments, would make "it runs nothing" untrue. So anything but a
+  web address is refused when the board is read, not when the tile is
+  pressed.
+- **Why no template.** A launcher names one thing. The session widget is
+  the one that follows the session you are in.
+
 ## Approval
 
 A button written in a board waits for "Allow" like any command written in
@@ -143,3 +165,10 @@ is approved with its `label` and its `hold`, at its place in the list.
   command. So relabelling, reordering, adding or removing a button, or
   dropping a `hold`, asks again.
 - A button's `icon` and the grid's `columns` never ask again.
+
+## Engine
+
+These views and the `none` source kind are part of engine 1.8, the same
+way `border` on the web view is. An app or a CLI built before them refuses
+a board that uses them, naming the view or the kind it does not know, and
+keeps the last layout it could read.
