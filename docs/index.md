@@ -160,6 +160,9 @@ these when something behaves in a way that surprises you.
 - [Why widgets come from packages](how-it-works/widgets-come-from-packages.md)
   — why there is no other source, when a widget is available, and why the
   app has no built-in copy.
+- [Themes come from packages](how-it-works/themes-come-from-packages.md)
+  — where to put a look of your own, why the app carries three itself, and
+  why a theme needs no approval.
 - [Why a widget an agent wrote waits for you](how-it-works/why-an-agent-written-widget-waits.md)
   — which board widgets ask before they run, what you approve, and where
   the answer is kept.
@@ -199,6 +202,9 @@ these when something behaves in a way that surprises you.
   how to make a private network reachable through a package.
 - [The widget format](reference/widget-format.md) — how to write a
   `widget.yml` and a board, and what the engine offers.
+- [The theme format](reference/theme-format.md) — how to write a theme:
+  the colour tokens, radii, terminal and syntax colours, and the contrast
+  rules.
 - [Settings](reference/settings.md) — every option the built-in packages
   accept.
 - [App keyboard shortcuts](reference/app-keyboard-shortcuts.md) — every
