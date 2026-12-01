@@ -165,6 +165,16 @@ func TestAButtonLoadsOverAManualCommand(t *testing.T) {
 	}
 }
 
+func TestAButtonMayAskToBeHeld(t *testing.T) {
+	w, problems := Load(writeWidget(t, t.TempDir(), "say", edited(t, buttonWidget, "label: Say hello", "label: Say hello, hold: true")))
+	if len(problems) != 0 {
+		t.Fatal(problems)
+	}
+	if w.View.Hold == nil || !*w.View.Hold {
+		t.Fatalf("got %+v", w.View)
+	}
+}
+
 func TestAButtonRunsOnlyWhenPressed(t *testing.T) {
 	cases := []struct {
 		name  string
@@ -175,7 +185,7 @@ func TestAButtonRunsOnlyWhenPressed(t *testing.T) {
 		{"over a stream", []string{"every: manual", "mode: stream"}, "a stream runs all the time: remove source.mode"},
 		{"over a url", []string{"{kind: command, run: say, args: [hello], every: manual}", "{kind: url, url: https://example.com, every: 60s}"},
 			`view.kind "button" takes kind:command, and this url source gives status`},
-		{"unknown key", []string{"label: Say hello", "colour: red"}, "view.colour is not a field of the button view: it takes kind, icon, label"},
+		{"unknown key", []string{"label: Say hello", "colour: red"}, "view.colour is not a field of the button view: it takes kind, hold, icon, label"},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {

@@ -36,6 +36,21 @@ view, and one rule: the source says `every: manual`.
 - **The answer is not thrown away.** A tile at least 150 points high shows
   the first line the command printed under its label.
 
+## A button you have to hold
+
+```yaml
+view: {kind: button, icon: trash.fill, label: Empty trash, hold: true}
+```
+
+`hold: true` makes the tile run only after it was held for one second. It
+fills from the left while it is held, and letting go early runs nothing.
+
+- **Why.** A finger on a touch display lands in the wrong place now and
+  then. For "say hello" that costs nothing. For a command that ends or
+  removes something, one stray touch must not be enough.
+- **Why a field and not a second view.** It is the same tile over the same
+  command. Only how it is pressed changes, so it is one word in the view.
+
 ## Approval
 
 A button written in a board waits for "Allow" like any command written in
@@ -43,3 +58,8 @@ a board: see
 [why a widget an agent wrote waits for you](why-an-agent-written-widget-waits.md).
 The approval is about what runs, so changing the icon or the label does
 not ask again.
+
+`hold` is the exception, and it is part of what you approve. An agent that
+can write the board could otherwise take the hold off a button you
+approved as "held", and nothing would ask you. Removing `hold: true`, or
+adding it, asks again.

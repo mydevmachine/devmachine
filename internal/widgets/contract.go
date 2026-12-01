@@ -467,6 +467,7 @@ func CurrentContract() Contract {
 				"tail": tail,
 			}},
 			ViewButton: {Accepts: []string{AcceptsKind + SourceCommand}, Fields: map[string]Field{
+				"hold":  {Type: FieldBool, Default: false},
 				"icon":  {Type: FieldString},
 				"label": {Type: FieldString},
 			}},

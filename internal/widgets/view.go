@@ -26,6 +26,7 @@ type ViewRef struct {
 	Border   *bool     `yaml:"border,omitempty" json:"border,omitempty"`
 	Icon     string    `yaml:"icon,omitempty" json:"icon,omitempty"`
 	Label    string    `yaml:"label,omitempty" json:"label,omitempty"`
+	Hold     *bool     `yaml:"hold,omitempty" json:"hold,omitempty"`
 	Item     *ListItem `yaml:"item,omitempty" json:"item,omitempty"`
 }
 
