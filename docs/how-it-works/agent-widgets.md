@@ -13,6 +13,7 @@ or a board that uses one validates.
 | Widget | Provider and view | Grows | What it shows |
 | --- | --- | --- | --- |
 | `devmachine-app/agent-approvals` | `app/agent-approvals`, `app.agent-approvals` | yes | The sessions waiting for you, oldest first, with their options to answer |
+| `devmachine-app/agent-sessions` | `app/agent-sessions`, `app.agent-sessions` | yes | Every agent session with its state: waiting for you, working, turn ended or idle |
 
 Each view is drawn on Home only (`layouts: [canvas]`).
 
@@ -65,6 +66,15 @@ seconds later.
   stray touch looks like. A second tap on the armed option does nothing.
 - **Why a turn that ended has no buttons.** It asks in prose and expects
   prose back. A press on the row opens the session in the main window.
+
+## Why the sessions widget has four states
+
+An agent's screen says one of three things: it works, it asks, or it does
+neither. A turn that ended is split in two. One that ends on a question
+waits for you and is listed first; one that only reports is "Turn ended",
+done but not asking. That is the rule the approvals widget and the All in
+one page use to decide what is a card, so the count of waiting sessions is
+the same everywhere.
 
 ## Why it reads only while you can see it
 

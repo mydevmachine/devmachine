@@ -429,6 +429,7 @@ func CurrentContract() Contract {
 				map[string]string{"pull_requests": "list", "owners": "list", "error": "string?"}),
 			"app/usage-panel":     appProvider(map[string]Arg{}, map[string]string{"harnesses": "list"}),
 			"app/agent-approvals": appProvider(map[string]Arg{}, map[string]string{"waiting": "list"}),
+			"app/agent-sessions":  appProvider(map[string]Arg{}, map[string]string{"sessions": "list"}),
 		},
 		PackageProvider: PackageProviderRules{
 			Name:     "<package>/<command>",
@@ -461,6 +462,7 @@ func CurrentContract() Contract {
 			"app.pull-requests-panel": {Accepts: []string{"app/pull-requests-panel"}, Layouts: []string{LayoutTabs, LayoutCanvas, LayoutStack}},
 			"app.usage-panel":         {Accepts: []string{"app/usage-panel"}, Layouts: []string{LayoutTabs}},
 			"app.agent-approvals":     {Accepts: []string{"app/agent-approvals"}, Layouts: []string{LayoutCanvas}, Grows: true},
+			"app.agent-sessions":      {Accepts: []string{"app/agent-sessions"}, Layouts: []string{LayoutCanvas}, Grows: true},
 			"text": {Accepts: []string{ParseText, ParseLines, ParseANSI}, Fields: map[string]Field{
 				"wrap": {Type: FieldBool, Default: true},
 				"tail": tail,

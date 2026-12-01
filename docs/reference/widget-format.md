@@ -775,6 +775,7 @@ An entry with a `type` may also set `every` every; `title` string on a board: th
 | Provider | Arguments | Context it needs | Minimum `every` | Returns |
 | --- | --- | --- | --- | --- |
 | `app/agent-approvals` | none | none | 5s | `waiting` list |
+| `app/agent-sessions` | none | none | 5s | `sessions` list |
 | `app/brand` | none | none | 5s | `mark` string |
 | `app/clock` | none | none | 5s | `date` string, `host` string, `time` string |
 | `app/harness-usage` | `harness` string, required | none | 5s | `error` string?, `harness` string, `windows` list |
@@ -809,6 +810,7 @@ A package declares providers in its `package.yml`; a widget names one `<package>
 | View | Draws | Drawn in | Fields besides `kind` |
 | --- | --- | --- | --- |
 | `app.agent-approvals` | `app/agent-approvals` | canvas; grows with its content | none |
+| `app.agent-sessions` | `app/agent-sessions` | canvas; grows with its content | none |
 | `app.ask` | `app/session-ask` | stack; grows with its content | none |
 | `app.brand` | `app/brand` | slot | none |
 | `app.clock` | `app/clock` | canvas, stack, tabs | none |
