@@ -1,0 +1,85 @@
+# Dashboard widgets
+
+A `number` widget shows a number. A dashboard widget shows what you wanted
+to know about it: did it move, how far is it from the limit, was it up all
+day. Each one is still a `source` and a `view`, written in a board or
+shipped in a package. Only the view is new, so anything that can feed a
+`number` can feed these: a command here or on a machine, an address, a
+package's own command.
+
+## Where the past comes from
+
+A stat card compares the value now with an older one, and something has to
+remember the older one.
+
+- **The app remembers, not the source.** A command that prints the memory
+  in use knows nothing about an hour ago, and a widget should not need a
+  database to draw a trend. So the app writes down what each run answered,
+  in its own folder, one small file per widget.
+- **Only while the widget is on screen.** A widget runs only while you can
+  see it: not on a Home page you are not looking at, not while it is
+  minimized, not while the app is closed. Nothing runs, so nothing is
+  written, and the past has a gap there. The gap is never filled in
+  afterwards. A stat card is honest about it: its change names the real
+  age of the older value ("in 12m"), not the window you asked for.
+- **It is bounded.** A widget keeps 120 points however long it runs. A view
+  with a `window` keeps one point for each hundredth of it, the last value
+  that arrived in that slice of time, so the 120 points always reach back
+  the whole window whether the widget polls every 5 seconds or every 5
+  minutes. That is also why a window stops at 24 hours.
+- **It belongs to the widget's place.** The file is named after the board
+  and the widget's `id`, and each Home page keeps its own. Rename the `id`
+  and the widget starts a new past.
+
+If you need a past that has no gaps, keep it where the number comes from
+and let the source print the change itself.
+
+## A stat card
+
+```yaml
+- id: memory
+  title: Memory in use
+  source: {kind: command, run: memory-used, every: 30s, parse: number}
+  view: {kind: stat, format: bytes, window: 1h, good: down}
+  frame: {x: 24, y: 24, w: 320, h: 160}
+  size: medium
+```
+
+- **Why `good` is a field.** An arrow pointing up is good news for
+  requests served and bad news for memory in use. The app cannot tell
+  which, so the view says: `good: up` (the default), `good: down`, or
+  `good: none` for a number that is neither, such as a temperature
+  outside.
+- **Why a change from 0 has no percent.** Going from 0 to 4 is not a rise
+  of any percent. The card shows the amount alone.
+- **Why it says "Collecting history…".** With one value there is nothing
+  to compare. The card says so instead of drawing a change of zero, which
+  would read as "nothing moved".
+- **Why it does not grow with its content.** Its chart has no natural
+  height: it takes what the frame gives it. So a stat card takes a size or
+  a frame like a gauge does, never `size: auto`. A short frame drops the
+  chart first, then puts the change beside the number.
+
+## Thresholds read in the order you write them
+
+`warn` and `crit` colour the number amber and red. For a disk a high value
+is the bad one; for a battery a low one is. Instead of a second pair of
+fields, the order decides:
+
+- `warn: 80, crit: 95`: amber from 80, red from 95.
+- `warn: 30, crit: 10`: amber at 30 and below, red at 10 and below.
+
+With only one of them, a high value is the bad one. With neither, nothing
+is coloured: a number nobody judged stays in the text colour, never green.
+
+Colour is never the only sign. The change carries an arrow, so it reads
+the same on a display that shows no colour and to somebody who cannot tell
+red from green.
+
+## Engine
+
+These views are part of engine 1.8 for now, the same way the control views
+were added to it. An app or a CLI built before them refuses a board that
+uses one, naming the view it does not know, and keeps the last layout it
+could read. The release that ships them decides whether the engine number
+moves.

@@ -279,6 +279,7 @@ outputs each view takes; a view that cannot draw the source is refused.
 | `status` | `status`, `number`, `json`, `text` | `value`, `ok`, `warn` rules |
 | `list` | `lines`, `json` (an array) | `item: {title, subtitle, status, link}` |
 | `sparkline` | `number`, `json` | `value`, `unit`, `max`; the app keeps the last 120 points |
+| `stat` | `number`, `json` | `value`, `unit`, `format`, `window` (1m–24h, default 1h), `good`: `up`, `down`, `none`; `warn`, `crit` |
 | `markdown` | `text` (a prompt's answer, or any text) | none |
 | `web` | any `url` source; it loads the page itself | `zoom` (0.5–2, default 1), `border` (default true; `false` draws the page alone, with no card or title around it) |
 | `terminal` | `ansi`, `text`, a `session` | `tail` |
@@ -288,7 +289,7 @@ outputs each view takes; a view that cannot draw the source is refused.
 | `launcher` | nothing: it sits on `source: {kind: none}` | one of `url`, `workspace` + `session`, `session`, `workspace`; `icon`, `label` |
 
 **Picking a value out of JSON.** With `parse: json`, `number`, `gauge`,
-`status` and `sparkline` need `value`, a template naming a field:
+`status`, `sparkline` and `stat` need `value`, a template naming a field:
 `value: "{{json.disk.used}}"`. Without `parse: json`, `value` is refused.
 
 **Status rules.** `ok` and `warn` compare the value: `"< 300"`, `">= 99.5"`,
@@ -299,6 +300,41 @@ that holds picks the colour; none holding means failing.
 **List items.** Each line, or each element of a JSON array, is one item.
 `{{item}}` is the whole item; `{{item.name}}` reads a field of a JSON
 item. `title` is `{{item}}` unless you set it.
+
+**Dashboard views.** `stat` reads a number at a glance, with its past. They are part of
+engine 1.8 for now; the release that ships them decides whether the engine
+moves. See [dashboard widgets](../how-it-works/dashboard-widgets.md).
+
+`warn` and `crit` colour the number amber and red, and they read in the
+order you write them: `warn` below `crit` means a high value is the bad one
+(`warn: 80, crit: 95` for a disk), `crit` below `warn` means a low one is
+(`warn: 30, crit: 10` for a battery). With neither, nothing is coloured.
+`gauge` keeps its older rule: a high value is the bad one.
+
+**Stat.** One big number with its unit, how it moved, and its past as a
+line under it.
+
+```yaml
+- id: memory
+  title: Memory in use
+  source: {kind: command, run: memory-used, every: 30s, parse: number}
+  view: {kind: stat, format: bytes, window: 1h, good: down, warn: 12000000000}
+  frame: {x: 24, y: 24, w: 320, h: 160}
+  size: medium
+```
+
+The change is the value now against the oldest value the app still has
+inside `window`, as an amount and a percent with an arrow. `good` says
+which way is good news: `up` (the default) colours a rise green and a fall
+red, `down` the other way round, `none` colours neither. A change from 0
+shows no percent.
+
+The app keeps this past itself, and **only while the widget is on
+screen**: a widget on a Home page you are not looking at, a minimized one
+or a closed app records nothing, and the gap is never filled in later.
+Until it holds two values inside the window the card says "Collecting
+history…", and the change names the real age of the older value ("in
+12m"), not the window it has not filled yet.
 
 **Control views.** `button`, `toggle`, `buttons` and `launcher` are a tile to press, not an output
 to read: the whole widget is the control, with no title row. `icon` is an SF Symbol name
@@ -688,6 +724,7 @@ A package declares providers in its `package.yml`; a widget names one `<package>
 | `markdown` | `text` | canvas, stack, tabs; grows with its content | none |
 | `number` | `number`, `json`, `app/open-pull-requests` | any layout; grows with its content | `format` enum, plain/percent/bytes/duration, default `plain`; `hide_zero` bool, default `false`; `unit` string; `value` template |
 | `sparkline` | `number`, `json` | canvas, stack, tabs | `max` number; `unit` string; `value` template |
+| `stat` | `number`, `json` | canvas, stack, tabs | `crit` number; `format` enum, plain/percent/bytes/duration, default `plain`; `good` enum, up/down/none, default `up`; `unit` string; `value` template; `warn` number; `window` duration, default `1h`, min 1m, max 24h |
 | `status` | `status`, `number`, `json`, `text` | any layout; grows with its content | `ok` rule; `value` template; `warn` rule |
 | `terminal` | `ansi`, `text`, `kind:session` | canvas, stack, tabs | `tail` int, min 1, max 2000 |
 | `text` | `text`, `lines`, `ansi` | any layout; grows with its content | `tail` int, min 1, max 2000; `wrap` bool, default `true` |

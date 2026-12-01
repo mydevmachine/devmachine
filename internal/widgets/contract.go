@@ -76,6 +76,12 @@ const (
 	ViewLauncher = "launcher"
 )
 
+// The dashboard views: a number read at a glance, with its past or its
+// parts.
+const (
+	ViewStat = "stat"
+)
+
 // The types a source or view field takes, as the contract names them.
 const (
 	FieldString        = "string"
@@ -308,6 +314,7 @@ func CurrentContract() Contract {
 	}
 	target := Field{Type: FieldTarget, Default: TargetLocal}
 	tail := Field{Type: FieldInt, Min: 1, Max: 2000}
+	numberFormat := Field{Type: FieldEnum, Values: []string{"plain", "percent", "bytes", "duration"}, Default: "plain"}
 	// What a control view runs on a press: a command source's own fields,
 	// without a schedule, a script or a way to read its output.
 	actionFields := func() map[string]Field {
@@ -453,7 +460,7 @@ func CurrentContract() Contract {
 			"number": {Accepts: []string{ParseNumber, ParseJSON, "app/open-pull-requests"}, Fields: map[string]Field{
 				"value":     {Type: FieldTemplate},
 				"unit":      {Type: FieldString},
-				"format":    {Type: FieldEnum, Values: []string{"plain", "percent", "bytes", "duration"}, Default: "plain"},
+				"format":    numberFormat,
 				"hide_zero": {Type: FieldBool, Default: false},
 			}, Grows: true},
 			"gauge": {Accepts: []string{ParseNumber, ParseJSON}, Fields: map[string]Field{
@@ -481,6 +488,15 @@ func CurrentContract() Contract {
 				"value": {Type: FieldTemplate},
 				"unit":  {Type: FieldString},
 				"max":   {Type: FieldNumber},
+			}},
+			ViewStat: {Accepts: []string{ParseNumber, ParseJSON}, Fields: map[string]Field{
+				"value":  {Type: FieldTemplate},
+				"unit":   {Type: FieldString},
+				"format": numberFormat,
+				"window": {Type: FieldDuration, Default: "1h", Min: "1m", Max: "24h"},
+				"good":   {Type: FieldEnum, Values: []string{"up", "down", "none"}, Default: "up"},
+				"warn":   {Type: FieldNumber},
+				"crit":   {Type: FieldNumber},
 			}},
 			"markdown": {Accepts: []string{ParseText}, Grows: true},
 			"web": {Accepts: []string{AcceptsKind + SourceURL}, Fields: map[string]Field{
