@@ -51,6 +51,38 @@ fills from the left while it is held, and letting go early runs nothing.
 - **Why a field and not a second view.** It is the same tile over the same
   command. Only how it is pressed changes, so it is one word in the view.
 
+## A toggle
+
+```yaml
+- id: lamp
+  title: Desk lamp
+  source: {kind: command, run: lamp, args: [state], every: 10s}
+  view:
+    kind: toggle
+    is_on: '== "on"'
+    turn_on: {run: lamp, args: ["on"]}
+    turn_off: {run: lamp, args: ["off"]}
+```
+
+A toggle has three commands. The source reads the state, as any widget
+reads its data. The view holds the two a press can run.
+
+- **Why the two commands live in the view.** A widget has one source, and
+  the source is what it reads. What a press does is how the view behaves,
+  so `turn_on` and `turn_off` sit beside `icon` and `label`. Each takes
+  `run`, `args`, `shell`, `target` and `timeout`, checked with the rules of
+  a command source: a value is still never part of a shell line.
+- **Why not `on:` and `off:`.** YAML 1.1 reads a bare `on` as the value
+  true, so a key spelled `on` does not survive every tool that touches the
+  file. The rule is `is_on`, the commands `turn_on` and `turn_off`.
+- **Why a press never guesses.** The tile shows what the state command
+  last said. A press runs the command that leaves that state, then reads
+  the state again at once. Before the first answer a press only reads the
+  state: switching "the other way" from an unknown state could switch the
+  wrong way.
+- **The state does not have to be a command.** A `url` source that answers
+  text or JSON works too. The presses are still commands.
+
 ## Approval
 
 A button written in a board waits for "Allow" like any command written in
@@ -63,3 +95,16 @@ not ask again.
 can write the board could otherwise take the hold off a button you
 approved as "held", and nothing would ask you. Removing `hold: true`, or
 adding it, asks again.
+
+A toggle is approved as a whole. The card lists the state command, the on
+command and the off command, and one "Allow" covers the three.
+
+- **Changing any one of them asks again**, and until you answer no press
+  runs, not even the command that did not change. You approved a widget
+  that does three things; a widget that does a different third thing is
+  another widget.
+- **Swapping on and off asks again**, because which press runs which
+  command is part of what you approved.
+- **A toggle over a `url` source waits too.** An address alone never asks,
+  but its presses run commands.
+- Icon, label, the `is_on` rule and `every` never ask again.

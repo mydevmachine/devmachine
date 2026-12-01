@@ -69,6 +69,7 @@ const (
 // The control views: a tile to press instead of an output to read.
 const (
 	ViewButton = "button"
+	ViewToggle = "toggle"
 )
 
 // The types a source or view field takes, as the contract names them.
@@ -303,6 +304,17 @@ func CurrentContract() Contract {
 	}
 	target := Field{Type: FieldTarget, Default: TargetLocal}
 	tail := Field{Type: FieldInt, Min: 1, Max: 2000}
+	// What a control view runs on a press: a command source's own fields,
+	// without a schedule, a script or a way to read its output.
+	action := func() Field {
+		return Field{Type: FieldObject, Required: true, Fields: map[string]Field{
+			"run":     {Type: FieldString, Required: true},
+			"args":    {Type: FieldList},
+			"shell":   {Type: FieldBool, Default: false},
+			"target":  target,
+			"timeout": timeout("30s"),
+		}}
+	}
 	return Contract{
 		Engine:  Engine,
 		Layouts: []string{LayoutCanvas, LayoutStack, LayoutSlot, LayoutTabs},
@@ -470,6 +482,14 @@ func CurrentContract() Contract {
 				"hold":  {Type: FieldBool, Default: false},
 				"icon":  {Type: FieldString},
 				"label": {Type: FieldString},
+			}},
+			ViewToggle: {Accepts: []string{ParseText, ParseNumber, ParseJSON}, Fields: map[string]Field{
+				"value":    {Type: FieldTemplate},
+				"is_on":    {Type: FieldRule},
+				"icon":     {Type: FieldString},
+				"label":    {Type: FieldString},
+				"turn_on":  action(),
+				"turn_off": action(),
 			}},
 		},
 		SourceKinds: []string{SourceProvider, SourceCommand, SourceURL, SourcePrompt, SourceSession},

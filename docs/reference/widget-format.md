@@ -283,6 +283,7 @@ outputs each view takes; a view that cannot draw the source is refused.
 | `web` | any `url` source; it loads the page itself | `zoom` (0.5–2, default 1), `border` (default true; `false` draws the page alone, with no card or title around it) |
 | `terminal` | `ansi`, `text`, a `session` | `tail` |
 | `button` | a `command` source with `every: manual`; a press runs it | `icon`, `label`, `hold` (true: it runs only after a one second hold) |
+| `toggle` | `text`, `number`, `json`: the state, on or off | `turn_on`, `turn_off` (both required), `is_on` rule, `value`, `icon`, `label` |
 
 **Picking a value out of JSON.** With `parse: json`, `number`, `gauge`,
 `status` and `sparkline` need `value`, a template naming a field:
@@ -297,8 +298,8 @@ that holds picks the colour; none holding means failing.
 `{{item}}` is the whole item; `{{item.name}}` reads a field of a JSON
 item. `title` is `{{item}}` unless you set it.
 
-**Control views.** `button` is a tile to press, not an output to read: the
-whole widget is the control, with no title row. `icon` is an SF Symbol name
+**Control views.** `button` and `toggle` are a tile to press, not an output
+to read: the whole widget is the control, with no title row. `icon` is an SF Symbol name
 (`play.fill` unless you set it; a name the system does not have draws the
 default) and `label` is the widget's title unless you set it. The tile
 shows the last run in its corner: running, done, or failed, and a press on
@@ -315,6 +316,35 @@ fills while it is held. See
   frame: {x: 24, y: 24, w: 160, h: 160}
   size: small
 ```
+
+**Toggle.** The source says whether the thing is on, and a press runs
+`turn_on` or `turn_off`, whichever leaves the state shown. `is_on` is a
+rule like a status rule (`'== "up"'`, `"> 0"`); with none, the words `on`,
+`true`, `yes` and `1`, or a number other than 0, read as on. With
+`parse: json`, `value` picks the field. The key is `is_on` because YAML
+reads a bare `on` as true.
+
+`turn_on` and `turn_off` each say what a press runs: `run`, `args`,
+`shell`, `target` and `timeout`, with the rules of a command source. They
+take no `script`, `every` or `parse`. After a press that worked the app
+reads the state again at once.
+
+```yaml
+- id: lamp
+  title: Desk lamp
+  source: {kind: command, run: lamp, args: [state], every: 10s}
+  view:
+    kind: toggle
+    icon: lightbulb.fill
+    is_on: '== "on"'
+    turn_on: {run: lamp, args: ["on"]}
+    turn_off: {run: lamp, args: ["off"]}
+  frame: {x: 200, y: 24, w: 160, h: 160}
+  size: small
+```
+
+A toggle written in a board waits for one approval that covers the state
+command and both presses; changing any of them asks again.
 
 **Web.** The page is loaded in a private browser store that keeps no
 cookies between launches, and reloaded on `every`. `source.parse` does
@@ -612,6 +642,7 @@ A package declares providers in its `package.yml`; a widget names one `<package>
 | `status` | `status`, `number`, `json`, `text` | any layout; grows with its content | `ok` rule; `value` template; `warn` rule |
 | `terminal` | `ansi`, `text`, `kind:session` | canvas, stack, tabs | `tail` int, min 1, max 2000 |
 | `text` | `text`, `lines`, `ansi` | any layout; grows with its content | `tail` int, min 1, max 2000; `wrap` bool, default `true` |
+| `toggle` | `text`, `number`, `json` | canvas, stack, tabs | `icon` string; `is_on` rule; `label` string; `turn_off` object, required (`args` list; `run` string, required; `shell` bool, default `false`; `target` target, default `local`; `timeout` duration, default `30s`, max 10m); `turn_on` object, required (`args` list; `run` string, required; `shell` bool, default `false`; `target` target, default `local`; `timeout` duration, default `30s`, max 10m); `value` template |
 | `web` | `kind:url` | canvas, stack, tabs | `border` bool, default `true`; `zoom` number, default `1`, min 0.5, max 2 |
 
 <!-- generated from the engine contract by `make widget-format`: end -->

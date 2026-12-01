@@ -199,3 +199,73 @@ func TestAButtonRunsOnlyWhenPressed(t *testing.T) {
 		})
 	}
 }
+
+const toggleWidget = `format: 1
+name: lamp
+summary: The desk lamp, on or off.
+requires: {engine: ">= 1.8"}
+fits: [canvas]
+source: {kind: command, run: lamp, args: [state], every: 10s}
+view:
+  kind: toggle
+  icon: lightbulb.fill
+  is_on: '== "on"'
+  turn_on: {run: lamp, args: ["on"]}
+  turn_off: {run: lamp off, shell: true, timeout: 5s}
+sizes: [small]
+default_size: small
+`
+
+func TestAToggleLoadsWithItsTwoCommands(t *testing.T) {
+	w, problems := Load(writeWidget(t, t.TempDir(), "lamp", toggleWidget))
+	if len(problems) != 0 {
+		t.Fatal(problems)
+	}
+	if w.View.TurnOn == nil || w.View.TurnOn.Run != "lamp" || w.View.TurnOn.Args[0] != "on" {
+		t.Fatalf("turn_on: %+v", w.View.TurnOn)
+	}
+	if w.View.TurnOff == nil || !w.View.TurnOff.Shell || w.View.TurnOff.Timeout != "5s" {
+		t.Fatalf("turn_off: %+v", w.View.TurnOff)
+	}
+	body, err := json.Marshal(w.View)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := `{"kind":"toggle","icon":"lightbulb.fill","is_on":"== \"on\"","turn_on":{"run":"lamp","args":["on"]},"turn_off":{"run":"lamp off","shell":true,"timeout":"5s"}}`
+	if string(body) != want {
+		t.Fatalf("got  %s\nwant %s", body, want)
+	}
+}
+
+func TestAPressFollowsTheRulesOfACommand(t *testing.T) {
+	cases := []struct {
+		name  string
+		edits []string
+		want  string
+	}{
+		{"no turn_off", []string{"  turn_off: {run: lamp off, shell: true, timeout: 5s}\n", ""}, "a toggle view needs view.turn_off: the command a press runs"},
+		{"no run", []string{`{run: lamp, args: ["on"]}`, `{args: ["on"]}`}, "view.turn_on needs run: the program or shell line it runs"},
+		{"spaces without shell", []string{`{run: lamp, args: ["on"]}`, `{run: lamp on}`}, `view.turn_on.run "lamp on" has spaces: put each argument in view.turn_on.args`},
+		{"a script", []string{`{run: lamp, args: ["on"]}`, `{run: lamp, script: on.sh}`}, "view.turn_on.script is not a field of what a press runs: it takes args, run, shell, target, timeout"},
+		{"a schedule", []string{`{run: lamp, args: ["on"]}`, `{run: lamp, every: 5s}`}, "view.turn_on.every is not a field of what a press runs"},
+		{"a template in run", []string{`{run: lamp, args: ["on"]}`, `{run: "{{inputs.tool}}"}`}, "view.turn_on.run cannot hold {{inputs.tool}}"},
+		{"an undeclared input", []string{`args: ["on"]}`, `args: ["{{inputs.room}}"]}`}, "template {{inputs.room}} in view.turn_on.args[0] needs inputs.room"},
+		{"timeout too long", []string{"timeout: 5s", "timeout: 1h"}, "view.turn_off.timeout 1h is above the 10m maximum"},
+		{"a bad target", []string{"timeout: 5s", "target: moon"}, `view.turn_off.target "moon": write local, {machine: <name>} or {workspace: <name>}`},
+		{"rule unreadable", []string{`'== "on"'`, "lit"}, "view.is_on lit is not a rule"},
+		{"rule by size over text", []string{`'== "on"'`, `"> 0"`}, `view.is_on "> 0" compares by size, and this command source gives text: use == or !=`},
+		{"lines", []string{"every: 10s", "every: 10s, parse: lines"}, `view.kind "toggle" takes text, number, json, and this command source gives lines`},
+		{"JSON without a value", []string{"every: 10s", "every: 10s, parse: json"}, "view.value picks what to show out of the JSON"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			_, problems := Load(writeWidget(t, t.TempDir(), "lamp", edited(t, toggleWidget, tc.edits...)))
+			if len(problems) != 1 || !strings.Contains(problems[0].Message, tc.want) {
+				t.Fatalf("want one problem containing %q, got %v", tc.want, problems)
+			}
+			if problems[0].Line == 0 {
+				t.Fatalf("the problem names no line: %v", problems[0])
+			}
+		})
+	}
+}

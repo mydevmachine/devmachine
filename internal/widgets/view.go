@@ -1,6 +1,7 @@
 package widgets
 
 import (
+	"fmt"
 	"regexp"
 	"slices"
 	"strings"
@@ -27,7 +28,41 @@ type ViewRef struct {
 	Icon     string    `yaml:"icon,omitempty" json:"icon,omitempty"`
 	Label    string    `yaml:"label,omitempty" json:"label,omitempty"`
 	Hold     *bool     `yaml:"hold,omitempty" json:"hold,omitempty"`
+	IsOn     any       `yaml:"is_on,omitempty" json:"is_on,omitempty"`
+	TurnOn   *Action   `yaml:"turn_on,omitempty" json:"turn_on,omitempty"`
+	TurnOff  *Action   `yaml:"turn_off,omitempty" json:"turn_off,omitempty"`
 	Item     *ListItem `yaml:"item,omitempty" json:"item,omitempty"`
+}
+
+// Action is one command a control view runs on a press. It takes what a
+// command source takes to say what runs and where; it has no schedule, no
+// script and no parse, because it runs when pressed and only whether it
+// worked is shown.
+type Action struct {
+	Run     string   `yaml:"run,omitempty" json:"run,omitempty"`
+	Args    []string `yaml:"args,omitempty" json:"args,omitempty"`
+	Shell   bool     `yaml:"shell,omitempty" json:"shell,omitempty"`
+	Target  Target   `yaml:"target,omitempty" json:"target,omitzero"`
+	Timeout string   `yaml:"timeout,omitempty" json:"timeout,omitempty"`
+}
+
+// namedAction is one of a view's commands with the name a problem calls it.
+type namedAction struct {
+	label  string
+	action *Action
+}
+
+// actions lists every command a press on the view can run, beside its
+// source. The app's approval of the widget covers all of them.
+func (v ViewRef) actions() []namedAction {
+	var all []namedAction
+	if v.TurnOn != nil {
+		all = append(all, namedAction{"view.turn_on", v.TurnOn})
+	}
+	if v.TurnOff != nil {
+		all = append(all, namedAction{"view.turn_off", v.TurnOff})
+	}
+	return all
 }
 
 // ListItem is how a list view draws each item of its source.
@@ -75,10 +110,11 @@ func checkView(v ViewRef, node *yaml.Node, s Source, scope sourceScope, c Contra
 		at("view.kind", "view.kind %q takes %s, and this %s source gives %s", v.Kind, strings.Join(view.Accepts, ", "), s.Kind, gives)
 		return
 	}
-	checkViewFields(v, field(node, "item"), view, s, output, scope, at)
+	checkViewFields(v, node, view, s, output, scope, c, at)
 }
 
-func checkViewFields(v ViewRef, itemNode *yaml.Node, view View, s Source, output string, scope sourceScope, at reporter) {
+func checkViewFields(v ViewRef, node *yaml.Node, view View, s Source, output string, scope sourceScope, c Contract, at reporter) {
+	itemNode := field(node, "item")
 	if _, takesValue := view.Fields["value"]; takesValue {
 		switch {
 		case output == ParseJSON && v.Value == "":
@@ -110,7 +146,7 @@ func checkViewFields(v ViewRef, itemNode *yaml.Node, view View, s Source, output
 		at("view.format", "view.format %q: the %s view takes %s", v.Format, v.Kind, strings.Join(f.Values, ", "))
 	}
 
-	rules := map[string]any{"ok": v.OK, "warn": v.Warn}
+	rules := map[string]any{"ok": v.OK, "warn": v.Warn, "is_on": v.IsOn}
 	for _, name := range sortedKeys(rules) {
 		f, takes := view.Fields[name]
 		if !takes || f.Type != FieldRule || rules[name] == nil {
@@ -133,6 +169,10 @@ func checkViewFields(v ViewRef, itemNode *yaml.Node, view View, s Source, output
 	if v.Kind == ViewButton {
 		checkButton(s, at)
 	}
+	if v.Kind == ViewToggle {
+		checkAction(v.TurnOn, field(node, "turn_on"), "view.turn_on", v.Kind, view.Fields["turn_on"], scope, c, at)
+		checkAction(v.TurnOff, field(node, "turn_off"), "view.turn_off", v.Kind, view.Fields["turn_off"], scope, c, at)
+	}
 
 	item, takesItem := view.Fields["item"]
 	if !takesItem {
@@ -151,6 +191,31 @@ func checkViewFields(v ViewRef, itemNode *yaml.Node, view View, s Source, output
 	} {
 		checkItemTemplates(f.value, "view.item."+f.name, output, scope, at)
 	}
+}
+
+// checkAction checks one command a press runs with the rules of a command
+// source, and names it by its own place in the view: view.turn_on.run, not
+// source.run.
+func checkAction(a *Action, node *yaml.Node, label, view string, spec Field, scope sourceScope, c Contract, at reporter) {
+	if a == nil {
+		at("view", "a %s view needs %s: the command a press runs, such as {run: say, args: [hello]}", view, label)
+		return
+	}
+	for _, key := range mappingKeys(node) {
+		if _, ok := spec.Fields[key]; !ok {
+			at(label, "%s.%s is not a field of what a press runs: it takes %s", label, key, strings.Join(sortedKeys(spec.Fields), ", "))
+		}
+	}
+	if strings.TrimSpace(a.Run) == "" {
+		at(label, "%s needs run: the program or shell line it runs", label)
+		return
+	}
+	renamed := func(_, format string, args ...any) {
+		at(label, "%s", strings.ReplaceAll(fmt.Sprintf(format, args...), "source.", label+"."))
+	}
+	checkCommand(Source{
+		Kind: SourceCommand, Run: a.Run, Args: a.Args, Shell: a.Shell, Target: a.Target, Timeout: a.Timeout, Every: EveryManual,
+	}, scope, c.Sources[SourceCommand], renamed)
 }
 
 // checkButton says why a source cannot sit under a button: a button runs

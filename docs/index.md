@@ -180,7 +180,8 @@ these when something behaves in a way that surprises you.
   — why the modes are the coding agent's own names, and why a mode with no
   checks never runs on a timer.
 - [Control widgets](how-it-works/control-widgets.md) — why a button is a
-  view over a manual command, and what a tile shows about its last run.
+  view over a manual command, why a toggle keeps its two commands in the
+  view, and why one approval covers every command a widget can run.
 - [Updating](how-it-works/updating.md) — why `update` stops before your
   machines, hands over to the new CLI, and goes through Homebrew when
   Homebrew installed it.
