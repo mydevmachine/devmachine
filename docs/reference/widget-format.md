@@ -283,6 +283,7 @@ outputs each view takes; a view that cannot draw the source is refused.
 | `progress` | `number`, `json` | `value`, `goal` (a number, or a `{{json.path}}` template; default 100), `unit`, `format`, `warn`, `crit` (percent of the goal) |
 | `uptime` | `status`, `number`, `json`, `text`: a state, checked on every run | `value`, `ok`, `warn` rules, `window` (10m–168h, default 24h), `slices` (4–120, default 48) |
 | `grid` | `json` (an array, or an object holding one) | `items`, `name` (`{{item.name}}`), `state` (`{{item.state}}`), `ok`, `warn` rules |
+| `top` | `json` (an array, or an object holding one) | `value` (required, `{{item.cpu}}`), `items`, `name` (`{{item.name}}`), `limit` (1–50, default 5), `sort`: `desc`, `asc`, `none`; `unit`, `format`, `max`, `warn`, `crit` |
 | `markdown` | `text` (a prompt's answer, or any text) | none |
 | `web` | any `url` source; it loads the page itself | `zoom` (0.5–2, default 1), `border` (default true; `false` draws the page alone, with no card or title around it) |
 | `terminal` | `ansi`, `text`, a `session` | `tail` |
@@ -294,6 +295,8 @@ outputs each view takes; a view that cannot draw the source is refused.
 **Picking a value out of JSON.** With `parse: json`, `number`, `gauge`,
 `status`, `sparkline`, `stat`, `progress` and `uptime` need `value`, a template naming a field:
 `value: "{{json.disk.used}}"`. Without `parse: json`, `value` is refused.
+A `top` view's `value` is different: it is read once per item, so it is
+written `{{item.cpu}}`.
 
 **Status rules.** `ok` and `warn` compare the value: `"< 300"`, `">= 99.5"`,
 `'== "up"'`, `'!= "down"'`. Text compares only with `==` and `!=`, so a
@@ -304,8 +307,8 @@ that holds picks the colour; none holding means failing.
 `{{item}}` is the whole item; `{{item.name}}` reads a field of a JSON
 item. `title` is `{{item}}` unless you set it.
 
-**Dashboard views.** `stat`, `progress`, `uptime` and `grid` read a number at a glance,
-with its past, its goal or its parts. They are part of
+**Dashboard views.** `stat`, `progress`, `uptime`, `grid` and `top` read a number at a
+glance, with its past, its goal or its parts. They are part of
 engine 1.8 for now; the release that ships them decides whether the engine
 moves. See [dashboard widgets](../how-it-works/dashboard-widgets.md).
 
@@ -419,6 +422,27 @@ Cells fill the frame. In a frame wide enough each cell carries its name;
 otherwise the cells are squares, and a press on one shows its name and
 state where the counts are. A frame too small for every item ends in a
 `+N` count.
+
+**Top.** The items of a JSON array by their number, each with a bar.
+
+```yaml
+- id: processes
+  title: Top processes
+  source: {kind: command, run: process-list, every: 30s, parse: json}
+  view: {kind: top, name: "{{item.command}}", value: "{{item.cpu}}", unit: "%", limit: 5}
+  frame: {x: 360, y: 320, w: 320}
+  size: auto
+```
+
+`value` is required and names the number of each item. `sort` is `desc`
+(the largest first, the default), `asc`, or `none` to keep the list's own
+order; `limit` cuts the list after sorting. Items with the same number
+keep the order they came in. Each bar is as long as the item's share of
+`max`, or of the largest row shown when `max` is not set. `warn` and
+`crit` colour each row by its number.
+
+An item whose value is not a number is left out, never drawn as 0. If no
+item has a number, the widget says so.
 
 **Control views.** `button`, `toggle`, `buttons` and `launcher` are a tile to press, not an output
 to read: the whole widget is the control, with no title row. `icon` is an SF Symbol name
@@ -541,7 +565,7 @@ widgets:
 | `title` | Optional, on an entry with a `type`: the title this copy shows instead of the widget's own. Never empty; take the key off to go back. |
 | `every` | Optional, on an entry with a `type`: how often this copy runs, as a duration (`2m`) or, for any source but a provider, `manual`. Never below what the widget's source allows (`devmachine widgets schema` lists each minimum), and not on a stream. |
 | `frame` | Position and size in points. `x` and `y` are 0 or more. `w` is at least the width of the smallest preset the widget takes. `h` is the same for a view that does not grow; a view that grows has no least height, only above zero. With `size: auto` the frame is `{x, y, w}` and `h` is left out (an `h` there is ignored and dropped on the next write). Without `auto`, `h` is required. |
-| `size` | A preset, `custom` after a free resize, or `auto`. Left out, it is `custom`. `auto` makes the widget as tall as what it shows, and only a view that grows takes it (`app.summary`, `app.machines`, `app.harness-usage`, `text`, `number`, `status`, `list`, `markdown`, `uptime`). On a view that grows, `custom` or a preset with an `h` is a cap: the widget is never taller than its content. See [why a widget is as tall as what it shows](../how-it-works/why-a-widget-is-as-tall-as-what-it-shows.md). |
+| `size` | A preset, `custom` after a free resize, or `auto`. Left out, it is `custom`. `auto` makes the widget as tall as what it shows, and only a view that grows takes it (`app.summary`, `app.machines`, `app.harness-usage`, `text`, `number`, `status`, `list`, `markdown`, `uptime`, `top`). On a view that grows, `custom` or a preset with an `h` is a cap: the widget is never taller than its content. See [why a widget is as tall as what it shows](../how-it-works/why-a-widget-is-as-tall-as-what-it-shows.md). |
 | `minimized` | `true` draws a pill with the title instead. |
 | `z` | Higher is in front. |
 
@@ -815,6 +839,7 @@ A package declares providers in its `package.yml`; a widget names one `<package>
 | `terminal` | `ansi`, `text`, `kind:session` | canvas, stack, tabs | `tail` int, min 1, max 2000 |
 | `text` | `text`, `lines`, `ansi` | any layout; grows with its content | `tail` int, min 1, max 2000; `wrap` bool, default `true` |
 | `toggle` | `text`, `number`, `json` | canvas, stack, tabs | `icon` string; `is_on` rule; `label` string; `turn_off` object, required (`args` list; `run` string, required; `shell` bool, default `false`; `target` target, default `local`; `timeout` duration, default `30s`, max 10m); `turn_on` object, required (`args` list; `run` string, required; `shell` bool, default `false`; `target` target, default `local`; `timeout` duration, default `30s`, max 10m); `value` template |
+| `top` | `json` | canvas, stack, tabs; grows with its content | `crit` number; `format` enum, plain/percent/bytes/duration, default `plain`; `items` template; `limit` int, default `5`, min 1, max 50; `max` number; `name` template, default `{{item.name}}`; `sort` enum, desc/asc/none, default `desc`; `unit` string; `value` template, required; `warn` number |
 | `uptime` | `status`, `number`, `json`, `text` | canvas, stack, tabs; grows with its content | `ok` rule; `slices` int, default `48`, min 4, max 120; `value` template; `warn` rule; `window` duration, default `24h`, min 10m, max 168h |
 | `web` | `kind:url` | canvas, stack, tabs | `border` bool, default `true`; `zoom` number, default `1`, min 0.5, max 2 |
 

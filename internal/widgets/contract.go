@@ -83,6 +83,7 @@ const (
 	ViewProgress = "progress"
 	ViewUptime   = "uptime"
 	ViewGrid     = "grid"
+	ViewTop      = "top"
 )
 
 // The types a source or view field takes, as the contract names them.
@@ -525,6 +526,18 @@ func CurrentContract() Contract {
 				"ok":    {Type: FieldRule},
 				"warn":  {Type: FieldRule},
 			}},
+			ViewTop: {Accepts: []string{ParseJSON}, Fields: map[string]Field{
+				"items":  {Type: FieldTemplate},
+				"name":   {Type: FieldTemplate, Default: "{{item.name}}"},
+				"value":  {Type: FieldTemplate, Required: true},
+				"limit":  {Type: FieldInt, Default: 5, Min: 1, Max: 50},
+				"sort":   {Type: FieldEnum, Values: []string{"desc", "asc", "none"}, Default: "desc"},
+				"unit":   {Type: FieldString},
+				"format": numberFormat,
+				"max":    {Type: FieldNumber},
+				"warn":   {Type: FieldNumber},
+				"crit":   {Type: FieldNumber},
+			}, Grows: true},
 			"markdown": {Accepts: []string{ParseText}, Grows: true},
 			"web": {Accepts: []string{AcceptsKind + SourceURL}, Fields: map[string]Field{
 				"border": {Type: FieldBool, Default: true},

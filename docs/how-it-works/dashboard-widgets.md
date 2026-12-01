@@ -152,6 +152,31 @@ not green.
 - **Why an item with no state is down.** The grid shows what the answer
   says. An item that says nothing about its state has not said it is up.
 
+## A top list
+
+```yaml
+view: {kind: top, name: "{{item.command}}", value: "{{item.cpu}}", unit: "%", limit: 5}
+```
+
+- **Why the app sorts, and not the command.** `ps` can sort, most answers
+  cannot, and a widget that needs `sort | head` needs a shell line. With
+  `sort` and `limit` in the view, the source can stay a plain program that
+  prints what it has.
+- **Why `value` is written `{{item.cpu}}` here.** In every other view
+  `value` picks one number out of the whole answer, so it is a
+  `{{json.path}}`. A top list has one number per item, so its `value` is
+  filled once per item, like a list item's title.
+- **Why a value that is not a number is left out.** Drawing it as 0 would
+  put it at the bottom of the list as if it had been measured. An item
+  without a number is not in the ranking at all.
+- **Why the bar is a share of the largest row.** Without a `max` the app
+  does not know what "full" is, so the longest bar is the largest item and
+  the others compare against it. Set `max: 100` for percents, and a bar is
+  then the same length on every run.
+- **Why it grows.** It is a list: five rows are five rows tall. Give it
+  `size: auto` and it takes what its rows need; in a fixed frame it draws
+  the rows that fit and counts the rest.
+
 ## Thresholds read in the order you write them
 
 `warn` and `crit` colour the number amber and red. For a disk a high value

@@ -190,3 +190,45 @@ func TestAGridRefusesTemplatesThatReadNoItem(t *testing.T) {
 		})
 	}
 }
+
+const topWidget = `format: 1
+name: processes
+summary: The processes using the most CPU.
+requires: {engine: ">= 1.8"}
+fits: [canvas, stack]
+source: {kind: command, run: process-list, every: 30s, parse: json}
+view: {kind: top, items: "{{json.processes}}", name: "{{item.command}}", value: "{{item.cpu}}", limit: 8, sort: desc, unit: "%", max: 100, warn: 50, crit: 90}
+sizes: [medium, large]
+default_size: medium
+`
+
+func TestATopListLoadsOverAJSONList(t *testing.T) {
+	bare := edited(t, topWidget, `items: "{{json.processes}}", name: "{{item.command}}", `, "",
+		`, limit: 8, sort: desc, unit: "%", max: 100, warn: 50, crit: 90`, "")
+	for name, body := range map[string]string{"every field": topWidget, "only a value": bare} {
+		if _, problems := Load(writeWidget(t, t.TempDir(), "processes", body)); len(problems) != 0 {
+			t.Fatalf("%s: %v", name, problems)
+		}
+	}
+	if !Grows(ViewTop) {
+		t.Fatal("a top list is as tall as its rows")
+	}
+}
+
+func TestATopListRefusesWhatItCannotSort(t *testing.T) {
+	cases := []struct{ name, from, to, want string }{
+		{"no value", `value: "{{item.cpu}}", `, "", "a top view needs view.value: the number of each item"},
+		{"a fixed value", `value: "{{item.cpu}}"`, "value: cpu", `view.value "cpu" reads each item: write it like "{{item.value}}"`},
+		{"no rows", "limit: 8", "limit: 0", "view.limit 0 is outside 1 to 50"},
+		{"too many rows", "limit: 8", "limit: 51", "view.limit 51 is outside 1 to 50"},
+		{"half a row", "limit: 8", "limit: 2.5", "view.limit 2.5 is outside 1 to 50"},
+		{"an order", "sort: desc", "sort: random", `view.sort "random" is one of desc, asc, none`},
+		{"a scale", "max: 100", "max: full", "view.max is full, and it has to be a number"},
+		{"lines", "parse: json", "parse: lines", `view.kind "top" takes json`},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			wantOneProblem(t, edited(t, topWidget, tc.from, tc.to), tc.want)
+		})
+	}
+}

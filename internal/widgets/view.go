@@ -44,6 +44,8 @@ type ViewRef struct {
 	Items     string    `yaml:"items,omitempty" json:"items,omitempty"`
 	Name      string    `yaml:"name,omitempty" json:"name,omitempty"`
 	State     string    `yaml:"state,omitempty" json:"state,omitempty"`
+	Limit     any       `yaml:"limit,omitempty" json:"limit,omitempty"`
+	Sort      string    `yaml:"sort,omitempty" json:"sort,omitempty"`
 	Item      *ListItem `yaml:"item,omitempty" json:"item,omitempty"`
 }
 
@@ -139,7 +141,8 @@ func checkView(v ViewRef, node *yaml.Node, s Source, scope sourceScope, c Contra
 
 func checkViewFields(v ViewRef, node *yaml.Node, view View, s Source, output string, scope sourceScope, c Contract, at reporter) {
 	itemNode := field(node, "item")
-	if _, takesValue := view.Fields["value"]; takesValue {
+	// A top view's value is read once per item, so checkMetric checks it.
+	if _, takesValue := view.Fields["value"]; takesValue && v.Kind != ViewTop {
 		switch {
 		case output == ParseJSON && v.Value == "":
 			at("view", `view.value picks what to show out of the JSON: write it like "{{json.used}}"`)

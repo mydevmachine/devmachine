@@ -189,7 +189,8 @@ these when something behaves in a way that surprises you.
 - [Dashboard widgets](how-it-works/dashboard-widgets.md) — why a stat
   card's past is the app's own and has gaps, why a progress ring's goal can
   come from the answer itself, why an uptime bar leaves a slice it did not
-  check faint, why a grid fills its frame instead of growing, and why `warn` and `crit` read in the order
+  check faint, why a grid fills its frame instead of growing, why a top list sorts in
+  the app, and why `warn` and `crit` read in the order
   you write them.
 - [Updating](how-it-works/updating.md) — why `update` stops before your
   machines, hands over to the new CLI, and goes through Homebrew when

@@ -906,7 +906,7 @@ marked `single` is refused when the board already has it.
 On Home (the default), `--size` is a preset the widget takes or `auto`.
 Without it the widget gets `auto` when its view grows with its content
 (the summary, machines and coding agent usage views, and the generic `text`,
-`number`, `status`, `list` and `markdown`) and its `default_size`
+`number`, `status`, `list`, `markdown`, `uptime` and `top`) and its `default_size`
 otherwise. `--size auto` on a view that does not grow is refused. An
 `auto` widget is written as `frame: {x, y, w}` with no `h`: `w` is the
 width of its `default_size`, and the app works out the height from the

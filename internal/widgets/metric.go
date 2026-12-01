@@ -23,6 +23,21 @@ func checkMetric(v ViewRef, view View, output string, scope sourceScope, at repo
 	if f, takes := view.Fields["window"]; takes && v.Window != "" {
 		checkWindow(v.Window, f, at)
 	}
+	if v.Kind == ViewTop {
+		if strings.TrimSpace(v.Value) == "" {
+			at("view", `a top view needs view.value: the number of each item, such as "{{item.cpu}}"`)
+		} else {
+			checkItemField("value", v.Value, scope, at)
+		}
+	}
+	if f, takes := view.Fields["limit"]; takes && v.Limit != nil {
+		if n, ok := floatOf(v.Limit); !ok || n != float64(int(n)) || int(n) < intOf(f.Min) || int(n) > intOf(f.Max) {
+			at("view.limit", "view.limit %v is outside %v to %v", v.Limit, f.Min, f.Max)
+		}
+	}
+	if f, takes := view.Fields["sort"]; takes && v.Sort != "" && !slices.Contains(f.Values, v.Sort) {
+		at("view.sort", "view.sort %q is one of %s", v.Sort, strings.Join(f.Values, ", "))
+	}
 	if f, takes := view.Fields["slices"]; takes && v.Slices != nil {
 		if n, ok := floatOf(v.Slices); !ok || n != float64(int(n)) || int(n) < intOf(f.Min) || int(n) > intOf(f.Max) {
 			at("view.slices", "view.slices %v is outside %v to %v", v.Slices, f.Min, f.Max)
