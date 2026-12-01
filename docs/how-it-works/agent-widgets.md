@@ -14,6 +14,7 @@ or a board that uses one validates.
 | --- | --- | --- | --- |
 | `devmachine-app/agent-approvals` | `app/agent-approvals`, `app.agent-approvals` | yes | The sessions waiting for you, oldest first, with their options to answer |
 | `devmachine-app/agent-sessions` | `app/agent-sessions`, `app.agent-sessions` | yes | Every agent session with its state: waiting for you, working, turn ended or idle |
+| `devmachine-app/agent-usage-summary` | `app/agent-usage-summary`, `app.agent-usage-summary` | no | Tokens across your coding agents: today, the last seven days, per agent and per model |
 
 Each view is drawn on Home only (`layouts: [canvas]`).
 
@@ -75,6 +76,24 @@ waits for you and is listed first; one that only reports is "Turn ended",
 done but not asking. That is the rule the approvals widget and the All in
 one page use to decide what is a card, so the count of waiting sessions is
 the same everywhere.
+
+## Why the tokens widget shows no cost
+
+`devmachine-app/usage` is one coding agent's card: its limit windows, how
+full each is and when it resets. The tokens widget is its small companion.
+It adds the token counts of every agent into two numbers, today and the
+last seven days, and lists the agents and models under them when the frame
+has room.
+
+- **Why tokens and not money.** The app reads token counts from each
+  agent. It has no prices, and a subscription has no price per token at
+  all. A cost made up from a price list would be wrong for most people, so
+  the widget shows none.
+- **Why "7 days" and not "this week".** The counts are the seven days that
+  end today, which is the window the agents' own numbers cover. A calendar
+  week would be nearly empty every Monday.
+- **Why models are missing for some agents.** Only an agent that reports
+  tokens per model has rows there.
 
 ## Why it reads only while you can see it
 
