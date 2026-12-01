@@ -282,6 +282,7 @@ outputs each view takes; a view that cannot draw the source is refused.
 | `stat` | `number`, `json` | `value`, `unit`, `format`, `window` (1m–24h, default 1h), `good`: `up`, `down`, `none`; `warn`, `crit` |
 | `progress` | `number`, `json` | `value`, `goal` (a number, or a `{{json.path}}` template; default 100), `unit`, `format`, `warn`, `crit` (percent of the goal) |
 | `uptime` | `status`, `number`, `json`, `text`: a state, checked on every run | `value`, `ok`, `warn` rules, `window` (10m–168h, default 24h), `slices` (4–120, default 48) |
+| `grid` | `json` (an array, or an object holding one) | `items`, `name` (`{{item.name}}`), `state` (`{{item.state}}`), `ok`, `warn` rules |
 | `markdown` | `text` (a prompt's answer, or any text) | none |
 | `web` | any `url` source; it loads the page itself | `zoom` (0.5–2, default 1), `border` (default true; `false` draws the page alone, with no card or title around it) |
 | `terminal` | `ansi`, `text`, a `session` | `tail` |
@@ -303,8 +304,8 @@ that holds picks the colour; none holding means failing.
 `{{item}}` is the whole item; `{{item.name}}` reads a field of a JSON
 item. `title` is `{{item}}` unless you set it.
 
-**Dashboard views.** `stat`, `progress` and `uptime` read a number at a glance, with
-its past or its goal. They are part of
+**Dashboard views.** `stat`, `progress`, `uptime` and `grid` read a number at a glance,
+with its past, its goal or its parts. They are part of
 engine 1.8 for now; the release that ships them decides whether the engine
 moves. See [dashboard widgets](../how-it-works/dashboard-widgets.md).
 
@@ -394,6 +395,30 @@ screen**. A Home page you are not looking at, a minimized widget or a
 closed app checks nothing, and those slices stay faint: they are not
 counted as up and not as down. The bar says how far back its checks really
 reach ("over 3h"), so a bar added an hour ago never claims a day.
+
+**Grid.** One small coloured cell for each item of a JSON array, with how
+many are up, a warning or down.
+
+```yaml
+- id: services
+  title: Services
+  source: {kind: command, run: service-states, every: 60s, parse: json}
+  view: {kind: grid, items: "{{json.services}}", name: "{{item.name}}", state: "{{item.state}}"}
+  frame: {x: 24, y: 320, w: 320, h: 160}
+  size: medium
+```
+
+`items` names the array inside the answer; leave it out when the answer
+is the array. `name` and `state` are filled once per item, like a list
+item's templates, and default to `{{item.name}}` and `{{item.state}}`.
+`ok` and `warn` are status rules on the state (`ok: "< 100"`); without
+them the state is read by its word, as an uptime bar reads one. An item no
+rule passes is down.
+
+Cells fill the frame. In a frame wide enough each cell carries its name;
+otherwise the cells are squares, and a press on one shows its name and
+state where the counts are. A frame too small for every item ends in a
+`+N` count.
 
 **Control views.** `button`, `toggle`, `buttons` and `launcher` are a tile to press, not an output
 to read: the whole widget is the control, with no title row. `icon` is an SF Symbol name
@@ -778,6 +803,7 @@ A package declares providers in its `package.yml`; a widget names one `<package>
 | `button` | `kind:command` | canvas, stack, tabs | `hold` bool, default `false`; `icon` string; `label` string |
 | `buttons` | `kind:none` | canvas, stack, tabs | `buttons` list, required, min 1, max 12 (`args` list; `hold` bool, default `false`; `icon` string; `label` string, required; `run` string, required; `shell` bool, default `false`; `target` target, default `local`; `timeout` duration, default `30s`, max 10m); `columns` int, min 1, max 6 |
 | `gauge` | `number`, `json` | canvas, stack, tabs | `crit` number; `max` number, default `100`; `min` number, default `0`; `unit` string; `value` template; `warn` number |
+| `grid` | `json` | canvas, stack, tabs | `items` template; `name` template, default `{{item.name}}`; `ok` rule; `state` template, default `{{item.state}}`; `warn` rule |
 | `launcher` | `kind:none` | canvas, stack, tabs | `icon` string; `label` string; `session` string; `url` url; `workspace` string |
 | `list` | `lines`, `json` | canvas, stack, tabs; grows with its content | `item` object (`link` template; `status` template; `subtitle` template; `title` template, default `{{item}}`) |
 | `markdown` | `text` | canvas, stack, tabs; grows with its content | none |

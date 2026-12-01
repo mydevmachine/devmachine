@@ -151,3 +151,42 @@ func TestAnUptimeBarRefusesWhatItsHistoryCannotHold(t *testing.T) {
 		})
 	}
 }
+
+const gridWidget = `format: 1
+name: services
+summary: Every service, up or not.
+requires: {engine: ">= 1.8"}
+fits: [canvas, stack]
+source: {kind: command, run: service-states, every: 60s, parse: json}
+view: {kind: grid, items: "{{json.services}}", name: "{{item.host}}", state: "{{item.ms}}", ok: "< 100", warn: "< 1000"}
+sizes: [medium, large]
+default_size: medium
+`
+
+func TestAGridLoadsOverAJSONList(t *testing.T) {
+	bare := edited(t, gridWidget, `, items: "{{json.services}}", name: "{{item.host}}", state: "{{item.ms}}", ok: "< 100", warn: "< 1000"`, "")
+	for name, body := range map[string]string{"every field": gridWidget, "defaults": bare} {
+		if _, problems := Load(writeWidget(t, t.TempDir(), "services", body)); len(problems) != 0 {
+			t.Fatalf("%s: %v", name, problems)
+		}
+	}
+	if Grows(ViewGrid) {
+		t.Fatal("a grid fills its frame with its cells")
+	}
+}
+
+func TestAGridRefusesTemplatesThatReadNoItem(t *testing.T) {
+	cases := []struct{ name, from, to, want string }{
+		{"a plain list name", `items: "{{json.services}}"`, "items: services", `view.items "services" names the list as one template`},
+		{"two templates", `items: "{{json.services}}"`, `items: "{{json.a}}{{json.b}}"`, "names the list as one template"},
+		{"a fixed name", `name: "{{item.host}}"`, "name: api", `view.name "api" reads each item: write it like "{{item.name}}"`},
+		{"a fixed state", `state: "{{item.ms}}"`, "state: up", `view.state "up" reads each item: write it like "{{item.state}}"`},
+		{"lines", "parse: json", "parse: lines", `view.kind "grid" takes json`},
+		{"a value", `ok: "< 100"`, `value: "{{json.a}}"`, "view.value is not a field of the grid view"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			wantOneProblem(t, edited(t, gridWidget, tc.from, tc.to), tc.want)
+		})
+	}
+}

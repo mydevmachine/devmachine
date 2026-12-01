@@ -41,6 +41,9 @@ type ViewRef struct {
 	Good      string    `yaml:"good,omitempty" json:"good,omitempty"`
 	Goal      any       `yaml:"goal,omitempty" json:"goal,omitempty"`
 	Slices    any       `yaml:"slices,omitempty" json:"slices,omitempty"`
+	Items     string    `yaml:"items,omitempty" json:"items,omitempty"`
+	Name      string    `yaml:"name,omitempty" json:"name,omitempty"`
+	State     string    `yaml:"state,omitempty" json:"state,omitempty"`
 	Item      *ListItem `yaml:"item,omitempty" json:"item,omitempty"`
 }
 
@@ -187,7 +190,7 @@ func checkViewFields(v ViewRef, node *yaml.Node, view View, s Source, output str
 		at("source.parse", "the web view loads the page itself: remove source.parse")
 	}
 
-	checkMetric(v, view, output, at)
+	checkMetric(v, view, output, scope, at)
 
 	if v.Kind == ViewButton {
 		checkButton(s, at)

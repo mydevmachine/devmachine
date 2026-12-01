@@ -127,6 +127,31 @@ often it was, and when it was not.
   as tall as its percent and its strip, and wider frames only make the
   slices wider.
 
+## A status grid
+
+```yaml
+view: {kind: grid, items: "{{json.services}}", name: "{{item.name}}", state: "{{item.state}}"}
+```
+
+A `list` draws one row per item and runs out of room after a dozen. A grid
+is for when you have forty services and only want to know which ones are
+not green.
+
+- **Why the frame decides the cells, and the grid does not grow.** A wall
+  of cells has no natural size: forty cells can be one long row or a
+  square block. So the grid takes the frame you give it and fills it with
+  the largest cells that fit. Wide cells carry their name; small ones are
+  plain squares.
+- **Why a press shows the name.** Home also runs on a touch display, where
+  nothing can be hovered. A press on a cell puts its name and state where
+  the counts are, and a second press puts the counts back.
+- **Why there is a `+N` and not a scroll bar.** A dashboard is read from
+  across the room. When a frame cannot hold every item, the grid draws
+  what fits and counts the rest; the counts above still cover every item,
+  so a red one you cannot see is still in the number.
+- **Why an item with no state is down.** The grid shows what the answer
+  says. An item that says nothing about its state has not said it is up.
+
 ## Thresholds read in the order you write them
 
 `warn` and `crit` colour the number amber and red. For a disk a high value

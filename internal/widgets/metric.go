@@ -8,7 +8,15 @@ import (
 
 // checkMetric checks the fields only the dashboard views take: how far back
 // a view with a past looks, and which way of a number is the good one.
-func checkMetric(v ViewRef, view View, output string, at reporter) {
+func checkMetric(v ViewRef, view View, output string, scope sourceScope, at reporter) {
+	if _, takes := view.Fields["items"]; takes && v.Items != "" {
+		checkItems(v.Items, output, at)
+	}
+	for _, f := range []struct{ key, value string }{{"name", v.Name}, {"state", v.State}} {
+		if spec, takes := view.Fields[f.key]; takes && spec.Type == FieldTemplate {
+			checkItemField(f.key, f.value, scope, at)
+		}
+	}
 	if _, takes := view.Fields["goal"]; takes && v.Goal != nil {
 		checkGoal(v.Goal, output, at)
 	}
@@ -65,5 +73,42 @@ func checkGoal(goal any, output string, at reporter) {
 		} else if n <= 0 {
 			at("view.goal", "view.goal %v must be above 0", goal)
 		}
+	}
+}
+
+// checkItems reads where a view finds its array: one template naming a
+// field of the JSON answer.
+func checkItems(items, output string, at reporter) {
+	if output != ParseJSON {
+		at("view.items", "view.items only applies when source.parse is json")
+		return
+	}
+	match := template.FindStringSubmatch(strings.TrimSpace(items))
+	if match == nil || match[0] != strings.TrimSpace(items) || !jsonReference.MatchString(match[1]) {
+		at("view.items", `view.items %q names the list as one template, like "{{json.services}}"`, items)
+	}
+}
+
+// checkItemField checks a template filled once per item, such as
+// "{{item.name}}": it has to read the item, and any other template in it
+// follows the rules of the widget's scope.
+func checkItemField(key, value string, scope sourceScope, at reporter) {
+	if strings.TrimSpace(value) == "" {
+		return
+	}
+	label := "view." + key
+	reads, refused := false, false
+	for _, match := range template.FindAllStringSubmatch(value, -1) {
+		if listReference.MatchString(match[1]) {
+			reads = true
+			continue
+		}
+		checkTemplates(match[0], label, label, scope, func(field, format string, args ...any) {
+			refused = true
+			at(field, format, args...)
+		})
+	}
+	if !reads && !refused {
+		at(label, `%s %q reads each item: write it like "{{item.%s}}"`, label, value, key)
 	}
 }
