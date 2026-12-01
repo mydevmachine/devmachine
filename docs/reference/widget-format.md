@@ -282,6 +282,7 @@ outputs each view takes; a view that cannot draw the source is refused.
 | `markdown` | `text` (a prompt's answer, or any text) | none |
 | `web` | any `url` source; it loads the page itself | `zoom` (0.5–2, default 1), `border` (default true; `false` draws the page alone, with no card or title around it) |
 | `terminal` | `ansi`, `text`, a `session` | `tail` |
+| `button` | a `command` source with `every: manual`; a press runs it | `icon`, `label` |
 
 **Picking a value out of JSON.** With `parse: json`, `number`, `gauge`,
 `status` and `sparkline` need `value`, a template naming a field:
@@ -295,6 +296,23 @@ that holds picks the colour; none holding means failing.
 **List items.** Each line, or each element of a JSON array, is one item.
 `{{item}}` is the whole item; `{{item.name}}` reads a field of a JSON
 item. `title` is `{{item}}` unless you set it.
+
+**Control views.** `button` is a tile to press, not an output to read: the
+whole widget is the control, with no title row. `icon` is an SF Symbol name
+(`play.fill` unless you set it; a name the system does not have draws the
+default) and `label` is the widget's title unless you set it. The tile
+shows the last run in its corner: running, done, or failed, and a press on
+the failure opens the error. See
+[control widgets](../how-it-works/control-widgets.md).
+
+```yaml
+- id: say
+  title: Say hello
+  source: {kind: command, run: say, args: [hello], every: manual}
+  view: {kind: button, icon: speaker.wave.2.fill, label: Say hello}
+  frame: {x: 24, y: 24, w: 160, h: 160}
+  size: small
+```
 
 **Web.** The page is loaded in a private browser store that keeps no
 cookies between launches, and reloaded on `every`. `source.parse` does
@@ -583,6 +601,7 @@ A package declares providers in its `package.yml`; a widget names one `<package>
 | `app.todo` | `app/session-context` | stack; grows with its content | none |
 | `app.usage-panel` | `app/usage-panel` | tabs | none |
 | `app.workspaces` | `app/workspaces` | stack; grows with its content | none |
+| `button` | `kind:command` | canvas, stack, tabs | `icon` string; `label` string |
 | `gauge` | `number`, `json` | canvas, stack, tabs | `crit` number; `max` number, default `100`; `min` number, default `0`; `unit` string; `value` template; `warn` number |
 | `list` | `lines`, `json` | canvas, stack, tabs; grows with its content | `item` object (`link` template; `status` template; `subtitle` template; `title` template, default `{{item}}`) |
 | `markdown` | `text` | canvas, stack, tabs; grows with its content | none |

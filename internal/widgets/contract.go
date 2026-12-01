@@ -66,6 +66,11 @@ const (
 	SourceSession  = "session"
 )
 
+// The control views: a tile to press instead of an output to read.
+const (
+	ViewButton = "button"
+)
+
 // The types a source or view field takes, as the contract names them.
 const (
 	FieldString        = "string"
@@ -460,6 +465,10 @@ func CurrentContract() Contract {
 			}},
 			"terminal": {Accepts: []string{ParseANSI, ParseText, AcceptsKind + SourceSession}, Fields: map[string]Field{
 				"tail": tail,
+			}},
+			ViewButton: {Accepts: []string{AcceptsKind + SourceCommand}, Fields: map[string]Field{
+				"icon":  {Type: FieldString},
+				"label": {Type: FieldString},
 			}},
 		},
 		SourceKinds: []string{SourceProvider, SourceCommand, SourceURL, SourcePrompt, SourceSession},

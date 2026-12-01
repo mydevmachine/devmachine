@@ -179,6 +179,8 @@ these when something behaves in a way that surprises you.
 - [A prompt widget's permission mode](how-it-works/a-prompt-widgets-permission-mode.md)
   — why the modes are the coding agent's own names, and why a mode with no
   checks never runs on a timer.
+- [Control widgets](how-it-works/control-widgets.md) — why a button is a
+  view over a manual command, and what a tile shows about its last run.
 - [Updating](how-it-works/updating.md) — why `update` stops before your
   machines, hands over to the new CLI, and goes through Homebrew when
   Homebrew installed it.

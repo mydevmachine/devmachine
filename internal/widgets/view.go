@@ -24,6 +24,8 @@ type ViewRef struct {
 	OK       any       `yaml:"ok,omitempty" json:"ok,omitempty"`
 	Zoom     any       `yaml:"zoom,omitempty" json:"zoom,omitempty"`
 	Border   *bool     `yaml:"border,omitempty" json:"border,omitempty"`
+	Icon     string    `yaml:"icon,omitempty" json:"icon,omitempty"`
+	Label    string    `yaml:"label,omitempty" json:"label,omitempty"`
 	Item     *ListItem `yaml:"item,omitempty" json:"item,omitempty"`
 }
 
@@ -127,6 +129,10 @@ func checkViewFields(v ViewRef, itemNode *yaml.Node, view View, s Source, output
 		at("source.parse", "the web view loads the page itself: remove source.parse")
 	}
 
+	if v.Kind == ViewButton {
+		checkButton(s, at)
+	}
+
 	item, takesItem := view.Fields["item"]
 	if !takesItem {
 		return
@@ -143,6 +149,17 @@ func checkViewFields(v ViewRef, itemNode *yaml.Node, view View, s Source, output
 		{"title", v.Item.Title}, {"subtitle", v.Item.Subtitle}, {"status", v.Item.Status}, {"link", v.Item.Link},
 	} {
 		checkItemTemplates(f.value, "view.item."+f.name, output, scope, at)
+	}
+}
+
+// checkButton says why a source cannot sit under a button: a button runs
+// its command on a press, so the command never runs by itself.
+func checkButton(s Source, at reporter) {
+	switch {
+	case s.Mode == ModeStream:
+		at("source.mode", "a button runs its command when it is pressed, and a stream runs all the time: remove source.mode")
+	case s.Every != "" && s.Every != EveryManual:
+		at("source.every", "a button runs its command when it is pressed: write source.every: manual")
 	}
 }
 

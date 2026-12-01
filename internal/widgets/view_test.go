@@ -136,3 +136,56 @@ func TestAViewKeepsItsFieldsInJSON(t *testing.T) {
 		t.Fatalf("got  %s\nwant %s", body, want)
 	}
 }
+
+const buttonWidget = `format: 1
+name: say
+summary: Says hello when its tile is pressed.
+requires: {engine: ">= 1.8"}
+fits: [canvas]
+source: {kind: command, run: say, args: [hello], every: manual}
+view: {kind: button, icon: speaker.wave.2.fill, label: Say hello}
+sizes: [small]
+default_size: small
+`
+
+func TestAButtonLoadsOverAManualCommand(t *testing.T) {
+	w, problems := Load(writeWidget(t, t.TempDir(), "say", buttonWidget))
+	if len(problems) != 0 {
+		t.Fatal(problems)
+	}
+	if w.View.Icon != "speaker.wave.2.fill" || w.View.Label != "Say hello" {
+		t.Fatalf("got %+v", w.View)
+	}
+	body, err := json.Marshal(w.View)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := `{"kind":"button","icon":"speaker.wave.2.fill","label":"Say hello"}`; string(body) != want {
+		t.Fatalf("got  %s\nwant %s", body, want)
+	}
+}
+
+func TestAButtonRunsOnlyWhenPressed(t *testing.T) {
+	cases := []struct {
+		name  string
+		edits []string
+		want  string
+	}{
+		{"on a timer", []string{"every: manual", "every: 60s"}, "a button runs its command when it is pressed: write source.every: manual"},
+		{"over a stream", []string{"every: manual", "mode: stream"}, "a stream runs all the time: remove source.mode"},
+		{"over a url", []string{"{kind: command, run: say, args: [hello], every: manual}", "{kind: url, url: https://example.com, every: 60s}"},
+			`view.kind "button" takes kind:command, and this url source gives status`},
+		{"unknown key", []string{"label: Say hello", "colour: red"}, "view.colour is not a field of the button view: it takes kind, icon, label"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			_, problems := Load(writeWidget(t, t.TempDir(), "say", edited(t, buttonWidget, tc.edits...)))
+			if len(problems) != 1 || !strings.Contains(problems[0].Message, tc.want) {
+				t.Fatalf("want one problem containing %q, got %v", tc.want, problems)
+			}
+			if problems[0].Line == 0 {
+				t.Fatalf("the problem names no line: %v", problems[0])
+			}
+		})
+	}
+}
