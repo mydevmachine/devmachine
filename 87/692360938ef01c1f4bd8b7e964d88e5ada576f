@@ -1,0 +1,85 @@
+docs/reference/commands.md
+  s_18f1c106805a76::t_262cb2ce9e64ce 981-1023
+internal/themes/theme.go
+  s_18f1c106805a76::t_386b51fec24424 1-434
+internal/packages/manifest.go
+  s_18f1c106805a76::t_efff13fc84de94 171-174,271-279
+internal/packages/themes_test.go
+  s_18f1c106805a76::t_ce728250138a06 1-77
+internal/themes/testdata/builtin/daylight.yml
+  s_18f1c106805a76::t_c725e2a2650d97 32
+  s_18f1c106805a76::t_22d0c7161e7e37 1-31,33-72
+internal/themes/testdata/themes-list.json
+  s_18f1c106805a76::t_e8f39652236111 136,138,141-142,144-145,206,290,326-328
+  s_18f1c106805a76::t_0a2c080282993f 1-135,137,139-140,143,146-205,207-289,291-325,329-373
+docs/reference/package-format.md
+  s_18f1c106805a76::t_e3c9170d8b1bd6 271-288,439-441
+internal/packages/skeleton.go
+  s_18f1c106805a76::t_d5b1e0dfbc10f9 45
+internal/commands/themes_test.go
+  s_18f1c106805a76::t_e0f5f867732653 1-280
+internal/themes/catalog_test.go
+  s_18f1c106805a76::t_68a38681987bd6 1-76,78-138
+  s_18f1c106805a76::t_f75fd816b4d741 77
+internal/themes/testdata/builtin/campfire.yml
+  s_18f1c106805a76::t_8bd00060599252 1-42,48-49,51-82
+  s_18f1c106805a76::t_1a219e2d774a26 43-47,50
+docs/how-it-works/themes-come-from-packages.md
+  s_18f1c106805a76::t_c206a37ed64c11 1-40,43-52,55-85
+  s_18f1c106805a76::t_c42b0681a01bb3 41-42,53-54
+internal/themes/reference.go
+  s_18f1c106805a76::t_b36afe3ff40a7c 1-60
+internal/themes/color.go
+  s_18f1c106805a76::t_8ea32694ae341b 1-92
+internal/themes/testdata/packages/acme-look/tasks/main.yml
+  s_18f1c106805a76::t_11eb20323d5bdc 1-2
+internal/themes/testdata/packages/acme-look/package.yml
+  s_18f1c106805a76::t_89c4f1472e3dae 1-5
+internal/themes/color_test.go
+  s_18f1c106805a76::t_400c51a5d8435a 1-62
+internal/themes/contract.go
+  s_18f1c106805a76::t_9aa80bd1d879f7 1-147
+SURFACE.txt
+  s_18f1c106805a76::t_54e0a3efe83547 95-98
+internal/themes/discover.go
+  s_18f1c106805a76::t_2e3a656dec35ca 1-52
+internal/commands/root.go
+  s_18f1c106805a76::t_34be29dc065035 158
+internal/themes/catalog.go
+  s_18f1c106805a76::t_ba9e13129f3461 1-91
+docs/reference/theme-format.md
+  s_18f1c106805a76::t_57d4692af9ffd8 1-321
+internal/commands/themes.go
+  s_18f1c106805a76::t_22a56983e4a53c 1-304
+internal/themes/testdata/builtin/obsidian.yml
+  s_18f1c106805a76::t_00159d96f635fa 1-21,23-49,51,53-55,57-90
+  s_18f1c106805a76::t_9fb4cfbaf6ecf0 22,50,52,56
+internal/themes/theme_test.go
+  s_18f1c106805a76::t_1c4e452ac9be48 1-187
+docs/index.md
+  s_18f1c106805a76::t_cbd7919f976daa 163-165,205-207
+internal/packages/validate.go
+  s_18f1c106805a76::t_ab3b34681ac779 16,129,267-290
+internal/themes/contract_test.go
+  s_18f1c106805a76::t_cbb8a6b3faa288 1-130
+internal/themes/testdata/packages/acme-look/themes/harbor.yml
+  s_18f1c106805a76::t_aa38b86144d140 1-71
+internal/themes/testdata/contract.json
+  s_18f1c106805a76::t_1d1fcbc9dc0497 1-349
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "87692360938ef01c1f4bd8b7e964d88e5ada576f",
+  "prompts": {},
+  "sessions": {
+    "s_18f1c106805a76": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "87e4db45-66e0-4b27-8e39-a5dbbe1efb9d",
+        "model": "claude-fable-5-2"
+      },
+      "human_author": "Djalma Araujo <djalma@nossomos.cc>"
+    }
+  }
+}
