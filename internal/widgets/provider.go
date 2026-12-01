@@ -68,6 +68,12 @@ func RunsCode(s Source) bool {
 	return false
 }
 
+// WidgetRunsCode is RunsCode for a whole widget: a control view runs its own
+// commands on a press, whatever its source reads.
+func WidgetRunsCode(w Widget) bool {
+	return RunsCode(w.Source) || len(w.View.actions()) > 0
+}
+
 func (o Owner) scope() ProviderSet {
 	providers := o.Providers
 	if providers == nil {

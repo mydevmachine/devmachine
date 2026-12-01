@@ -269,3 +269,76 @@ func TestAPressFollowsTheRulesOfACommand(t *testing.T) {
 		})
 	}
 }
+
+const buttonsWidget = `format: 1
+name: pad
+summary: A few things to press.
+requires: {engine: ">= 1.8"}
+fits: [canvas]
+source: {kind: none}
+view:
+  kind: buttons
+  columns: 2
+  buttons:
+    - {label: Hello, icon: hand.wave, run: say, args: [hello]}
+    - {label: Empty trash, run: "rm -rf ~/.Trash/*", shell: true, hold: true}
+sizes: [medium]
+default_size: medium
+`
+
+func TestAButtonGridLoadsOverASourceThatReadsNothing(t *testing.T) {
+	w, problems := Load(writeWidget(t, t.TempDir(), "pad", buttonsWidget))
+	if len(problems) != 0 {
+		t.Fatal(problems)
+	}
+	if len(w.View.Buttons) != 2 || w.View.Buttons[0].Run != "say" || w.View.Buttons[1].Hold == nil || !*w.View.Buttons[1].Hold {
+		t.Fatalf("got %+v", w.View.Buttons)
+	}
+	if !WidgetRunsCode(w) || RunsCode(w.Source) {
+		t.Fatal("a grid runs code through its view, not its source")
+	}
+	body, err := json.Marshal(w.View)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := `{"kind":"buttons","buttons":[{"label":"Hello","icon":"hand.wave","run":"say","args":["hello"]},` +
+		`{"label":"Empty trash","hold":true,"run":"rm -rf ~/.Trash/*","shell":true}],"columns":2}`
+	if string(body) != want {
+		t.Fatalf("got  %s\nwant %s", body, want)
+	}
+	source, err := json.Marshal(w.Source)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if string(source) != `{"kind":"none"}` {
+		t.Fatalf("got %s", source)
+	}
+}
+
+func TestEachGridRuleReportsItsOwnProblem(t *testing.T) {
+	hello := "    - {label: Hello, icon: hand.wave, run: say, args: [hello]}\n"
+	cases := []struct {
+		name  string
+		edits []string
+		want  string
+	}{
+		{"no buttons", []string{"  buttons:\n", "", hello, "", "    - {label: Empty trash, run: \"rm -rf ~/.Trash/*\", shell: true, hold: true}\n", ""}, "a buttons view needs view.buttons"},
+		{"too many", []string{hello, strings.Repeat(hello, 12)}, "view.buttons has 13 buttons, and a grid holds at most 12"},
+		{"no label", []string{"label: Hello, ", ""}, "view.buttons[0] needs label: the words on the button"},
+		{"no run", []string{"icon: hand.wave, run: say, args: [hello]", "icon: star"}, "view.buttons[0] needs run: the program or shell line it runs"},
+		{"spaces", []string{"run: say, args: [hello]", "run: say hello"}, `view.buttons[0].run "say hello" has spaces: put each argument in view.buttons[0].args`},
+		{"unknown key", []string{"run: say,", "run: say, every: 5s,"}, "view.buttons[0].every is not a field of a button: it takes args, hold, icon, label, run, shell, target, timeout"},
+		{"columns", []string{"columns: 2", "columns: 9"}, "view.columns 9 is outside 1 to 6"},
+		{"over a command", []string{"source: {kind: none}", "source: {kind: command, run: date, every: manual}"}, `view.kind "buttons" takes kind:none, and this command source gives text`},
+		{"none takes no field", []string{"{kind: none}", "{kind: none, every: 5s}"}, "source.every is not a field of a none source"},
+		{"none under a text view", []string{"  kind: buttons\n  columns: 2\n  buttons:\n" + hello + "    - {label: Empty trash, run: \"rm -rf ~/.Trash/*\", shell: true, hold: true}\n", "  kind: text\n"}, `view.kind "text" takes text, lines, ansi, and this none source gives a screen`},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			_, problems := Load(writeWidget(t, t.TempDir(), "pad", edited(t, buttonsWidget, tc.edits...)))
+			if len(problems) != 1 || !strings.Contains(problems[0].Message, tc.want) {
+				t.Fatalf("want one problem containing %q, got %v", tc.want, problems)
+			}
+		})
+	}
+}

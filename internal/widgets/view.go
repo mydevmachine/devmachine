@@ -31,6 +31,8 @@ type ViewRef struct {
 	IsOn     any       `yaml:"is_on,omitempty" json:"is_on,omitempty"`
 	TurnOn   *Action   `yaml:"turn_on,omitempty" json:"turn_on,omitempty"`
 	TurnOff  *Action   `yaml:"turn_off,omitempty" json:"turn_off,omitempty"`
+	Buttons  []Button  `yaml:"buttons,omitempty" json:"buttons,omitempty"`
+	Columns  any       `yaml:"columns,omitempty" json:"columns,omitempty"`
 	Item     *ListItem `yaml:"item,omitempty" json:"item,omitempty"`
 }
 
@@ -44,6 +46,14 @@ type Action struct {
 	Shell   bool     `yaml:"shell,omitempty" json:"shell,omitempty"`
 	Target  Target   `yaml:"target,omitempty" json:"target,omitzero"`
 	Timeout string   `yaml:"timeout,omitempty" json:"timeout,omitempty"`
+}
+
+// Button is one button of a buttons view: an Action, and how its tile looks.
+type Button struct {
+	Label  string `yaml:"label,omitempty" json:"label,omitempty"`
+	Icon   string `yaml:"icon,omitempty" json:"icon,omitempty"`
+	Hold   *bool  `yaml:"hold,omitempty" json:"hold,omitempty"`
+	Action `yaml:",inline"`
 }
 
 // namedAction is one of a view's commands with the name a problem calls it.
@@ -61,6 +71,9 @@ func (v ViewRef) actions() []namedAction {
 	}
 	if v.TurnOff != nil {
 		all = append(all, namedAction{"view.turn_off", v.TurnOff})
+	}
+	for i := range v.Buttons {
+		all = append(all, namedAction{fmt.Sprintf("view.buttons[%d]", i), &v.Buttons[i].Action})
 	}
 	return all
 }
@@ -169,6 +182,9 @@ func checkViewFields(v ViewRef, node *yaml.Node, view View, s Source, output str
 	if v.Kind == ViewButton {
 		checkButton(s, at)
 	}
+	if v.Kind == ViewButtons {
+		checkButtons(v, node, view, scope, c, at)
+	}
 	if v.Kind == ViewToggle {
 		checkAction(v.TurnOn, field(node, "turn_on"), "view.turn_on", v.Kind, view.Fields["turn_on"], scope, c, at)
 		checkAction(v.TurnOff, field(node, "turn_off"), "view.turn_off", v.Kind, view.Fields["turn_off"], scope, c, at)
@@ -216,6 +232,57 @@ func checkAction(a *Action, node *yaml.Node, label, view string, spec Field, sco
 	checkCommand(Source{
 		Kind: SourceCommand, Run: a.Run, Args: a.Args, Shell: a.Shell, Target: a.Target, Timeout: a.Timeout, Every: EveryManual,
 	}, scope, c.Sources[SourceCommand], renamed)
+}
+
+// checkButtons checks a grid: how many buttons it has, and each one's label
+// and command.
+func checkButtons(v ViewRef, node *yaml.Node, view View, scope sourceScope, c Contract, at reporter) {
+	spec := view.Fields["buttons"]
+	most := intOf(spec.Max)
+	list := field(node, "buttons")
+	switch {
+	case len(v.Buttons) == 0:
+		at("view", "a buttons view needs view.buttons: a list such as [{label: Hello, run: say, args: [hello]}]")
+		return
+	case len(v.Buttons) > most:
+		at("view.buttons", "view.buttons has %d buttons, and a grid holds at most %d", len(v.Buttons), most)
+		return
+	}
+	command := map[string]Field{}
+	for name, f := range spec.Fields {
+		if name != "label" && name != "icon" && name != "hold" {
+			command[name] = f
+		}
+	}
+	for i := range v.Buttons {
+		label := fmt.Sprintf("view.buttons[%d]", i)
+		var item *yaml.Node
+		if list != nil && list.Kind == yaml.SequenceNode && i < len(list.Content) {
+			item = list.Content[i]
+		}
+		unknown := false
+		for _, key := range mappingKeys(item) {
+			if _, ok := spec.Fields[key]; !ok {
+				at("view.buttons", "%s.%s is not a field of a button: it takes %s", label, key, strings.Join(sortedKeys(spec.Fields), ", "))
+				unknown = true
+			}
+		}
+		switch {
+		case unknown:
+		case strings.TrimSpace(v.Buttons[i].Label) == "":
+			at("view.buttons", "%s needs label: the words on the button", label)
+		default:
+			checkAction(&v.Buttons[i].Action, nil, label, v.Kind, Field{Fields: command}, scope, c, func(_, format string, args ...any) {
+				at("view.buttons", format, args...)
+			})
+		}
+	}
+	if v.Columns != nil {
+		f := view.Fields["columns"]
+		if n, ok := floatOf(v.Columns); !ok || n != float64(int(n)) || int(n) < intOf(f.Min) || int(n) > intOf(f.Max) {
+			at("view.columns", "view.columns %v is outside %v to %v", v.Columns, f.Min, f.Max)
+		}
+	}
 }
 
 // checkButton says why a source cannot sit under a button: a button runs

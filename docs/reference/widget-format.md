@@ -284,6 +284,7 @@ outputs each view takes; a view that cannot draw the source is refused.
 | `terminal` | `ansi`, `text`, a `session` | `tail` |
 | `button` | a `command` source with `every: manual`; a press runs it | `icon`, `label`, `hold` (true: it runs only after a one second hold) |
 | `toggle` | `text`, `number`, `json`: the state, on or off | `turn_on`, `turn_off` (both required), `is_on` rule, `value`, `icon`, `label` |
+| `buttons` | nothing: it sits on `source: {kind: none}` | `buttons` (1 to 12, each `label`, `icon`, `hold` and a command), `columns` (1–6) |
 
 **Picking a value out of JSON.** With `parse: json`, `number`, `gauge`,
 `status` and `sparkline` need `value`, a template naming a field:
@@ -298,7 +299,7 @@ that holds picks the colour; none holding means failing.
 `{{item}}` is the whole item; `{{item.name}}` reads a field of a JSON
 item. `title` is `{{item}}` unless you set it.
 
-**Control views.** `button` and `toggle` are a tile to press, not an output
+**Control views.** `button`, `toggle` and `buttons` are a tile to press, not an output
 to read: the whole widget is the control, with no title row. `icon` is an SF Symbol name
 (`play.fill` unless you set it; a name the system does not have draws the
 default) and `label` is the widget's title unless you set it. The tile
@@ -345,6 +346,30 @@ reads the state again at once.
 
 A toggle written in a board waits for one approval that covers the state
 command and both presses; changing any of them asks again.
+
+**Button grid.** `buttons` is several buttons in one widget. Nothing is
+read, so its source is `{kind: none}`, the source kind that reads nothing
+and takes no field. Each button has a `label`, and may have an `icon` and
+`hold: true`; the rest of it is what a press runs, as in a toggle's
+`turn_on`. The app picks how many columns fit best unless `columns` says.
+A grid too small for its buttons scrolls rather than shrink them below
+what a finger can hit.
+
+```yaml
+- id: pad
+  title: Pad
+  source: {kind: none}
+  view:
+    kind: buttons
+    buttons:
+      - {label: Hello, icon: hand.wave, run: say, args: [hello]}
+      - {label: Calculator, icon: plus.forwardslash.minus, run: open, args: [-a, Calculator]}
+      - {label: Empty trash, icon: trash.fill, run: "rm -rf ~/.Trash/*", shell: true, hold: true}
+  frame: {x: 376, y: 24, w: 320, h: 160}
+  size: medium
+```
+
+One approval covers every button, with its label and its `hold`.
 
 **Web.** The page is loaded in a private browser store that keeps no
 cookies between launches, and reloaded on `every`. `source.parse` does
@@ -611,6 +636,7 @@ A package declares providers in its `package.yml`; a widget names one `<package>
 | `url` | 5s | no | `every` every, required; `parse` enum, status/text/json, default `status`; `timeout` duration, default `30s`, max 10m; `url` url, required |
 | `prompt` | 5m | yes | `every` every, default `manual`; `harness` enum, required, claude/codex; `permission_mode` enum-by-harness, claude: manual/dontAsk/plan/acceptEdits/auto/bypassPermissions, codex: read-only/workspace-write/danger-full-access/approve-for-me/dangerously-bypass-approvals-and-sandbox, dangerous: bypassPermissions/danger-full-access/dangerously-bypass-approvals-and-sandbox; `prompt` string, required; `target` target, default `local`; `timeout` duration, default `5m`, max 10m |
 | `session` | 2s | yes | `every` every, required; `session` string, required; `target` target, default `local` |
+| `none` | never runs | when its view runs commands | none |
 
 ### Views
 
@@ -634,6 +660,7 @@ A package declares providers in its `package.yml`; a widget names one `<package>
 | `app.usage-panel` | `app/usage-panel` | tabs | none |
 | `app.workspaces` | `app/workspaces` | stack; grows with its content | none |
 | `button` | `kind:command` | canvas, stack, tabs | `hold` bool, default `false`; `icon` string; `label` string |
+| `buttons` | `kind:none` | canvas, stack, tabs | `buttons` list, required, min 1, max 12 (`args` list; `hold` bool, default `false`; `icon` string; `label` string, required; `run` string, required; `shell` bool, default `false`; `target` target, default `local`; `timeout` duration, default `30s`, max 10m); `columns` int, min 1, max 6 |
 | `gauge` | `number`, `json` | canvas, stack, tabs | `crit` number; `max` number, default `100`; `min` number, default `0`; `unit` string; `value` template; `warn` number |
 | `list` | `lines`, `json` | canvas, stack, tabs; grows with its content | `item` object (`link` template; `status` template; `subtitle` template; `title` template, default `{{item}}`) |
 | `markdown` | `text` | canvas, stack, tabs; grows with its content | none |
@@ -678,7 +705,7 @@ A package declares providers in its `package.yml`; a widget names one `<package>
 | an `every` on an entry that its source does not take | `usage: every 1s is below claude-code/usage's minimum of 5s`, `usage: every "often" is not a duration: …`, `usage: every manual: claude-code/usage reads a provider, which runs on a schedule: …`, `tail: a stream runs while the widget is on screen, so it takes no every`, `ask: permission_mode bypassPermissions runs without any check, so it runs only when you press refresh: write every: manual` |
 | an `every` on a widget written in the board | `disk: a widget written in the board sets how often in source.every, not every` |
 | template names something undeclared | `template {{inputs.X}} in source.with.Y needs inputs.X` |
-| `source.kind` unknown | `source.kind "X": engine 1.8 knows provider, command, url, prompt, session` |
+| `source.kind` unknown | `source.kind "X": engine 1.8 knows provider, command, url, prompt, session, none` |
 | a key of another kind | `source.url is not a field of a command source: it takes …` |
 | no `run`/`script`, or both | `a command source needs run or script`, `a command source has run or script, not both` |
 | `run` with spaces and no `shell: true` | `source.run "df -h /" has spaces: put each argument in source.args, or set shell: true …` |

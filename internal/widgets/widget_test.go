@@ -126,7 +126,7 @@ func TestEachRuleReportsItsOwnProblem(t *testing.T) {
 		{"template names an unknown input", "usage", "{{inputs.harness}}", "{{inputs.agent}}", "needs inputs.agent"},
 		{"template names an undeclared context key", "usage", "{{inputs.harness}}", "{{context.repo}}", "needs context.repo to be declared"},
 		{"template names something else", "usage", "{{inputs.harness}}", "{{env.HOME}}", "names neither inputs.<name> nor context.<name>"},
-		{"source.kind unknown", "usage", "kind: provider", "kind: magic", `source.kind "magic": engine 1.8 knows provider, command, url, prompt, session`},
+		{"source.kind unknown", "usage", "kind: provider", "kind: magic", `source.kind "magic": engine 1.8 knows provider, command, url, prompt, session, none`},
 		{"source.name unknown", "usage", "name: app/harness-usage", "name: app/weather", `source.name "app/weather" is not a provider`},
 		{"source.with has an extra argument", "usage", `with: {harness: "{{inputs.harness}}"}`, `with: {harness: "{{inputs.harness}}", colour: red}`, "source.with.colour is not an argument of app/harness-usage"},
 		{"source.with misses a required argument", "usage", `with: {harness: "{{inputs.harness}}"}`, "with: {}", "source.with.harness is required by app/harness-usage"},

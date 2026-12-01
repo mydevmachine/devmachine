@@ -83,6 +83,31 @@ reads its data. The view holds the two a press can run.
 - **The state does not have to be a command.** A `url` source that answers
   text or JSON works too. The presses are still commands.
 
+## A grid of buttons
+
+```yaml
+- id: pad
+  title: Pad
+  source: {kind: none}
+  view:
+    kind: buttons
+    buttons:
+      - {label: Hello, icon: hand.wave, run: say, args: [hello]}
+      - {label: Empty trash, icon: trash.fill, run: "rm -rf ~/.Trash/*", shell: true, hold: true}
+```
+
+- **Why `source: {kind: none}`.** Every widget has a source and a view,
+  and a grid reads nothing. Picking one of its commands to be "the source"
+  would make that button different from the rest for no reason. `none` says
+  it plainly: nothing is read, nothing runs by itself, the view acts.
+- **Why one widget and not six buttons side by side.** Six widgets are six
+  frames to move and six approvals. A grid is one frame that lays its
+  buttons out to fit, and one approval.
+- **Each button shows its own last press**, and one command runs at a time
+  per widget: a second press waits for the first.
+- **An override of `every` is refused** for a grid and for a button: they
+  run when pressed, and at no other time.
+
 ## Approval
 
 A button written in a board waits for "Allow" like any command written in
@@ -108,3 +133,13 @@ command and the off command, and one "Allow" covers the three.
 - **A toggle over a `url` source waits too.** An address alone never asks,
   but its presses run commands.
 - Icon, label, the `is_on` rule and `every` never ask again.
+
+A grid is approved as a whole too, and there the words count. Each button
+is approved with its `label` and its `hold`, at its place in the list.
+
+- **Why the label is part of it.** In a grid, the label is how you know
+  which command a press runs. An agent that swapped the labels of "Hello"
+  and "Empty trash" would change what you run without changing a single
+  command. So relabelling, reordering, adding or removing a button, or
+  dropping a `hold`, asks again.
+- A button's `icon` and the grid's `columns` never ask again.

@@ -64,12 +64,15 @@ const (
 	SourceURL      = "url"
 	SourcePrompt   = "prompt"
 	SourceSession  = "session"
+	// SourceNone reads nothing: its view is a control that acts on a press.
+	SourceNone = "none"
 )
 
 // The control views: a tile to press instead of an output to read.
 const (
-	ViewButton = "button"
-	ViewToggle = "toggle"
+	ViewButton  = "button"
+	ViewToggle  = "toggle"
+	ViewButtons = "buttons"
 )
 
 // The types a source or view field takes, as the contract names them.
@@ -306,15 +309,23 @@ func CurrentContract() Contract {
 	tail := Field{Type: FieldInt, Min: 1, Max: 2000}
 	// What a control view runs on a press: a command source's own fields,
 	// without a schedule, a script or a way to read its output.
-	action := func() Field {
-		return Field{Type: FieldObject, Required: true, Fields: map[string]Field{
+	actionFields := func() map[string]Field {
+		return map[string]Field{
 			"run":     {Type: FieldString, Required: true},
 			"args":    {Type: FieldList},
 			"shell":   {Type: FieldBool, Default: false},
 			"target":  target,
 			"timeout": timeout("30s"),
-		}}
+		}
 	}
+	action := func() Field {
+		return Field{Type: FieldObject, Required: true, Fields: actionFields()}
+	}
+	// One button of a grid: what a press runs, and how its tile looks.
+	gridButton := actionFields()
+	gridButton["label"] = Field{Type: FieldString, Required: true}
+	gridButton["icon"] = Field{Type: FieldString}
+	gridButton["hold"] = Field{Type: FieldBool, Default: false}
 	return Contract{
 		Engine:  Engine,
 		Layouts: []string{LayoutCanvas, LayoutStack, LayoutSlot, LayoutTabs},
@@ -491,8 +502,12 @@ func CurrentContract() Contract {
 				"turn_on":  action(),
 				"turn_off": action(),
 			}},
+			ViewButtons: {Accepts: []string{AcceptsKind + SourceNone}, Fields: map[string]Field{
+				"buttons": {Type: FieldList, Required: true, Min: 1, Max: 12, Fields: gridButton},
+				"columns": {Type: FieldInt, Min: 1, Max: 6},
+			}},
 		},
-		SourceKinds: []string{SourceProvider, SourceCommand, SourceURL, SourcePrompt, SourceSession},
+		SourceKinds: []string{SourceProvider, SourceCommand, SourceURL, SourcePrompt, SourceSession, SourceNone},
 		Sources: map[string]SourceKind{
 			SourceProvider: {Fields: map[string]Field{
 				"name":    {Type: FieldProvider, Required: true},
@@ -532,6 +547,7 @@ func CurrentContract() Contract {
 				"session": {Type: FieldString, Required: true},
 				"every":   {Type: FieldEvery, Required: true},
 			}},
+			SourceNone: {Fields: map[string]Field{}},
 		},
 		Formats: map[string]int{"widget": 1, "board": 1},
 	}

@@ -184,3 +184,14 @@ func TestADangerousModeTakesOnlyAManualEveryOverride(t *testing.T) {
 		t.Fatalf("got %+v", problems)
 	}
 }
+
+func TestAControlThatRunsOnlyWhenPressedTakesNoEvery(t *testing.T) {
+	button := Entry{Name: "acme/say", Source: Source{Kind: SourceCommand, Run: "say", Every: EveryManual}, View: ViewRef{Kind: ViewButton}}
+	if got := EveryOverrideProblem("60s", button, true); got != "a button runs its command when it is pressed, so it takes no every" {
+		t.Fatalf("got %q", got)
+	}
+	grid := Entry{Name: "acme/pad", Source: Source{Kind: SourceNone}, View: ViewRef{Kind: ViewButtons}}
+	if got := EveryOverrideProblem("manual", grid, true); got != "it reads nothing and runs only when pressed, so it takes no every" {
+		t.Fatalf("got %q", got)
+	}
+}
