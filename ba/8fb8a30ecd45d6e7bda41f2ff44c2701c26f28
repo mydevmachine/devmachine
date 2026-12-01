@@ -1,0 +1,33 @@
+docs/how-it-works/dashboard-widgets.md
+  s_18f1c106805a76::t_fe13cee346fd7a 25-26,29,89-129
+docs/index.md
+  s_18f1c106805a76::t_6e800f44b5f317 191-192
+docs/reference/widget-format.md
+  s_18f1c106805a76::t_bdcc7d01f00e6f 284,294,306-307,365-397,519,792
+internal/widgets/contract.go
+  s_18f1c106805a76::t_7062732435ddb1 84,513-519
+internal/widgets/metric.go
+  s_18f1c106805a76::t_339963fba0ec10 18-22
+internal/widgets/metric_test.go
+  s_18f1c106805a76::t_d06c93d1b656ef 105-153
+internal/widgets/testdata/contract.json
+  s_18f1c106805a76::t_4ca378dcd1b770 143-148
+internal/widgets/view.go
+  s_18f1c106805a76::t_aee75532154198 43
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "ba8fb8a30ecd45d6e7bda41f2ff44c2701c26f28",
+  "prompts": {},
+  "sessions": {
+    "s_18f1c106805a76": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "87e4db45-66e0-4b27-8e39-a5dbbe1efb9d",
+        "model": "claude-fable-5-2"
+      },
+      "human_author": "Djalma Araujo <djalma@nossomos.cc>"
+    }
+  }
+}
