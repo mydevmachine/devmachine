@@ -1,0 +1,25 @@
+docs/how-it-works/agent-widgets.md
+  s_18f1c106805a76::t_f0332f3fafb59d 16,70-78
+docs/reference/widget-format.md
+  s_18f1c106805a76::t_cb0cb55d846f33 778,813
+internal/widgets/contract.go
+  s_18f1c106805a76::t_e5a6ddebde66ef 432,465
+internal/widgets/testdata/contract.json
+  s_18f1c106805a76::t_0a58a15767d670 68-69,102
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "3715f5de5c1db27a9b4a5d8d96c84fd22cf87595",
+  "prompts": {},
+  "sessions": {
+    "s_18f1c106805a76": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "87e4db45-66e0-4b27-8e39-a5dbbe1efb9d",
+        "model": "claude-fable-5-2"
+      },
+      "human_author": "Djalma Araujo <djalma@nossomos.cc>"
+    }
+  }
+}
