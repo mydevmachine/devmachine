@@ -102,3 +102,52 @@ func TestAProgressRingRefusesAGoalItCannotMeasureAgainst(t *testing.T) {
 	number := edited(t, progressWidget, "parse: json", "parse: number", `value: "{{json.used}}", `, "")
 	wantOneProblem(t, number, "view.goal reads a field only when source.parse is json: write a number")
 }
+
+const uptimeWidget = `format: 1
+name: site
+summary: How often the site answered today.
+requires: {engine: ">= 1.8"}
+fits: [canvas, stack]
+source: {kind: url, url: "https://example.com/health", every: 60s}
+view: {kind: uptime, ok: "< 300", warn: "< 500", window: 24h, slices: 48}
+sizes: [medium, wide]
+default_size: medium
+`
+
+func TestAnUptimeBarLoadsOverAnythingAStatusViewReads(t *testing.T) {
+	source := `source: {kind: url, url: "https://example.com/health", every: 60s}`
+	rules := `ok: "< 300", warn: "< 500", `
+	bodies := map[string]string{
+		"a url": uptimeWidget,
+		"text": edited(t, uptimeWidget, source, "source: {kind: command, run: service-state, every: 60s}",
+			rules, `ok: '== "running"', `),
+		"json": edited(t, uptimeWidget, source, "source: {kind: command, run: service-state, every: 60s, parse: json}",
+			rules, `value: "{{json.state}}", `),
+		"defaults": edited(t, uptimeWidget, rules+"window: 24h, slices: 48", ""),
+	}
+	for name, body := range bodies {
+		if _, problems := Load(writeWidget(t, t.TempDir(), "site", body)); len(problems) != 0 {
+			t.Fatalf("%s: %v", name, problems)
+		}
+	}
+	if !Grows(ViewUptime) {
+		t.Fatal("an uptime bar is as tall as its strip")
+	}
+}
+
+func TestAnUptimeBarRefusesWhatItsHistoryCannotHold(t *testing.T) {
+	cases := []struct{ name, from, to, want string }{
+		{"few slices", "slices: 48", "slices: 3", "view.slices 3 is outside 4 to 120"},
+		{"many slices", "slices: 48", "slices: 121", "view.slices 121 is outside 4 to 120"},
+		{"half a slice", "slices: 48", "slices: 4.5", "view.slices 4.5 is outside 4 to 120"},
+		{"a short window", "window: 24h", "window: 5m", "view.window 5m is outside 10m to 168h"},
+		{"a long window", "window: 24h", "window: 200h", "view.window 200h is outside 10m to 168h"},
+		{"a rule", `ok: "< 300"`, "ok: up", "view.ok up is not a rule"},
+		{"a threshold", "slices: 48", "crit: 95", "view.crit is not a field of the uptime view"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			wantOneProblem(t, edited(t, uptimeWidget, tc.from, tc.to), tc.want)
+		})
+	}
+}

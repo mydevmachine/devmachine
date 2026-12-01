@@ -81,6 +81,7 @@ const (
 const (
 	ViewStat     = "stat"
 	ViewProgress = "progress"
+	ViewUptime   = "uptime"
 )
 
 // The types a source or view field takes, as the contract names them.
@@ -509,6 +510,13 @@ func CurrentContract() Contract {
 				"warn":   {Type: FieldNumber},
 				"crit":   {Type: FieldNumber},
 			}},
+			ViewUptime: {Accepts: []string{ParseStatus, ParseNumber, ParseJSON, ParseText}, Fields: map[string]Field{
+				"value":  {Type: FieldTemplate},
+				"ok":     {Type: FieldRule},
+				"warn":   {Type: FieldRule},
+				"window": {Type: FieldDuration, Default: "24h", Min: "10m", Max: "168h"},
+				"slices": {Type: FieldInt, Default: 48, Min: 4, Max: 120},
+			}, Grows: true},
 			"markdown": {Accepts: []string{ParseText}, Grows: true},
 			"web": {Accepts: []string{AcceptsKind + SourceURL}, Fields: map[string]Field{
 				"border": {Type: FieldBool, Default: true},

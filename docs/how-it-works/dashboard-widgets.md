@@ -22,11 +22,11 @@ remember the older one.
   written, and the past has a gap there. The gap is never filled in
   afterwards. A stat card is honest about it: its change names the real
   age of the older value ("in 12m"), not the window you asked for.
-- **It is bounded.** A widget keeps 120 points however long it runs. A view
-  with a `window` keeps one point for each hundredth of it, the last value
+- **It is bounded.** A widget keeps 120 points however long it runs. A
+  stat card keeps one point for each hundredth of its window, the last value
   that arrived in that slice of time, so the 120 points always reach back
   the whole window whether the widget polls every 5 seconds or every 5
-  minutes. That is also why a window stops at 24 hours.
+  minutes. That is also why its window stops at 24 hours.
 - **It belongs to the widget's place.** The file is named after the board
   and the widget's `id`, and each Home page keeps its own. Rename the `id`
   and the widget starts a new past.
@@ -85,6 +85,47 @@ target.
 - **Why a goal of 0 draws "–".** There is no percent of nothing. The ring
   stays empty instead of showing an error for what is usually a source
   that has not counted anything yet.
+
+## An uptime bar
+
+```yaml
+source: {kind: url, url: "https://example.com/health", every: 60s}
+view: {kind: uptime, ok: "< 300", warn: "< 500", window: 24h, slices: 48}
+```
+
+A `status` widget says whether something is up now. An uptime bar says how
+often it was, and when it was not.
+
+- **Why it is the same history, not a second one.** The app already keeps
+  a bounded past per widget for the sparkline. An uptime bar uses that
+  file with one difference: a point does not hold one check, it holds
+  every check of one slice of time, as three counts: how many, how many
+  warnings, how many down. So 48 slices are 48 points whether the source
+  runs every 5 seconds or every 5 minutes, and a week at 120 slices still
+  fits in the same 120 points.
+- **Why a failed run is "down".** If the address does not answer, the
+  command times out or exits with an error, nothing showed that the thing
+  was up. Counting that check as missing would turn every outage into a
+  gap, which is the one thing the bar is for.
+- **Why a slice with no check is faint, not green.** The app only checks
+  while the widget is on screen. A slice from a night with the laptop
+  closed holds no check, and the bar does not guess: it is drawn faint, it
+  is left out of the percent, and the bar names how far back its checks
+  reach. If you need a record with no gaps, something that is always on
+  has to keep it, and the widget can read its answer instead.
+- **Why the percent counts checks.** One failed check in a slice of thirty
+  minutes turns the slice amber, but the service was not down for thirty
+  minutes. The percent is "checks that were not down, out of all checks",
+  so it stays fair at any slice size.
+- **Why it is cut, never rounded.** 99.97% rounded reads 100%, and 100%
+  should mean that nothing failed.
+- **Why slices follow the clock.** With 48 slices over a day, a slice is
+  00:00 to 00:30, then 00:30 to 01:00. The last slice is the one that is
+  still filling. That keeps a stored point and a drawn slice the same
+  thing, so the bar does not shimmer as time passes.
+- **Why it takes `size: auto`.** A strip has a natural height. The bar is
+  as tall as its percent and its strip, and wider frames only make the
+  slices wider.
 
 ## Thresholds read in the order you write them
 

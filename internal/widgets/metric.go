@@ -15,6 +15,11 @@ func checkMetric(v ViewRef, view View, output string, at reporter) {
 	if f, takes := view.Fields["window"]; takes && v.Window != "" {
 		checkWindow(v.Window, f, at)
 	}
+	if f, takes := view.Fields["slices"]; takes && v.Slices != nil {
+		if n, ok := floatOf(v.Slices); !ok || n != float64(int(n)) || int(n) < intOf(f.Min) || int(n) > intOf(f.Max) {
+			at("view.slices", "view.slices %v is outside %v to %v", v.Slices, f.Min, f.Max)
+		}
+	}
 	if f, takes := view.Fields["good"]; takes && v.Good != "" && !slices.Contains(f.Values, v.Good) {
 		at("view.good", "view.good %q is one of %s", v.Good, strings.Join(f.Values, ", "))
 	}

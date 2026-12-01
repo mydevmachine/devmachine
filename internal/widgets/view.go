@@ -40,6 +40,7 @@ type ViewRef struct {
 	Window    string    `yaml:"window,omitempty" json:"window,omitempty"`
 	Good      string    `yaml:"good,omitempty" json:"good,omitempty"`
 	Goal      any       `yaml:"goal,omitempty" json:"goal,omitempty"`
+	Slices    any       `yaml:"slices,omitempty" json:"slices,omitempty"`
 	Item      *ListItem `yaml:"item,omitempty" json:"item,omitempty"`
 }
 

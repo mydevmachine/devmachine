@@ -281,6 +281,7 @@ outputs each view takes; a view that cannot draw the source is refused.
 | `sparkline` | `number`, `json` | `value`, `unit`, `max`; the app keeps the last 120 points |
 | `stat` | `number`, `json` | `value`, `unit`, `format`, `window` (1m–24h, default 1h), `good`: `up`, `down`, `none`; `warn`, `crit` |
 | `progress` | `number`, `json` | `value`, `goal` (a number, or a `{{json.path}}` template; default 100), `unit`, `format`, `warn`, `crit` (percent of the goal) |
+| `uptime` | `status`, `number`, `json`, `text`: a state, checked on every run | `value`, `ok`, `warn` rules, `window` (10m–168h, default 24h), `slices` (4–120, default 48) |
 | `markdown` | `text` (a prompt's answer, or any text) | none |
 | `web` | any `url` source; it loads the page itself | `zoom` (0.5–2, default 1), `border` (default true; `false` draws the page alone, with no card or title around it) |
 | `terminal` | `ansi`, `text`, a `session` | `tail` |
@@ -290,7 +291,7 @@ outputs each view takes; a view that cannot draw the source is refused.
 | `launcher` | nothing: it sits on `source: {kind: none}` | one of `url`, `workspace` + `session`, `session`, `workspace`; `icon`, `label` |
 
 **Picking a value out of JSON.** With `parse: json`, `number`, `gauge`,
-`status`, `sparkline`, `stat` and `progress` need `value`, a template naming a field:
+`status`, `sparkline`, `stat`, `progress` and `uptime` need `value`, a template naming a field:
 `value: "{{json.disk.used}}"`. Without `parse: json`, `value` is refused.
 
 **Status rules.** `ok` and `warn` compare the value: `"< 300"`, `">= 99.5"`,
@@ -302,8 +303,8 @@ that holds picks the colour; none holding means failing.
 `{{item}}` is the whole item; `{{item.name}}` reads a field of a JSON
 item. `title` is `{{item}}` unless you set it.
 
-**Dashboard views.** `stat` and `progress` read a number at a glance, with its past or
-its goal. They are part of
+**Dashboard views.** `stat`, `progress` and `uptime` read a number at a glance, with
+its past or its goal. They are part of
 engine 1.8 for now; the release that ships them decides whether the engine
 moves. See [dashboard widgets](../how-it-works/dashboard-widgets.md).
 
@@ -360,6 +361,39 @@ gives a percent needs none. Past the goal the ring stays full and the
 percent keeps counting (150%). A goal that turns out to be 0 draws an empty
 ring and "–". Here `warn` and `crit` compare the **percent of the goal**,
 not the value, so the same thresholds hold on a small disk and a large one.
+
+**Uptime.** How often a check was up, as a strip of slices over a window,
+with the share of checks that were up.
+
+```yaml
+- id: site
+  title: Site
+  source: {kind: url, url: "https://example.com/health", every: 60s}
+  view: {kind: uptime, ok: "< 300", warn: "< 500", window: 24h, slices: 48}
+  frame: {x: 24, y: 200, w: 480}
+  size: auto
+```
+
+Every run of the source is one check. `ok` and `warn` are the rules of a
+`status` view. Without them an address is up when it answers below 400,
+and anything else is read by its word: `ok`, `up`, `healthy`, `running`,
+`online`, `active`, `pass`, `passing`, `success`, `ready`, `true`, `yes`,
+`on` or a number above 0 is up; `warn`, `warning`, `degraded`, `slow`,
+`pending`, `starting` or `unknown` is a warning; anything else is down.
+**A run that fails counts as down**: a timeout, a command that exits with
+an error, an address that does not answer.
+
+A slice is green when every check in it was up, amber when any was down or
+a warning, red when at least half were down, and faint when it holds no
+check. A slice that was not all up is also drawn shorter, and a press on a
+slice says what it holds. The percent counts checks, not slices, and is
+cut, never rounded up: `100%` means no check was down.
+
+The app keeps this history itself, and **only while the widget is on
+screen**. A Home page you are not looking at, a minimized widget or a
+closed app checks nothing, and those slices stay faint: they are not
+counted as up and not as down. The bar says how far back its checks really
+reach ("over 3h"), so a bar added an hour ago never claims a day.
 
 **Control views.** `button`, `toggle`, `buttons` and `launcher` are a tile to press, not an output
 to read: the whole widget is the control, with no title row. `icon` is an SF Symbol name
@@ -482,7 +516,7 @@ widgets:
 | `title` | Optional, on an entry with a `type`: the title this copy shows instead of the widget's own. Never empty; take the key off to go back. |
 | `every` | Optional, on an entry with a `type`: how often this copy runs, as a duration (`2m`) or, for any source but a provider, `manual`. Never below what the widget's source allows (`devmachine widgets schema` lists each minimum), and not on a stream. |
 | `frame` | Position and size in points. `x` and `y` are 0 or more. `w` is at least the width of the smallest preset the widget takes. `h` is the same for a view that does not grow; a view that grows has no least height, only above zero. With `size: auto` the frame is `{x, y, w}` and `h` is left out (an `h` there is ignored and dropped on the next write). Without `auto`, `h` is required. |
-| `size` | A preset, `custom` after a free resize, or `auto`. Left out, it is `custom`. `auto` makes the widget as tall as what it shows, and only a view that grows takes it (`app.summary`, `app.machines`, `app.harness-usage`, `text`, `number`, `status`, `list`, `markdown`). On a view that grows, `custom` or a preset with an `h` is a cap: the widget is never taller than its content. See [why a widget is as tall as what it shows](../how-it-works/why-a-widget-is-as-tall-as-what-it-shows.md). |
+| `size` | A preset, `custom` after a free resize, or `auto`. Left out, it is `custom`. `auto` makes the widget as tall as what it shows, and only a view that grows takes it (`app.summary`, `app.machines`, `app.harness-usage`, `text`, `number`, `status`, `list`, `markdown`, `uptime`). On a view that grows, `custom` or a preset with an `h` is a cap: the widget is never taller than its content. See [why a widget is as tall as what it shows](../how-it-works/why-a-widget-is-as-tall-as-what-it-shows.md). |
 | `minimized` | `true` draws a pill with the title instead. |
 | `z` | Higher is in front. |
 
@@ -755,6 +789,7 @@ A package declares providers in its `package.yml`; a widget names one `<package>
 | `terminal` | `ansi`, `text`, `kind:session` | canvas, stack, tabs | `tail` int, min 1, max 2000 |
 | `text` | `text`, `lines`, `ansi` | any layout; grows with its content | `tail` int, min 1, max 2000; `wrap` bool, default `true` |
 | `toggle` | `text`, `number`, `json` | canvas, stack, tabs | `icon` string; `is_on` rule; `label` string; `turn_off` object, required (`args` list; `run` string, required; `shell` bool, default `false`; `target` target, default `local`; `timeout` duration, default `30s`, max 10m); `turn_on` object, required (`args` list; `run` string, required; `shell` bool, default `false`; `target` target, default `local`; `timeout` duration, default `30s`, max 10m); `value` template |
+| `uptime` | `status`, `number`, `json`, `text` | canvas, stack, tabs; grows with its content | `ok` rule; `slices` int, default `48`, min 4, max 120; `value` template; `warn` rule; `window` duration, default `24h`, min 10m, max 168h |
 | `web` | `kind:url` | canvas, stack, tabs | `border` bool, default `true`; `zoom` number, default `1`, min 0.5, max 2 |
 
 <!-- generated from the engine contract by `make widget-format`: end -->
