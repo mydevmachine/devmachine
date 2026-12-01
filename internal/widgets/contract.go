@@ -455,7 +455,8 @@ func CurrentContract() Contract {
 			}},
 			"markdown": {Accepts: []string{ParseText}, Grows: true},
 			"web": {Accepts: []string{AcceptsKind + SourceURL}, Fields: map[string]Field{
-				"zoom": {Type: FieldNumber, Default: 1, Min: 0.5, Max: 2},
+				"border": {Type: FieldBool, Default: true},
+				"zoom":   {Type: FieldNumber, Default: 1, Min: 0.5, Max: 2},
 			}},
 			"terminal": {Accepts: []string{ParseANSI, ParseText, AcceptsKind + SourceSession}, Fields: map[string]Field{
 				"tail": tail,

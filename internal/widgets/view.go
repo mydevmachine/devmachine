@@ -23,6 +23,7 @@ type ViewRef struct {
 	Crit     any       `yaml:"crit,omitempty" json:"crit,omitempty"`
 	OK       any       `yaml:"ok,omitempty" json:"ok,omitempty"`
 	Zoom     any       `yaml:"zoom,omitempty" json:"zoom,omitempty"`
+	Border   *bool     `yaml:"border,omitempty" json:"border,omitempty"`
 	Item     *ListItem `yaml:"item,omitempty" json:"item,omitempty"`
 }
 

@@ -280,7 +280,7 @@ outputs each view takes; a view that cannot draw the source is refused.
 | `list` | `lines`, `json` (an array) | `item: {title, subtitle, status, link}` |
 | `sparkline` | `number`, `json` | `value`, `unit`, `max`; the app keeps the last 120 points |
 | `markdown` | `text` (a prompt's answer, or any text) | none |
-| `web` | any `url` source; it loads the page itself | `zoom` (0.5–2, default 1) |
+| `web` | any `url` source; it loads the page itself | `zoom` (0.5–2, default 1), `border` (default true; `false` draws the page alone, with no card or title around it) |
 | `terminal` | `ansi`, `text`, a `session` | `tail` |
 
 **Picking a value out of JSON.** With `parse: json`, `number`, `gauge`,
@@ -591,7 +591,7 @@ A package declares providers in its `package.yml`; a widget names one `<package>
 | `status` | `status`, `number`, `json`, `text` | any layout; grows with its content | `ok` rule; `value` template; `warn` rule |
 | `terminal` | `ansi`, `text`, `kind:session` | canvas, stack, tabs | `tail` int, min 1, max 2000 |
 | `text` | `text`, `lines`, `ansi` | any layout; grows with its content | `tail` int, min 1, max 2000; `wrap` bool, default `true` |
-| `web` | `kind:url` | canvas, stack, tabs | `zoom` number, default `1`, min 0.5, max 2 |
+| `web` | `kind:url` | canvas, stack, tabs | `border` bool, default `true`; `zoom` number, default `1`, min 0.5, max 2 |
 
 <!-- generated from the engine contract by `make widget-format`: end -->
 
