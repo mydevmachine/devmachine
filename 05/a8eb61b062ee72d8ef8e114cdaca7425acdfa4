@@ -1,0 +1,47 @@
+docs/how-it-works/control-widgets.md
+  s_18f1c106805a76::t_f57093d8725650 86-110,136-145
+docs/index.md
+  s_18f1c106805a76::t_d2ed08a6beb437 184-185
+docs/reference/widget-format.md
+  s_18f1c106805a76::t_17df2c71122223 287,302,350-373,639,663,708
+internal/packages/install.go
+  s_18f1c106805a76::t_43b795dc8b7463 63
+internal/widgets/contract.go
+  s_18f1c106805a76::t_8823fad6e41453 67-68,73-75,312-313,319-322,324-328,505-508,510,550
+internal/widgets/contract_test.go
+  s_18f1c106805a76::t_02278dde4bb778 69
+internal/widgets/overrides.go
+  s_18f1c106805a76::t_65b91d9eea60c0 34-39
+internal/widgets/overrides_test.go
+  s_18f1c106805a76::t_181666853353ec 187-197
+internal/widgets/provider.go
+  s_18f1c106805a76::t_3abe0438bb0be9 71-76
+internal/widgets/reference.go
+  s_18f1c106805a76::t_dbc882b07f3fb7 135-137,144-147
+internal/widgets/source.go
+  s_18f1c106805a76::t_1f91022759ee17 550
+internal/widgets/testdata/contract.json
+  s_18f1c106805a76::t_748597e4e6e4e7 154-165,167,204-205
+internal/widgets/view.go
+  s_18f1c106805a76::t_fc58c849f166de 34-35,51-58,75-77,185-187,237-287
+internal/widgets/view_test.go
+  s_18f1c106805a76::t_d598f3a0cb405d 272-344
+internal/widgets/widget_test.go
+  s_18f1c106805a76::t_653c31914d7921 129
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "05a8eb61b062ee72d8ef8e114cdaca7425acdfa4",
+  "prompts": {},
+  "sessions": {
+    "s_18f1c106805a76": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "87e4db45-66e0-4b27-8e39-a5dbbe1efb9d",
+        "model": "claude-fable-5-2"
+      },
+      "human_author": "Djalma Araujo <djalma@nossomos.cc>"
+    }
+  }
+}
