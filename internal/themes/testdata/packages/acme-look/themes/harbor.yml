@@ -1,0 +1,71 @@
+# An example theme a package carries: a cool blue-grey dark look.
+format: 1
+name: harbor
+title: Harbor
+summary: Blue-grey surfaces, pale text and a sea-green accent
+appearance: dark
+colors:
+  # Surfaces, from the back to the front.
+  content: "#111A24"
+  sidebar: "#0C141C"
+  surface: "#1A2633"
+  inset: "#0A1118"
+  glass: "#111A2480"
+  # Text.
+  ink: "#F2F6FA"
+  text: "#CAD5E0"
+  muted: "#8B9BAD"
+  # Tints laid over a surface.
+  hover: "#CFE4FF0A"
+  selection: "#CFE4FF17"
+  active: "#CFE4FF21"
+  stripe: "#CFE4FF06"
+  band: "#00000029"
+  skeleton: "#CFE4FF12"
+  divider: "#CFE4FF12"
+  stroke: "#CFE4FF24"
+  shade: "#000000"
+  # Accent.
+  accent: "#4FD1B5"
+  on_accent: "#0A1118"
+  link: "#7CC4FF"
+  # Status.
+  success: "#4FD18B"
+  warning: "#F5A65B"
+  danger: "#FF7A85"
+  caution: "#F2CC60"
+  info: "#5AA9F0"
+  special: "#B39DFF"
+  code: "#F6D58E"
+  danger_fill: "#C93A47"
+  on_danger: "#FFFFFF"
+  # The wallpaper behind Home.
+  wallpaper_dim: "#000000"
+  on_wallpaper: "#FFFFFF"
+  wallpaper_top: "#1F3A52"
+  wallpaper_bottom: "#0A1118"
+radii:
+  control: 6
+  card: 14
+terminal:
+  foreground: "#CAD5E0"
+  background: "#111A24"
+  cursor: "#4FD1B5"
+  selection: "#27405A"
+  ansi:
+    - "#1A2633"
+    - "#FF7A85"
+    - "#4FD18B"
+    - "#F2CC60"
+    - "#5AA9F0"
+    - "#B39DFF"
+    - "#4FD1B5"
+    - "#CAD5E0"
+    - "#5F7186"
+    - "#FFA3AB"
+    - "#86E3B0"
+    - "#F8DE8E"
+    - "#8EC5F7"
+    - "#CDBEFF"
+    - "#8AE3D0"
+    - "#F2F6FA"

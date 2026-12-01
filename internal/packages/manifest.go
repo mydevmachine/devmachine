@@ -168,7 +168,10 @@ type Manifest struct {
 	Skills        *SkillContribution  `yaml:"skills"`
 	// Widgets is a package-relative folder whose direct children holding a
 	// widget.yml are widgets for the app.
-	Widgets string   `yaml:"widgets"`
+	Widgets string `yaml:"widgets"`
+	// Themes is a package-relative folder whose .yml files are themes for
+	// the app.
+	Themes  string   `yaml:"themes"`
 	Network *Network `yaml:"network"`
 
 	// Kind, Entrypoint and Commands make a package callable: the contract it
@@ -263,6 +266,15 @@ func WidgetsDir(m Manifest) (string, bool) {
 		return "", false
 	}
 	return filepath.Join(m.Path, m.Widgets), true
+}
+
+// ThemesDir is the folder a package's themes live in, and false when the
+// package declares none.
+func ThemesDir(m Manifest) (string, bool) {
+	if m.Themes == "" {
+		return "", false
+	}
+	return filepath.Join(m.Path, m.Themes), true
 }
 
 // WidgetOwner is the package as its widgets see it: its folder, its name,

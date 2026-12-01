@@ -268,6 +268,24 @@ A CLI before 0.9.0 ignores `widgets:`, so a package that uses it needs a
 with only widgets is still an Ansible role: its `tasks/main.yml` can be an
 empty list.
 
+### `themes`
+
+A package can ship themes for the app:
+
+```yaml
+themes: themes
+```
+
+The path is relative to the package root and cannot leave it. Each `.yml`
+file directly inside it is one theme, named `<package>/<file name>`. See
+[the theme format](theme-format.md).
+
+A CLI from before themes ignores `themes:`. That only keeps the themes out
+of its list, so a package with themes needs no `requires.cli`. A package
+with only themes is still an Ansible role: its `tasks/main.yml` can be an
+empty list. A theme changes the app on your computer, so the package does
+not have to be added to a machine.
+
 ### `kind`, `entrypoint`, `commands`
 
 A package can ship an executable the CLI calls on the machine:
@@ -418,6 +436,9 @@ bootstrap: bin/bootstrap
 | `returns` missing or empty | `provider stats says what it returns: returns: {<field>: <type>}` |
 | `min_every` missing, unreadable or below 5s | `provider stats min_every 2s is below the 5s floor` |
 | a widget is wrong | the widget's own message, at `widgets/<name>/widget.yml` and its line; see [the widget format](widget-format.md#the-rules-and-what-each-one-says) |
+| `themes` outside the package | `themes "X" must stay inside the package` |
+| `themes` folder missing or empty | `the themes folder is not there`, `the themes folder holds no .yml theme` |
+| a theme is wrong | the theme's own message, at `themes/<name>.yml` and its line; see [the theme format](theme-format.md#the-rules-and-what-each-one-says) |
 
 `devmachine packages validate` reports every problem at once, not just
 the first.

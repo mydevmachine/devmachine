@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/mydevmachine/devmachine/internal/skills"
+	"github.com/mydevmachine/devmachine/internal/themes"
 	"github.com/mydevmachine/devmachine/internal/widgets"
 )
 
@@ -125,6 +126,7 @@ func Validate(dir string) ([]Problem, error) {
 	problems = append(problems, validateVariables(m)...)
 	problems = append(problems, validateSkills(dir, m)...)
 	problems = append(problems, validateWidgets(dir, m)...)
+	problems = append(problems, validateThemes(dir, m)...)
 	problems = append(problems, validateNetwork(dir, m)...)
 
 	for _, point := range sortedKeys(m.Extends) {
@@ -253,6 +255,30 @@ func validateWidgets(dir string, m Manifest) []Problem {
 	owner.Dir = dir
 	_, widgetProblems := widgets.LoadAll(owner, root)
 	for _, p := range widgetProblems {
+		file, err := filepath.Rel(dir, p.Path)
+		if err != nil {
+			file = p.Path
+		}
+		problems = append(problems, Problem{File: file, Line: p.Line, What: p.Message})
+	}
+	return problems
+}
+
+// validateThemes checks the folder `themes:` names and every theme in it.
+// There is no requires.cli rule: a CLI that ignores the field only fails to
+// list the themes, which breaks nothing on a machine.
+func validateThemes(dir string, m Manifest) []Problem {
+	if m.Themes == "" {
+		return nil
+	}
+	root, inside := packageFolder(dir, strings.TrimSpace(m.Themes))
+	if !inside {
+		return []Problem{{File: FileName, Line: m.Lines["themes"],
+			What: fmt.Sprintf("themes %q must stay inside the package", m.Themes)}}
+	}
+	var problems []Problem
+	_, themeProblems := themes.LoadAll(root)
+	for _, p := range themeProblems {
 		file, err := filepath.Rel(dir, p.Path)
 		if err != nil {
 			file = p.Path
