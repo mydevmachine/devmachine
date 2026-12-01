@@ -250,6 +250,11 @@ func defaultValidateTargets(dir string) ([]string, []widgets.Problem, error) {
 	if err != nil {
 		return nil, nil, fmt.Errorf("listing the boards: %w", err)
 	}
+	pages, err := filepath.Glob(filepath.Join(widgets.BoardsDir(dir), "*", "*.yml"))
+	if err != nil {
+		return nil, nil, fmt.Errorf("listing the pages: %w", err)
+	}
+	targets = append(targets, pages...)
 	found, broken := packages.OpenCached(dir, "").Scan()
 	for _, f := range found {
 		if _, ok := packages.WidgetsDir(f.Manifest); ok {

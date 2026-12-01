@@ -107,6 +107,54 @@ func BoardPath(configDir, surface string) string {
 	return filepath.Join(BoardsDir(configDir), surface+".yml")
 }
 
+// PagesDir holds the extra pages of a canvas surface: Home's are in boards/home/.
+func PagesDir(configDir, surface string) string {
+	return filepath.Join(BoardsDir(configDir), surface)
+}
+
+// PagePath is the board file of one page. Every page says the surface's own
+// name in its file, so the contract knows it as that surface.
+func PagePath(configDir, surface, page string) string {
+	return filepath.Join(PagesDir(configDir, surface), page+".yml")
+}
+
+// MaxPageName is the longest name a page made by the CLI or the app has.
+const MaxPageName = 32
+
+// ValidPageName says whether name can be given to a new page: written like an
+// instance id, at most MaxPageName long, and not the surface's own name.
+func ValidPageName(surface, name string) bool {
+	return ValidInstanceID(name) && len(name) <= MaxPageName && name != surface
+}
+
+// Pages lists the pages of a surface by name: every .yml in its folder,
+// whatever it is called, so no file on disk is hidden.
+func Pages(configDir, surface string) ([]string, error) {
+	entries, err := os.ReadDir(PagesDir(configDir, surface))
+	if errors.Is(err, os.ErrNotExist) {
+		return []string{}, nil
+	}
+	if err != nil {
+		return nil, fmt.Errorf("listing the pages of %s: %w", surface, err)
+	}
+	names := []string{}
+	for _, e := range entries {
+		stem, isYAML := strings.CutSuffix(e.Name(), ".yml")
+		if e.IsDir() || !isYAML || stem == "" || strings.HasPrefix(stem, ".") {
+			continue
+		}
+		names = append(names, stem)
+	}
+	slices.Sort(names)
+	return names, nil
+}
+
+// isPage says whether path is a page of the surface: a file in a folder named
+// after it. A page is found by its folder, so its own name is free.
+func isPage(path, surface string) bool {
+	return filepath.Base(filepath.Dir(path)) == surface && !IsOrdered(surface)
+}
+
 // NewBoard is an empty board for a surface.
 func NewBoard(surface string) Board {
 	return Board{Format: BoardFormat, Surface: surface, Widgets: []Instance{}}
@@ -189,7 +237,7 @@ func ValidateBoard(b Board, path string, lookup Lookup) []Problem {
 	case surface.Status == StatusPlanned:
 		at(0, "the %s area arrives in a later version", b.Surface)
 	}
-	if stem, isYAML := strings.CutSuffix(filepath.Base(path), ".yml"); isYAML && ok && stem != b.Surface {
+	if stem, isYAML := strings.CutSuffix(filepath.Base(path), ".yml"); isYAML && ok && stem != b.Surface && !isPage(path, b.Surface) {
 		at(0, "surface is %q but the file is %s: a board is found by its file name", b.Surface, filepath.Base(path))
 	}
 	layout := surface.Layout

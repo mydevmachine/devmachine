@@ -738,12 +738,21 @@ devmachine widgets help <package/widget>
 devmachine widgets validate [path...]
 devmachine widgets schema [--json]
 devmachine widgets add <package/widget> [--board home|sidebar|context-sidebar|menubar|menubar-panel]
-    [--id x] [--set name=value]... [--size s] [--at x,y | --after id | --before id]
-devmachine widgets remove <id> [--board home|sidebar|context-sidebar|menubar|menubar-panel]
+    [--page name] [--id x] [--set name=value]... [--size s] [--at x,y | --after id | --before id]
+devmachine widgets remove <id> [--board home|sidebar|context-sidebar|menubar|menubar-panel] [--page name]
 devmachine widgets move <id> (--after id | --before id) --board sidebar|context-sidebar|menubar|menubar-panel
 devmachine widgets set <id> --board home|sidebar|context-sidebar|menubar|menubar-panel
-    [--title t] [--every d] [--set name=value]...
+    [--page name] [--title t] [--every d] [--set name=value]...
+devmachine widgets pages
 ```
+
+Home can have more than one page. The first is `boards/home.yml`; every
+other is `boards/home/<name>.yml`, and `--page <name>` reaches it. `add
+--page` on a page that does not exist makes it, empty; `remove` and `set`
+need the page to exist. `--page` on any other board is an error: only Home
+has pages. `widgets pages` lists them, the first one as `home`. `widgets
+validate` with no path checks the pages too. See
+[Home has pages](../how-it-works/home-has-pages.md).
 
 The widgets the app draws, and the boards they sit on. Local only: these
 commands never connect to a machine. See [Widgets](../concepts/widgets.md)

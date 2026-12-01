@@ -21,7 +21,7 @@ type entryEdit struct {
 }
 
 func newWidgetsSetCmd(opts *options) *cobra.Command {
-	var board, title, every string
+	var board, page, title, every string
 	var sets []string
 	c := &cobra.Command{
 		Use:   "set <id>",
@@ -44,11 +44,14 @@ func newWidgetsSetCmd(opts *options) *cobra.Command {
 			if err != nil {
 				return err
 			}
-			path := widgets.BoardPath(dir, board)
-			if _, err := os.Stat(path); errors.Is(err, os.ErrNotExist) && !widgets.IsOrdered(board) {
-				return fmt.Errorf("there is no %s board at %s", board, path)
+			path, err := boardFile(dir, board, page)
+			if err != nil {
+				return err
 			}
-			b, read, err := readValidBoard(path, board, catalog.Find)
+			if _, err := os.Stat(path); errors.Is(err, os.ErrNotExist) && !widgets.IsOrdered(board) {
+				return fmt.Errorf("there is no %s board at %s", boardName(board, page), path)
+			}
+			b, read, err := readValidBoard(path, board, page, catalog.Find)
 			if err != nil {
 				return err
 			}
@@ -80,7 +83,7 @@ func newWidgetsSetCmd(opts *options) *cobra.Command {
 				}
 			}
 			if opts.format == formatJSON {
-				return writeJSON(cmd.OutOrStdout(), boardChange{Board: board, Path: path, Widget: w, Warnings: warnings})
+				return writeJSON(cmd.OutOrStdout(), boardChange{Board: board, Page: page, Path: path, Widget: w, Warnings: warnings})
 			}
 			cmd.Printf("changed %s on the %s board: %s\n", w.ID, board, strings.Join(changedKeys(edit, with), ", "))
 			printWarnings(cmd, warnings)
@@ -88,6 +91,7 @@ func newWidgetsSetCmd(opts *options) *cobra.Command {
 		},
 	}
 	c.Flags().StringVar(&board, "board", "", "the board: home, sidebar, context-sidebar, menubar or menubar-panel")
+	c.Flags().StringVar(&page, "page", "", pageFlagHelp)
 	c.Flags().StringVar(&title, "title", "", `the title this copy shows; "" takes the override off`)
 	c.Flags().StringVar(&every, "every", "", `how often this copy runs, as 60s, 5m or manual; "" takes the override off`)
 	c.Flags().StringArrayVar(&sets, "set", nil, "an input value, as name=value, or name=a,b for a choice of many (repeatable)")
