@@ -1,0 +1,29 @@
+docs/how-it-works/themes-come-from-packages.md
+  s_18f1c106805a76::t_c42b0681a01bb3 41-42,53-54
+internal/themes/catalog_test.go
+  s_18f1c106805a76::t_f75fd816b4d741 77
+internal/themes/testdata/builtin/campfire.yml
+  s_18f1c106805a76::t_1a219e2d774a26 43-47,50
+internal/themes/testdata/builtin/daylight.yml
+  s_18f1c106805a76::t_c725e2a2650d97 32
+internal/themes/testdata/builtin/obsidian.yml
+  s_18f1c106805a76::t_9fb4cfbaf6ecf0 22,50,52,56
+internal/themes/testdata/themes-list.json
+  s_18f1c106805a76::t_e8f39652236111 136,138,141-142,144-145,206,290,326-328
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "87efe9b50dd85c61ba9316783da53e90a31aa65a",
+  "prompts": {},
+  "sessions": {
+    "s_18f1c106805a76": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "87e4db45-66e0-4b27-8e39-a5dbbe1efb9d",
+        "model": "claude-fable-5-2"
+      },
+      "human_author": "Djalma Araujo <djalma@nossomos.cc>"
+    }
+  }
+}
