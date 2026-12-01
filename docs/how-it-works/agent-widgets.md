@@ -1,0 +1,75 @@
+# Agent widgets
+
+The app already knows what your coding agents are doing: its All in one
+page reads every agent session's screen and shows the ones that wait for
+you. The agent widgets put that on Home, where a second display can show it
+all day.
+
+They are app widgets: `source: {kind: provider, name: app/<name>}` with an
+`app.<name>` view the app draws itself. The CLI runs nothing for them. Its
+part is the contract, which names each provider and view so a `widget.yml`
+or a board that uses one validates.
+
+| Widget | Provider and view | Grows | What it shows |
+| --- | --- | --- | --- |
+| `devmachine-app/agent-approvals` | `app/agent-approvals`, `app.agent-approvals` | yes | The sessions waiting for you, oldest first, with their options to answer |
+
+Each view is drawn on Home only (`layouts: [canvas]`).
+
+## Why the app can add one before the CLI knows it
+
+A board entry for one of these is a typed entry:
+
+```yaml
+- id: approvals
+  type: devmachine-app/agent-approvals
+  frame: {x: 24, y: 24, w: 320}
+  size: auto
+```
+
+The app carries its own definition of each agent widget and lists them in
+Home's gallery, so a CLI or a packages release that does not list them yet
+never blocks one. Once the packages release has the widget, the catalog's
+entry is the one used.
+
+- **Why a typed entry and not one written out in the board.** A type the
+  CLI does not know is not a problem in a board: `widgets validate` leaves
+  it alone, and so does every command that edits the file. An entry
+  written out with `source: {kind: provider, name: app/agent-approvals}`
+  would be refused by a CLI whose contract lacks that provider, and one
+  refused entry makes the whole board invalid for `widgets add`, `move`
+  and `set`.
+- **Why the engine is still 1.8.** These came after 1.8 was cut and before
+  a release. The release that ships them decides whether the engine
+  number moves; until then a `widget.yml` for one says `engine: ">= 1.8"`.
+
+## Why answering takes two taps
+
+The approvals widget shows what a session asks and one button per option.
+A press types that option's number into the session, the same way the All
+in one page answers.
+
+Home can sit on a touch display, and a stray touch there must not let an
+agent run something. So an option goes out on one tap only when it plainly
+refuses (its label starts with "no", "cancel", "deny", "skip" and the like,
+and names no action) or when it is the option that opens a text input,
+which sends nothing by itself. Every other option is armed by the first tap
+and sent only by a tap on a separate Confirm button, between 0.6 and 8
+seconds later.
+
+- **Why not confirm only the options that grant permission.** The app reads
+  the agent's screen as text. It can tell that "No" refuses; it cannot
+  prove that "Use the staging database" is harmless. When in doubt it
+  confirms.
+- **Why Confirm is another button.** Two taps on the same spot are what a
+  stray touch looks like. A second tap on the armed option does nothing.
+- **Why a turn that ended has no buttons.** It asks in prose and expects
+  prose back. A press on the row opens the session in the main window.
+
+## Why it reads only while you can see it
+
+Reading agent screens costs one login per remote workspace on every read.
+A widget counts as a viewer only while it is drawn on the Home page in
+front: a page you turned away from, or a minimized widget, reads nothing.
+With no widget and no All in one page on screen, the app's island setting
+decides whether anything is read at all.

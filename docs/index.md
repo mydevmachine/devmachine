@@ -192,6 +192,9 @@ these when something behaves in a way that surprises you.
   check faint, why a grid fills its frame instead of growing, why a top list sorts in
   the app, and why `warn` and `crit` read in the order
   you write them.
+- [Agent widgets](how-it-works/agent-widgets.md) — why the app can add a
+  widget the CLI does not list yet, why answering an agent from Home takes
+  two taps, and why these widgets read only while you can see them.
 - [Updating](how-it-works/updating.md) — why `update` stops before your
   machines, hands over to the new CLI, and goes through Homebrew when
   Homebrew installed it.
