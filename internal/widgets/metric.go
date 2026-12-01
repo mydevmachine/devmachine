@@ -8,7 +8,10 @@ import (
 
 // checkMetric checks the fields only the dashboard views take: how far back
 // a view with a past looks, and which way of a number is the good one.
-func checkMetric(v ViewRef, view View, at reporter) {
+func checkMetric(v ViewRef, view View, output string, at reporter) {
+	if _, takes := view.Fields["goal"]; takes && v.Goal != nil {
+		checkGoal(v.Goal, output, at)
+	}
 	if f, takes := view.Fields["window"]; takes && v.Window != "" {
 		checkWindow(v.Window, f, at)
 	}
@@ -31,5 +34,31 @@ func checkWindow(text string, f Field, at reporter) {
 	most, _ := time.ParseDuration(high)
 	if d < least || d > most {
 		at("view.window", "view.window %s is outside %s to %s", text, low, high)
+	}
+}
+
+// checkGoal reads what a progress view measures against: a number above 0,
+// or a template that reads one out of the same JSON answer.
+func checkGoal(goal any, output string, at reporter) {
+	text, isText := goal.(string)
+	switch {
+	case isText && strings.Contains(text, "{{"):
+		if output != ParseJSON {
+			at("view.goal", "view.goal reads a field only when source.parse is json: write a number")
+			return
+		}
+		for _, match := range template.FindAllStringSubmatch(text, -1) {
+			if !jsonReference.MatchString(match[1]) {
+				at("view.goal", "template %s in view.goal names json.<path>, like {{json.disk.used}}", match[0])
+			}
+		}
+	case isText:
+		at("view.goal", `view.goal %s is a number, or a template such as "{{json.total}}"`, text)
+	default:
+		if n, ok := floatOf(goal); !ok {
+			at("view.goal", `view.goal %v is a number, or a template such as "{{json.total}}"`, goal)
+		} else if n <= 0 {
+			at("view.goal", "view.goal %v must be above 0", goal)
+		}
 	}
 }

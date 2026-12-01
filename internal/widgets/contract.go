@@ -79,7 +79,8 @@ const (
 // The dashboard views: a number read at a glance, with its past or its
 // parts.
 const (
-	ViewStat = "stat"
+	ViewStat     = "stat"
+	ViewProgress = "progress"
 )
 
 // The types a source or view field takes, as the contract names them.
@@ -101,6 +102,8 @@ const (
 	FieldRule          = "rule"
 	FieldObject        = "object"
 	FieldProvider      = "provider"
+	// FieldAmount is a number, or a template that reads one out of JSON.
+	FieldAmount = "amount"
 )
 
 // The ways a command or a url's output is read.
@@ -495,6 +498,14 @@ func CurrentContract() Contract {
 				"format": numberFormat,
 				"window": {Type: FieldDuration, Default: "1h", Min: "1m", Max: "24h"},
 				"good":   {Type: FieldEnum, Values: []string{"up", "down", "none"}, Default: "up"},
+				"warn":   {Type: FieldNumber},
+				"crit":   {Type: FieldNumber},
+			}},
+			ViewProgress: {Accepts: []string{ParseNumber, ParseJSON}, Fields: map[string]Field{
+				"value":  {Type: FieldTemplate},
+				"goal":   {Type: FieldAmount, Default: 100},
+				"unit":   {Type: FieldString},
+				"format": numberFormat,
 				"warn":   {Type: FieldNumber},
 				"crit":   {Type: FieldNumber},
 			}},

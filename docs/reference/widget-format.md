@@ -280,6 +280,7 @@ outputs each view takes; a view that cannot draw the source is refused.
 | `list` | `lines`, `json` (an array) | `item: {title, subtitle, status, link}` |
 | `sparkline` | `number`, `json` | `value`, `unit`, `max`; the app keeps the last 120 points |
 | `stat` | `number`, `json` | `value`, `unit`, `format`, `window` (1m–24h, default 1h), `good`: `up`, `down`, `none`; `warn`, `crit` |
+| `progress` | `number`, `json` | `value`, `goal` (a number, or a `{{json.path}}` template; default 100), `unit`, `format`, `warn`, `crit` (percent of the goal) |
 | `markdown` | `text` (a prompt's answer, or any text) | none |
 | `web` | any `url` source; it loads the page itself | `zoom` (0.5–2, default 1), `border` (default true; `false` draws the page alone, with no card or title around it) |
 | `terminal` | `ansi`, `text`, a `session` | `tail` |
@@ -289,7 +290,7 @@ outputs each view takes; a view that cannot draw the source is refused.
 | `launcher` | nothing: it sits on `source: {kind: none}` | one of `url`, `workspace` + `session`, `session`, `workspace`; `icon`, `label` |
 
 **Picking a value out of JSON.** With `parse: json`, `number`, `gauge`,
-`status`, `sparkline` and `stat` need `value`, a template naming a field:
+`status`, `sparkline`, `stat` and `progress` need `value`, a template naming a field:
 `value: "{{json.disk.used}}"`. Without `parse: json`, `value` is refused.
 
 **Status rules.** `ok` and `warn` compare the value: `"< 300"`, `">= 99.5"`,
@@ -301,7 +302,8 @@ that holds picks the colour; none holding means failing.
 `{{item}}` is the whole item; `{{item.name}}` reads a field of a JSON
 item. `title` is `{{item}}` unless you set it.
 
-**Dashboard views.** `stat` reads a number at a glance, with its past. They are part of
+**Dashboard views.** `stat` and `progress` read a number at a glance, with its past or
+its goal. They are part of
 engine 1.8 for now; the release that ships them decides whether the engine
 moves. See [dashboard widgets](../how-it-works/dashboard-widgets.md).
 
@@ -335,6 +337,29 @@ or a closed app records nothing, and the gap is never filled in later.
 Until it holds two values inside the window the card says "Collecting
 history…", and the change names the real age of the older value ("in
 12m"), not the window it has not filled yet.
+
+**Progress.** A value against a goal, as a ring with the percent in the
+middle.
+
+```yaml
+- id: disk
+  title: Disk
+  source:
+    kind: command
+    run: disk-usage
+    every: 5m
+    parse: json
+  view: {kind: progress, value: "{{json.used}}", goal: "{{json.total}}", format: bytes, warn: 80, crit: 95}
+  frame: {x: 360, y: 24, w: 160, h: 160}
+  size: small
+```
+
+`goal` is a number above 0, or one template that reads the goal out of the
+same JSON answer; without it the goal is 100, so a source that already
+gives a percent needs none. Past the goal the ring stays full and the
+percent keeps counting (150%). A goal that turns out to be 0 draws an empty
+ring and "–". Here `warn` and `crit` compare the **percent of the goal**,
+not the value, so the same thresholds hold on a small disk and a large one.
 
 **Control views.** `button`, `toggle`, `buttons` and `launcher` are a tile to press, not an output
 to read: the whole widget is the control, with no title row. `icon` is an SF Symbol name
@@ -723,6 +748,7 @@ A package declares providers in its `package.yml`; a widget names one `<package>
 | `list` | `lines`, `json` | canvas, stack, tabs; grows with its content | `item` object (`link` template; `status` template; `subtitle` template; `title` template, default `{{item}}`) |
 | `markdown` | `text` | canvas, stack, tabs; grows with its content | none |
 | `number` | `number`, `json`, `app/open-pull-requests` | any layout; grows with its content | `format` enum, plain/percent/bytes/duration, default `plain`; `hide_zero` bool, default `false`; `unit` string; `value` template |
+| `progress` | `number`, `json` | canvas, stack, tabs | `crit` number; `format` enum, plain/percent/bytes/duration, default `plain`; `goal` amount, default `100`; `unit` string; `value` template; `warn` number |
 | `sparkline` | `number`, `json` | canvas, stack, tabs | `max` number; `unit` string; `value` template |
 | `stat` | `number`, `json` | canvas, stack, tabs | `crit` number; `format` enum, plain/percent/bytes/duration, default `plain`; `good` enum, up/down/none, default `up`; `unit` string; `value` template; `warn` number; `window` duration, default `1h`, min 1m, max 24h |
 | `status` | `status`, `number`, `json`, `text` | any layout; grows with its content | `ok` rule; `value` template; `warn` rule |

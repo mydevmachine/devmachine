@@ -60,3 +60,45 @@ func TestAStatCardRefusesWhatTheAppCannotDraw(t *testing.T) {
 		})
 	}
 }
+
+const progressWidget = `format: 1
+name: disk
+summary: How full the disk is.
+requires: {engine: ">= 1.8"}
+fits: [canvas, stack]
+source: {kind: command, run: disk-usage, every: 60s, parse: json}
+view: {kind: progress, value: "{{json.used}}", goal: "{{json.total}}", format: bytes, warn: 80, crit: 95}
+sizes: [small, medium]
+default_size: small
+`
+
+func TestAProgressRingMeasuresAgainstANumberOrAField(t *testing.T) {
+	plain := edited(t, progressWidget, "parse: json", "parse: number", `value: "{{json.used}}", goal: "{{json.total}}"`, "goal: 8")
+	bare := edited(t, plain, "goal: 8, ", "")
+	for name, body := range map[string]string{"a field": progressWidget, "a number": plain, "no goal": bare} {
+		if _, problems := Load(writeWidget(t, t.TempDir(), "disk", body)); len(problems) != 0 {
+			t.Fatalf("%s: %v", name, problems)
+		}
+	}
+	if Grows(ViewProgress) {
+		t.Fatal("a progress ring fills its frame")
+	}
+}
+
+func TestAProgressRingRefusesAGoalItCannotMeasureAgainst(t *testing.T) {
+	goal := `goal: "{{json.total}}"`
+	cases := []struct{ name, from, to, want string }{
+		{"zero", goal, "goal: 0", "view.goal 0 must be above 0"},
+		{"negative", goal, "goal: -4", "view.goal -4 must be above 0"},
+		{"words", goal, "goal: plenty", `view.goal plenty is a number, or a template such as "{{json.total}}"`},
+		{"another template", goal, `goal: "{{inputs.total}}"`, "template {{inputs.total}} in view.goal names json.<path>"},
+		{"a field of another view", "format: bytes", "window: 1h", "view.window is not a field of the progress view"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			wantOneProblem(t, edited(t, progressWidget, tc.from, tc.to), tc.want)
+		})
+	}
+	number := edited(t, progressWidget, "parse: json", "parse: number", `value: "{{json.used}}", `, "")
+	wantOneProblem(t, number, "view.goal reads a field only when source.parse is json: write a number")
+}

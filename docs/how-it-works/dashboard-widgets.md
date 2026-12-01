@@ -60,6 +60,32 @@ and let the source print the change itself.
   a frame like a gauge does, never `size: auto`. A short frame drops the
   chart first, then puts the change beside the number.
 
+## A progress ring
+
+```yaml
+view: {kind: progress, value: "{{json.used}}", goal: "{{json.total}}", format: bytes, warn: 80, crit: 95}
+```
+
+A gauge shows where a value sits between a minimum and a maximum you wrote
+down. A progress ring shows how much of a goal is done, and the goal is
+often not known when the widget is written: the size of a disk, today's
+target.
+
+- **Why `goal` takes a number or a template.** `goal: 10000` is a fixed
+  target. `goal: "{{json.total}}"` reads it from the same answer the value
+  comes from, so one command gives both and the two never disagree. It is
+  one field because it is one thing; the template form needs `parse:
+  json`.
+- **Why the thresholds are percents here.** `warn: 80` on a ring means
+  "80% of the goal", whatever the goal is. Thresholds in the value's own
+  unit would have to be rewritten for every disk size.
+- **Why past the goal still counts.** 12 km of an 8 km goal is 150%, and
+  hiding that would hide the good news. The ring cannot be more than full,
+  so it stays full and the number says the rest.
+- **Why a goal of 0 draws "–".** There is no percent of nothing. The ring
+  stays empty instead of showing an error for what is usually a source
+  that has not counted anything yet.
+
 ## Thresholds read in the order you write them
 
 `warn` and `crit` colour the number amber and red. For a disk a high value

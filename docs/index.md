@@ -187,8 +187,9 @@ these when something behaves in a way that surprises you.
   view, why a grid sits on a source that reads nothing, why a launcher
   never asks, and why one approval covers every command a widget can run.
 - [Dashboard widgets](how-it-works/dashboard-widgets.md) — why a stat
-  card's past is the app's own and has gaps, and why `warn` and `crit`
-  read in the order you write them.
+  card's past is the app's own and has gaps, why a progress ring's goal can
+  come from the answer itself, and why `warn` and `crit` read in the order
+  you write them.
 - [Updating](how-it-works/updating.md) — why `update` stops before your
   machines, hands over to the new CLI, and goes through Homebrew when
   Homebrew installed it.
