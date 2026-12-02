@@ -1,0 +1,53 @@
+docs/how-it-works/agent-widgets.md
+  s_18f1c106805a76::t_55226cc16fb9cf 47-50
+docs/how-it-works/control-widgets.md
+  s_18f1c106805a76::t_41512dace2cf87 260-268
+docs/how-it-works/dashboard-widgets.md
+  s_18f1c106805a76::t_6f8a788987ad89 297-302
+docs/reference/commands.md
+  s_18f1c106805a76::t_99b36f9d087de8 768
+docs/reference/widget-format.md
+  s_18f1c106805a76::t_94a4383286c0f8 347,544-546,881,1032,1050,1057,1077
+docs/troubleshooting.md
+  s_18f1c106805a76::t_6ba9a93f09b450 2022,2104-2117
+internal/commands/widgets_test.go
+  s_18f1c106805a76::t_2c511ae3b7138d 321
+internal/widgets/contract.go
+  s_18f1c106805a76::t_fd27ff978df72a 12,26-30,321
+internal/widgets/engine19.go
+  s_18f1c106805a76::t_75bf5b1718a5ef 1-30
+internal/widgets/engine19_test.go
+  s_18f1c106805a76::t_77306735252b7f 1-51
+internal/widgets/log_test.go
+  s_18f1c106805a76::t_fd6b7ed0d15cb5 11
+internal/widgets/metric_test.go
+  s_18f1c106805a76::t_998fb2beb01645 11,67,109,158,197,239,278
+internal/widgets/select_test.go
+  s_18f1c106805a76::t_4c9098bd996ea4 11
+internal/widgets/slider_test.go
+  s_18f1c106805a76::t_7cfaa3374ff3be 11
+internal/widgets/testdata/contract.json
+  s_18f1c106805a76::t_bc531612ba29ff 2
+internal/widgets/view_test.go
+  s_18f1c106805a76::t_d9c45d4668cc14 143,206,276,349
+internal/widgets/widget.go
+  s_18f1c106805a76::t_db213346e65b35 242-245
+internal/widgets/widget_test.go
+  s_18f1c106805a76::t_c8696ccf18fc7c 129,188,191
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "8a2d6195c859137f530a093cfc3fb035417de211",
+  "prompts": {},
+  "sessions": {
+    "s_18f1c106805a76": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "87e4db45-66e0-4b27-8e39-a5dbbe1efb9d",
+        "model": "claude-fable-5-2"
+      },
+      "human_author": "Djalma Araujo <djalma@nossomos.cc>"
+    }
+  }
+}
