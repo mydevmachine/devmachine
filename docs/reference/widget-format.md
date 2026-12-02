@@ -784,6 +784,7 @@ An entry with a `type` may also set `every` every; `title` string on a board: th
 | `app/open-pull-requests` | none | none | 5s | `count` number |
 | `app/publish-port` | none | none | 5s | `available` bool |
 | `app/pull-requests-panel` | none | none | 5s | `error` string?, `owners` list, `pull_requests` list |
+| `app/quick-prompt` | none | none | 5s | `chat` object? |
 | `app/scheduled-tasks` | none | none | 5s | `error` string?, `tasks` list |
 | `app/session-ask` | none | `session` required | 5s | `chat` object?, `messages` list |
 | `app/session-context` | none | `session` required | 5s | `agents` list, `cwd` path, `harness` string?, `links` list, `monitors` list, `plan` plan?, `prs` list, `shells` list |
@@ -824,6 +825,7 @@ A package declares providers in its `package.yml`; a widget names one `<package>
 | `app.publish-port` | `app/publish-port` | stack; grows with its content | none |
 | `app.pull-requests` | `app/session-context` | stack; grows with its content | none |
 | `app.pull-requests-panel` | `app/pull-requests-panel` | canvas, stack, tabs | none |
+| `app.quick-prompt` | `app/quick-prompt` | canvas | none |
 | `app.scheduled-tasks` | `app/scheduled-tasks` | canvas; grows with its content | none |
 | `app.shells` | `app/session-context` | stack; grows with its content | none |
 | `app.shortcuts` | `app/shortcuts` | stack; grows with its content | none |

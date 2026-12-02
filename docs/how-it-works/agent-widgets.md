@@ -16,6 +16,7 @@ or a board that uses one validates.
 | `devmachine-app/agent-sessions` | `app/agent-sessions`, `app.agent-sessions` | yes | Every agent session with its state: waiting for you, working, turn ended or idle |
 | `devmachine-app/agent-usage-summary` | `app/agent-usage-summary`, `app.agent-usage-summary` | no | Tokens across your coding agents: today, the last seven days, per agent and per model |
 | `devmachine-app/scheduled-tasks` | `app/scheduled-tasks`, `app.scheduled-tasks` | yes | Each scheduled task: when it runs next and how its last run ended |
+| `devmachine-app/quick-prompt` | `app/quick-prompt`, `app.quick-prompt` | no | A field that sends one prompt to a coding agent as a new chat, and where the answer went |
 
 Each view is drawn on Home only (`layouts: [canvas]`).
 
@@ -111,6 +112,27 @@ each one is a login.
   only when you press Refresh.
 - **Why there is no run history.** The list carries one last run per task.
   The rest lives in Schedule, which a press on a row opens.
+
+## Why the quick prompt is not a `prompt` widget
+
+A `prompt` source runs a coding agent on a schedule or on ▶ and draws its
+answer in the card. Its prompt is written in the board, which is why it
+waits for approval. The quick prompt is the other way round: the prompt is
+whatever you type, and the answer is a chat.
+
+- **Why it sends a chat.** `devmachine chat` already knows where a
+  conversation runs, which agent answers and where it is kept. A prompt
+  sent from Home lands in Chats like one sent from a terminal with `chat
+  send`, so you can read on, or continue it, there. The widget only shows
+  its start and says which agent and which place got it.
+- **Why every send is a new chat.** A widget that kept one conversation
+  would have to show it, and that is what Chats is for.
+- **Why it never asks for approval.** Nothing in the board runs: the board
+  holds no prompt and no command. What is sent is typed by the person at
+  the keyboard, the same as in Chats.
+- **Why it is not the Ask widget.** `devmachine-app/ask` asks about the
+  session selected in the app and needs `context.session`, which only the
+  Context tab gives. Home has no session.
 
 ## Why the session widgets read only while you can see them
 

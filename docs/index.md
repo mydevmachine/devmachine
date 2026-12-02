@@ -194,7 +194,9 @@ these when something behaves in a way that surprises you.
   you write them.
 - [Agent widgets](how-it-works/agent-widgets.md) — why the app can add a
   widget the CLI does not list yet, why answering an agent from Home takes
-  two taps, and why these widgets read only while you can see them.
+  two taps, why the tokens widget shows no cost, why the scheduled tasks
+  widget asks so rarely, why the quick prompt sends a chat, and why the
+  session widgets read only while you can see them.
 - [Updating](how-it-works/updating.md) — why `update` stops before your
   machines, hands over to the new CLI, and goes through Homebrew when
   Homebrew installed it.

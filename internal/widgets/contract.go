@@ -432,6 +432,7 @@ func CurrentContract() Contract {
 			"app/agent-sessions":      appProvider(map[string]Arg{}, map[string]string{"sessions": "list"}),
 			"app/agent-usage-summary": appProvider(map[string]Arg{}, map[string]string{"today": "number", "week": "number", "harnesses": "list", "models": "list"}),
 			"app/scheduled-tasks":     appProvider(map[string]Arg{}, map[string]string{"tasks": "list", "error": "string?"}),
+			"app/quick-prompt":        appProvider(map[string]Arg{}, map[string]string{"chat": "object?"}),
 		},
 		PackageProvider: PackageProviderRules{
 			Name:     "<package>/<command>",
@@ -467,6 +468,7 @@ func CurrentContract() Contract {
 			"app.agent-sessions":      {Accepts: []string{"app/agent-sessions"}, Layouts: []string{LayoutCanvas}, Grows: true},
 			"app.agent-usage-summary": {Accepts: []string{"app/agent-usage-summary"}, Layouts: []string{LayoutCanvas}},
 			"app.scheduled-tasks":     {Accepts: []string{"app/scheduled-tasks"}, Layouts: []string{LayoutCanvas}, Grows: true},
+			"app.quick-prompt":        {Accepts: []string{"app/quick-prompt"}, Layouts: []string{LayoutCanvas}},
 			"text": {Accepts: []string{ParseText, ParseLines, ParseANSI}, Fields: map[string]Field{
 				"wrap": {Type: FieldBool, Default: true},
 				"tail": tail,
