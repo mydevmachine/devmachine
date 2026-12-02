@@ -2019,7 +2019,7 @@ a `command` source with no `parse`), and a rule uses `<`, `<=`, `>` or
 output is a number, say so: `parse: number` on a `command` source, or
 leave `parse` out on a `url` source to compare its status code.
 
-## "requires engine >= 1.8, and this CLI implements engine 1.7"
+## "requires engine >= 1.10, and this CLI implements engine 1.9"
 
 **What it means:** The widget says it needs a newer engine than this CLI
 has. Nothing else in it was checked.
@@ -2100,6 +2100,20 @@ input. On a `string`, `number` or `boolean` they are a mistake, often a
 `type:` left over from before the input became a choice.
 
 **What to do:** Write `type: choice`, or remove `from` and `many`.
+
+## "a widget with the button view needs requires.engine \">= 1.9\""
+
+**What it means:** The widget uses something engine 1.9 added: one of the
+views `button`, `toggle`, `buttons`, `launcher`, `slider`, `select`,
+`stat`, `progress`, `uptime`, `grid`, `top`, `timeseries`, `heatmap` or
+`log`, one of the agent views (`app.agent-approvals` and the others), the
+`none` source kind, or `border` on a `web` view. Its `requires.engine`
+still lets an app on engine 1.8 read it, and that app does not know it.
+The message names the view, `source kind none` or `view.border`.
+
+**What to do:** Write `requires: {engine: ">= 1.9"}`. An older app then
+shows "Needs a newer app" in the widget's place, and an older CLI says
+"update".
 
 ## "a widget with a choice input needs requires.engine \">= 1.5\""
 

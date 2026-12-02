@@ -344,8 +344,7 @@ keeps (`source.keep`), so `tail` can only show fewer than that.
 
 **Dashboard views.** `stat`, `progress`, `uptime`, `grid`, `top`, `timeseries` and `heatmap` read a number at a
 glance, with its past, its goal or its parts. They are part of
-engine 1.8 for now; the release that ships them decides whether the engine
-moves. See [dashboard widgets](../how-it-works/dashboard-widgets.md).
+engine 1.9, so a `widget.yml` with one needs `requires.engine: ">= 1.9"`. See [dashboard widgets](../how-it-works/dashboard-widgets.md).
 
 `warn` and `crit` colour the number amber and red, and they read in the
 order you write them: `warn` below `crit` means a high value is the bad one
@@ -542,7 +541,9 @@ or a finger slid across the cells, shows that cell's date and value.
 **Control views.** `button`, `toggle`, `buttons`, `launcher`, `slider` and `select` are a tile to press, not an output
 to read: the whole widget is the control, with no title row. `icon` is an SF Symbol name
 (`play.fill` unless you set it; a name the system does not have draws the
-default) and `label` is the widget's title unless you set it. The tile
+default) and `label` is the widget's title unless you set it. They are part of engine 1.9, as
+the `none` source kind and `border` on the `web` view are: a `widget.yml` with one needs
+`requires.engine: ">= 1.9"`. The tile
 shows the last run in its corner: running, done, or failed, and a press on
 the failure opens the error. `hold: true` is for a command that ends or
 removes something: the tile runs only after being held for a second, and
@@ -877,7 +878,7 @@ open pull request count, and the Pull Requests and Usage tabs.
 
 <!-- generated from the engine contract by `make widget-format`: start -->
 
-Engine **1.8**. Widget format 1, board format 1.
+Engine **1.9**. Widget format 1, board format 1.
 
 ### Sizes
 
@@ -1028,7 +1029,7 @@ A package declares providers in its `package.yml`; a widget names one `<package>
 | `format` is not 1 | `format 2, and this CLI reads widget format 1` |
 | `requires.engine` missing | `every widget needs requires.engine, for example ">= 1.0"` |
 | `requires.engine` unreadable | `requires.engine "X": write it as ">= 1.0", "> 1.0" or "= 1.0"` |
-| a newer engine is required | ``requires engine >= 1.9, and this CLI implements engine 1.8: update with `devmachine update` `` |
+| a newer engine is required | ``requires engine >= 1.10, and this CLI implements engine 1.9: update with `devmachine update` `` |
 | an unknown top-level field | `unknown field "X"` |
 | `name` malformed or not the folder | `name is "X" but the folder is "Y": a widget is found by its folder` |
 | `summary` missing | `every widget needs a one-line summary` |
@@ -1046,13 +1047,14 @@ A package declares providers in its `package.yml`; a widget names one `<package>
 | `many` neither true nor false | `input "X": many is maybe: write true or false` |
 | a choice's default of the wrong shape | `input "X" is a list of choices, and its default main is not: write [a, b], or [] for all`, `input "X" is one choice, and its default [main] is not a name` |
 | `from` or `many` on another type | `input "X" is a string: from and many belong to a choice` |
+| a view, the `none` source kind or `border` from engine 1.9 with an engine that allows 1.8 | `a widget with the button view needs requires.engine ">= 1.9": an app on engine 1.8 does not know it`, `a widget with source kind none needs …`, `a widget with view.border needs …` |
 | a choice input on an engine below 1.5 | `a widget with a choice input needs requires.engine ">= 1.5": an app on engine 1.4 cannot show its choices` |
 | a board's `with` of the wrong shape for a choice | `machines: input "machines" takes a list of names, written [a, b], and main is not one`, `usage: input "harness" takes one name, and [claude, codex] is not one` |
 | an empty `title` on an entry | `usage: title is empty: write one, or take the key off to show the widget's own` |
 | an `every` on an entry that its source does not take | `usage: every 1s is below claude-code/usage's minimum of 5s`, `usage: every "often" is not a duration: …`, `usage: every manual: claude-code/usage reads a provider, which runs on a schedule: …`, `tail: a stream runs while the widget is on screen, so it takes no every`, `ask: permission_mode bypassPermissions runs without any check, so it runs only when you press refresh: write every: manual` |
 | an `every` on a widget written in the board | `disk: a widget written in the board sets how often in source.every, not every` |
 | template names something undeclared | `template {{inputs.X}} in source.with.Y needs inputs.X` |
-| `source.kind` unknown | `source.kind "X": engine 1.8 knows provider, command, url, prompt, session, none` |
+| `source.kind` unknown | `source.kind "X": engine 1.9 knows provider, command, url, prompt, session, none` |
 | a key of another kind | `source.url is not a field of a command source: it takes …` |
 | no `run`/`script`, or both | `a command source needs run or script`, `a command source has run or script, not both` |
 | `run` with spaces and no `shell: true` | `source.run "df -h /" has spaces: put each argument in source.args, or set shell: true …` |
@@ -1072,7 +1074,7 @@ A package declares providers in its `package.yml`; a widget names one `<package>
 | `permission_mode` with an engine that allows 1.5 | `a widget with source.permission_mode needs requires.engine ">= 1.6": an app on engine 1.5 cannot run its prompt in that mode` |
 | `url` not a full address | `source.url "X": write a full address starting with https:// or http://` |
 | view does not draw the source | `view.kind "gauge" takes number, json, and this command source gives text` |
-| `source.name` unknown | `source.name "X" is not a provider engine 1.8 knows` |
+| `source.name` unknown | `source.name "X" is not a provider engine 1.9 knows` |
 | `source.with` wrong | `source.with.X is not an argument of P`, `source.with.X is required by P` |
 | an app provider with target or timeout | `source.target: app/clock is the app's own data, so it takes no target` |
 | `source.every` missing, unreadable or too short | `source.every 1s is below the P minimum of 5s` |

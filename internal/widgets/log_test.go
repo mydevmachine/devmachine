@@ -8,7 +8,7 @@ import (
 const logWidget = `format: 1
 name: errors
 summary: The last errors of the service log.
-requires: {engine: ">= 1.8"}
+requires: {engine: ">= 1.9"}
 fits: [canvas, stack]
 source: {kind: command, run: service-log, every: 30s}
 view: {kind: log, pattern: "error|timeout", ignore_case: true, tail: 50}

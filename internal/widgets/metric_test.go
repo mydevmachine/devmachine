@@ -8,7 +8,7 @@ import (
 const statWidget = `format: 1
 name: requests
 summary: Requests a second, and how they moved.
-requires: {engine: ">= 1.8"}
+requires: {engine: ">= 1.9"}
 fits: [canvas, stack]
 source: {kind: command, run: request-rate, every: 30s, parse: json}
 view: {kind: stat, value: "{{json.rate}}", unit: req/s, window: 6h, good: up, warn: 9000, crit: 12000}
@@ -64,7 +64,7 @@ func TestAStatCardRefusesWhatTheAppCannotDraw(t *testing.T) {
 const progressWidget = `format: 1
 name: disk
 summary: How full the disk is.
-requires: {engine: ">= 1.8"}
+requires: {engine: ">= 1.9"}
 fits: [canvas, stack]
 source: {kind: command, run: disk-usage, every: 60s, parse: json}
 view: {kind: progress, value: "{{json.used}}", goal: "{{json.total}}", format: bytes, warn: 80, crit: 95}
@@ -106,7 +106,7 @@ func TestAProgressRingRefusesAGoalItCannotMeasureAgainst(t *testing.T) {
 const uptimeWidget = `format: 1
 name: site
 summary: How often the site answered today.
-requires: {engine: ">= 1.8"}
+requires: {engine: ">= 1.9"}
 fits: [canvas, stack]
 source: {kind: url, url: "https://example.com/health", every: 60s}
 view: {kind: uptime, ok: "< 300", warn: "< 500", window: 24h, slices: 48}
@@ -155,7 +155,7 @@ func TestAnUptimeBarRefusesWhatItsHistoryCannotHold(t *testing.T) {
 const gridWidget = `format: 1
 name: services
 summary: Every service, up or not.
-requires: {engine: ">= 1.8"}
+requires: {engine: ">= 1.9"}
 fits: [canvas, stack]
 source: {kind: command, run: service-states, every: 60s, parse: json}
 view: {kind: grid, items: "{{json.services}}", name: "{{item.host}}", state: "{{item.ms}}", ok: "< 100", warn: "< 1000"}
@@ -194,7 +194,7 @@ func TestAGridRefusesTemplatesThatReadNoItem(t *testing.T) {
 const topWidget = `format: 1
 name: processes
 summary: The processes using the most CPU.
-requires: {engine: ">= 1.8"}
+requires: {engine: ">= 1.9"}
 fits: [canvas, stack]
 source: {kind: command, run: process-list, every: 30s, parse: json}
 view: {kind: top, items: "{{json.processes}}", name: "{{item.command}}", value: "{{item.cpu}}", limit: 8, sort: desc, unit: "%", max: 100, warn: 50, crit: 90}
@@ -236,7 +236,7 @@ func TestATopListRefusesWhatItCannotSort(t *testing.T) {
 const timeseriesWidget = `format: 1
 name: latency
 summary: How long the API takes to answer, over time.
-requires: {engine: ">= 1.8"}
+requires: {engine: ">= 1.9"}
 fits: [canvas]
 source: {kind: command, run: api-latency, every: 30s, parse: json}
 view: {kind: timeseries, value: "{{json.p95}}", unit: ms, range: 24h}
@@ -275,7 +275,7 @@ func TestATimeSeriesRefusesWhatTheAppCannotDraw(t *testing.T) {
 const heatmapWidget = `format: 1
 name: commits
 summary: Commits a day over the last months.
-requires: {engine: ">= 1.8"}
+requires: {engine: ">= 1.9"}
 fits: [canvas]
 source: {kind: command, run: commits-by-day, every: 10m, parse: json}
 view: {kind: heatmap, items: "{{json.days}}", date: "{{item.day}}", value: "{{item.commits}}", unit: commits}

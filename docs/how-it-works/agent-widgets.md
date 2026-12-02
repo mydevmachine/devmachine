@@ -44,9 +44,10 @@ entry is the one used.
   would be refused by a CLI whose contract lacks that provider, and one
   refused entry makes the whole board invalid for `widgets add`, `move`
   and `set`.
-- **Why the engine is still 1.8.** These came after 1.8 was cut and before
-  a release. The release that ships them decides whether the engine
-  number moves; until then a `widget.yml` for one says `engine: ">= 1.8"`.
+- **They need engine 1.9.** The `widget.yml` of each one says
+  `requires: {engine: ">= 1.9"}`. An app on engine 1.8 shows "Needs a
+  newer app" in its place, and a CLI on engine 1.8 lists it as a problem
+  that says to update.
 
 ## Why answering takes two taps
 

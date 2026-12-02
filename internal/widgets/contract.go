@@ -9,7 +9,7 @@ import (
 )
 
 // Engine is the version of the contract this CLI implements.
-const Engine = "1.8"
+const Engine = "1.9"
 
 // LastEngineWithoutPackageProviders is the newest engine that cannot run a
 // package provider, so a widget reading one must refuse it.
@@ -22,6 +22,11 @@ const LastEngineWithoutChoices = "1.4"
 // LastEngineWithoutPermissionModes is the newest engine whose app cannot run
 // a prompt in a permission mode, so a widget with one must refuse it.
 const LastEngineWithoutPermissionModes = "1.5"
+
+// LastEngineWithoutControlViews is the newest engine whose app knows none of
+// what engine 1.9 added: the control, dashboard and agent views, the none
+// source kind and border on the web view. A widget using one must refuse it.
+const LastEngineWithoutControlViews = "1.8"
 
 // How far the app trusts a package's widgets, from where the package came
 // from: the official release, your own folder, or a git address.
@@ -313,7 +318,7 @@ type Contract struct {
 	Formats         map[string]int               `json:"formats"`
 }
 
-// CurrentContract returns engine 1.8, built fresh on every call so no caller
+// CurrentContract returns engine 1.9, built fresh on every call so no caller
 // can change what another one reads.
 func CurrentContract() Contract {
 	appProvider := func(args map[string]Arg, returns map[string]string) Provider {

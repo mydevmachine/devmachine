@@ -8,7 +8,7 @@ import (
 const sliderWidget = `format: 1
 name: volume
 summary: The volume of the speakers.
-requires: {engine: ">= 1.8"}
+requires: {engine: ">= 1.9"}
 fits: [canvas]
 source: {kind: command, run: volume, args: [get], every: 10s, parse: number}
 view:

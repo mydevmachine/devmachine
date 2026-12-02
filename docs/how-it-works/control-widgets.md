@@ -257,7 +257,12 @@ is approved with its `label` and its `hold`, at its place in the list.
 
 ## Engine
 
-These views and the `none` source kind are part of engine 1.8, the same
-way `border` on the web view is. An app or a CLI built before them refuses
-a board that uses them, naming the view or the kind it does not know, and
-keeps the last layout it could read.
+These views, the `none` source kind and `border` on the web view came
+with engine 1.9. A `widget.yml` that uses one says
+`requires: {engine: ">= 1.9"}`, and `packages validate` refuses one that
+still lets engine 1.8 try. An older app then shows "Needs a newer app" in
+the widget's place, and an older CLI says to update.
+
+A widget written out in a board has no `requires`. An app or a CLI built
+before engine 1.9 refuses a board that uses one of these, naming the view
+or the kind it does not know, and keeps the last layout it could read.

@@ -294,8 +294,9 @@ red from green.
 
 ## Engine
 
-These views are part of engine 1.8 for now, the same way the control views
-were added to it. An app or a CLI built before them refuses a board that
-uses one, naming the view it does not know, and keeps the last layout it
-could read. The release that ships them decides whether the engine number
-moves.
+These views came with engine 1.9, as the control views did. A
+`widget.yml` that uses one says `requires: {engine: ">= 1.9"}`, so an older
+app shows "Needs a newer app" in its place. Written out in a board, where
+there is no `requires`, an app or a CLI built before engine 1.9 refuses the
+board, naming the view it does not know, and keeps the last layout it could
+read.

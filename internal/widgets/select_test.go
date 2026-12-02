@@ -8,7 +8,7 @@ import (
 const selectWidget = `format: 1
 name: fan
 summary: How fast the fan turns.
-requires: {engine: ">= 1.8"}
+requires: {engine: ">= 1.9"}
 fits: [canvas]
 source: {kind: command, run: fan, args: [speed], every: 10s}
 view:

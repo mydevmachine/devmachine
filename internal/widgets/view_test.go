@@ -140,7 +140,7 @@ func TestAViewKeepsItsFieldsInJSON(t *testing.T) {
 const buttonWidget = `format: 1
 name: say
 summary: Says hello when its tile is pressed.
-requires: {engine: ">= 1.8"}
+requires: {engine: ">= 1.9"}
 fits: [canvas]
 source: {kind: command, run: say, args: [hello], every: manual}
 view: {kind: button, icon: speaker.wave.2.fill, label: Say hello}
@@ -203,7 +203,7 @@ func TestAButtonRunsOnlyWhenPressed(t *testing.T) {
 const toggleWidget = `format: 1
 name: lamp
 summary: The desk lamp, on or off.
-requires: {engine: ">= 1.8"}
+requires: {engine: ">= 1.9"}
 fits: [canvas]
 source: {kind: command, run: lamp, args: [state], every: 10s}
 view:
@@ -273,7 +273,7 @@ func TestAPressFollowsTheRulesOfACommand(t *testing.T) {
 const buttonsWidget = `format: 1
 name: pad
 summary: A few things to press.
-requires: {engine: ">= 1.8"}
+requires: {engine: ">= 1.9"}
 fits: [canvas]
 source: {kind: none}
 view:
@@ -346,7 +346,7 @@ func TestEachGridRuleReportsItsOwnProblem(t *testing.T) {
 const launcherWidget = `format: 1
 name: status
 summary: Opens the status page.
-requires: {engine: ">= 1.8"}
+requires: {engine: ">= 1.9"}
 fits: [canvas]
 source: {kind: none}
 view: {kind: launcher, icon: safari, label: Status, url: "https://example.com/status"}

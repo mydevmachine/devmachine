@@ -239,6 +239,10 @@ func Validate(w Widget, path string, root *yaml.Node) []Problem {
 		at("requires.engine", `a widget with source.permission_mode needs requires.engine ">= 1.6": an app on engine %s cannot run its prompt in that mode`,
 			LastEngineWithoutPermissionModes)
 	}
+	if what := needsControlViewEngine(w); what != "" {
+		at("requires.engine", `a widget with %s needs requires.engine ">= 1.9": an app on engine %s does not know it`,
+			what, LastEngineWithoutControlViews)
+	}
 
 	scope := sourceScope{inputs: w.Inputs, context: w.Context, packageDir: w.Owner.Dir,
 		owner: w.Owner.Name, providers: w.Owner.scope()}
