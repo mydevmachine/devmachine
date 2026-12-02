@@ -31,7 +31,7 @@ A scheduled task runs where you chose, with what is already there.
   `mise` or Homebrew, its `.env`, its database: all where the task expects
   them. Nothing to rebuild in a cloud runner.
 - **Your agent's connectors and skills.** A prompt starts with that account's
-  Claude or Codex login, its skills and its MCP servers. If Linear, Gmail or
+  Claude or Codex login, its skills and its MCP servers. If Linear, your mail or
   Slack is connected there, "email me the summary" just works. No token is
   copied anywhere else.
 - **The machine you pick.** Put it on an always-on VPS and it runs with your
