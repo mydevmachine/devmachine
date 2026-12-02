@@ -60,7 +60,7 @@ func Summarize(dir string) (Summary, error) {
 			if w.Source.Kind == widgets.SourceProvider {
 				source += " " + w.Source.Name
 			}
-			s.Widgets = append(s.Widgets, SummaryWidget{Name: m.Name + "/" + w.Name, Source: source, RunsCode: widgets.RunsCode(w.Source)})
+			s.Widgets = append(s.Widgets, SummaryWidget{Name: m.Name + "/" + w.Name, Source: source, RunsCode: widgets.WidgetRunsCode(w)})
 		}
 	}
 	for _, c := range m.Credentials {

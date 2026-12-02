@@ -132,14 +132,19 @@ func ReferenceTables() string {
 	for _, name := range c.SourceKinds {
 		kind := c.Sources[name]
 		minimum := kind.MinEvery
-		if minimum == "" {
+		if name == SourceNone {
+			minimum = "never runs"
+		} else if minimum == "" {
 			minimum = "the provider's"
 		}
 		approval := "no"
 		if kind.Approval {
 			approval = "yes"
 		}
-		line("| `%s` | %s | %s | %s |", name, minimum, approval, describeFields(kind.Fields))
+		if name == SourceNone {
+			approval = "when its view runs commands"
+		}
+		line("| `%s` | %s | %s | %s |", name, minimum, approval, orNone(describeFields(kind.Fields)))
 	}
 	line("")
 	line("### Views")

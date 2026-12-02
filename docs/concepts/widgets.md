@@ -82,7 +82,9 @@ The sidebar's top bar and footer, and the Context panel's other tabs
 is the popover's footer (Open, Stats, Published apps, the color picker, Quit).
 
 Each area has a board in `<config>/boards/`: `home.yml`, `sidebar.yml`,
-`context-sidebar.yml`, `menubar.yml` and `menubar-panel.yml`. Home's board
+`context-sidebar.yml`, `menubar.yml` and `menubar-panel.yml`. Home can have
+more pages, each a file in `boards/home/` (see
+[Home has pages](../how-it-works/home-has-pages.md)). Home's board
 says where each widget is and how big:
 
 ```yaml

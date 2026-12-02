@@ -9,7 +9,7 @@ import (
 )
 
 // Engine is the version of the contract this CLI implements.
-const Engine = "1.8"
+const Engine = "1.9"
 
 // LastEngineWithoutPackageProviders is the newest engine that cannot run a
 // package provider, so a widget reading one must refuse it.
@@ -22,6 +22,11 @@ const LastEngineWithoutChoices = "1.4"
 // LastEngineWithoutPermissionModes is the newest engine whose app cannot run
 // a prompt in a permission mode, so a widget with one must refuse it.
 const LastEngineWithoutPermissionModes = "1.5"
+
+// LastEngineWithoutControlViews is the newest engine whose app knows none of
+// what engine 1.9 added: the control, dashboard and agent views, the none
+// source kind and border on the web view. A widget using one must refuse it.
+const LastEngineWithoutControlViews = "1.8"
 
 // How far the app trusts a package's widgets, from where the package came
 // from: the official release, your own folder, or a git address.
@@ -64,7 +69,39 @@ const (
 	SourceURL      = "url"
 	SourcePrompt   = "prompt"
 	SourceSession  = "session"
+	// SourceNone reads nothing: its view is a control that acts on a press.
+	SourceNone = "none"
 )
+
+// The control views: a tile to press instead of an output to read.
+const (
+	ViewButton   = "button"
+	ViewToggle   = "toggle"
+	ViewButtons  = "buttons"
+	ViewLauncher = "launcher"
+	ViewSlider   = "slider"
+	ViewSelect   = "select"
+)
+
+// The dashboard views: a number read at a glance, with its past or its
+// parts.
+const (
+	ViewStat     = "stat"
+	ViewProgress = "progress"
+	ViewUptime   = "uptime"
+	ViewGrid     = "grid"
+	ViewTop      = "top"
+	// ViewTimeseries is one value's history as a line, over a range the
+	// person picks.
+	ViewTimeseries = "timeseries"
+	// ViewHeatmap is activity by day, and by hour in a wide frame.
+	ViewHeatmap = "heatmap"
+	// ViewLog is the last lines of an output, filtered by a pattern.
+	ViewLog = "log"
+)
+
+// LogPatternMax is the longest pattern a log view takes.
+const LogPatternMax = 200
 
 // The types a source or view field takes, as the contract names them.
 const (
@@ -85,6 +122,8 @@ const (
 	FieldRule          = "rule"
 	FieldObject        = "object"
 	FieldProvider      = "provider"
+	// FieldAmount is a number, or a template that reads one out of JSON.
+	FieldAmount = "amount"
 )
 
 // The ways a command or a url's output is read.
@@ -279,7 +318,7 @@ type Contract struct {
 	Formats         map[string]int               `json:"formats"`
 }
 
-// CurrentContract returns engine 1.8, built fresh on every call so no caller
+// CurrentContract returns engine 1.9, built fresh on every call so no caller
 // can change what another one reads.
 func CurrentContract() Contract {
 	appProvider := func(args map[string]Arg, returns map[string]string) Provider {
@@ -298,6 +337,31 @@ func CurrentContract() Contract {
 	}
 	target := Field{Type: FieldTarget, Default: TargetLocal}
 	tail := Field{Type: FieldInt, Min: 1, Max: 2000}
+	numberFormat := Field{Type: FieldEnum, Values: []string{"plain", "percent", "bytes", "duration"}, Default: "plain"}
+	// What a control view runs on a press: a command source's own fields,
+	// without a schedule, a script or a way to read its output.
+	actionFields := func() map[string]Field {
+		return map[string]Field{
+			"run":     {Type: FieldString, Required: true},
+			"args":    {Type: FieldList},
+			"shell":   {Type: FieldBool, Default: false},
+			"target":  target,
+			"timeout": timeout("30s"),
+		}
+	}
+	action := func() Field {
+		return Field{Type: FieldObject, Required: true, Fields: actionFields()}
+	}
+	// One button of a grid: what a press runs, and how its tile looks.
+	gridButton := actionFields()
+	gridButton["label"] = Field{Type: FieldString, Required: true}
+	gridButton["icon"] = Field{Type: FieldString}
+	gridButton["hold"] = Field{Type: FieldBool, Default: false}
+	// One option of a select: what choosing it runs, its words, and what
+	// the state command prints while it is the current one.
+	selectOption := actionFields()
+	selectOption["label"] = Field{Type: FieldString, Required: true}
+	selectOption["value"] = Field{Type: FieldString}
 	return Contract{
 		Engine:  Engine,
 		Layouts: []string{LayoutCanvas, LayoutStack, LayoutSlot, LayoutTabs},
@@ -385,7 +449,13 @@ func CurrentContract() Contract {
 			"app/open-pull-requests": appProvider(map[string]Arg{}, map[string]string{"count": "number"}),
 			"app/pull-requests-panel": appProvider(map[string]Arg{},
 				map[string]string{"pull_requests": "list", "owners": "list", "error": "string?"}),
-			"app/usage-panel": appProvider(map[string]Arg{}, map[string]string{"harnesses": "list"}),
+			"app/usage-panel":         appProvider(map[string]Arg{}, map[string]string{"harnesses": "list"}),
+			"app/agent-approvals":     appProvider(map[string]Arg{}, map[string]string{"waiting": "list"}),
+			"app/agent-sessions":      appProvider(map[string]Arg{}, map[string]string{"sessions": "list"}),
+			"app/agent-usage-summary": appProvider(map[string]Arg{}, map[string]string{"today": "number", "week": "number", "harnesses": "list", "models": "list"}),
+			"app/scheduled-tasks":     appProvider(map[string]Arg{}, map[string]string{"tasks": "list", "error": "string?"}),
+			"app/quick-prompt":        appProvider(map[string]Arg{}, map[string]string{"chat": "object?"}),
+			"app/pull-request-checks": appProvider(map[string]Arg{}, map[string]string{"pull_requests": "list", "error": "string?"}),
 		},
 		PackageProvider: PackageProviderRules{
 			Name:     "<package>/<command>",
@@ -417,6 +487,12 @@ func CurrentContract() Contract {
 			"app.brand":               {Accepts: []string{"app/brand"}, Layouts: []string{LayoutSlot}},
 			"app.pull-requests-panel": {Accepts: []string{"app/pull-requests-panel"}, Layouts: []string{LayoutTabs, LayoutCanvas, LayoutStack}},
 			"app.usage-panel":         {Accepts: []string{"app/usage-panel"}, Layouts: []string{LayoutTabs}},
+			"app.agent-approvals":     {Accepts: []string{"app/agent-approvals"}, Layouts: []string{LayoutCanvas}, Grows: true},
+			"app.agent-sessions":      {Accepts: []string{"app/agent-sessions"}, Layouts: []string{LayoutCanvas}, Grows: true},
+			"app.agent-usage-summary": {Accepts: []string{"app/agent-usage-summary"}, Layouts: []string{LayoutCanvas}},
+			"app.scheduled-tasks":     {Accepts: []string{"app/scheduled-tasks"}, Layouts: []string{LayoutCanvas}, Grows: true},
+			"app.quick-prompt":        {Accepts: []string{"app/quick-prompt"}, Layouts: []string{LayoutCanvas}},
+			"app.pull-request-checks": {Accepts: []string{"app/pull-request-checks"}, Layouts: []string{LayoutCanvas}, Grows: true},
 			"text": {Accepts: []string{ParseText, ParseLines, ParseANSI}, Fields: map[string]Field{
 				"wrap": {Type: FieldBool, Default: true},
 				"tail": tail,
@@ -424,7 +500,7 @@ func CurrentContract() Contract {
 			"number": {Accepts: []string{ParseNumber, ParseJSON, "app/open-pull-requests"}, Fields: map[string]Field{
 				"value":     {Type: FieldTemplate},
 				"unit":      {Type: FieldString},
-				"format":    {Type: FieldEnum, Values: []string{"plain", "percent", "bytes", "duration"}, Default: "plain"},
+				"format":    numberFormat,
 				"hide_zero": {Type: FieldBool, Default: false},
 			}, Grows: true},
 			"gauge": {Accepts: []string{ParseNumber, ParseJSON}, Fields: map[string]Field{
@@ -453,15 +529,117 @@ func CurrentContract() Contract {
 				"unit":  {Type: FieldString},
 				"max":   {Type: FieldNumber},
 			}},
+			ViewStat: {Accepts: []string{ParseNumber, ParseJSON}, Fields: map[string]Field{
+				"value":  {Type: FieldTemplate},
+				"unit":   {Type: FieldString},
+				"format": numberFormat,
+				"window": {Type: FieldDuration, Default: "1h", Min: "1m", Max: "24h"},
+				"good":   {Type: FieldEnum, Values: []string{"up", "down", "none"}, Default: "up"},
+				"warn":   {Type: FieldNumber},
+				"crit":   {Type: FieldNumber},
+			}},
+			ViewProgress: {Accepts: []string{ParseNumber, ParseJSON}, Fields: map[string]Field{
+				"value":  {Type: FieldTemplate},
+				"goal":   {Type: FieldAmount, Default: 100},
+				"unit":   {Type: FieldString},
+				"format": numberFormat,
+				"warn":   {Type: FieldNumber},
+				"crit":   {Type: FieldNumber},
+			}},
+			ViewUptime: {Accepts: []string{ParseStatus, ParseNumber, ParseJSON, ParseText}, Fields: map[string]Field{
+				"value":  {Type: FieldTemplate},
+				"ok":     {Type: FieldRule},
+				"warn":   {Type: FieldRule},
+				"window": {Type: FieldDuration, Default: "24h", Min: "10m", Max: "168h"},
+				"slices": {Type: FieldInt, Default: 48, Min: 4, Max: 120},
+			}, Grows: true},
+			ViewGrid: {Accepts: []string{ParseJSON}, Fields: map[string]Field{
+				"items": {Type: FieldTemplate},
+				"name":  {Type: FieldTemplate, Default: "{{item.name}}"},
+				"state": {Type: FieldTemplate, Default: "{{item.state}}"},
+				"ok":    {Type: FieldRule},
+				"warn":  {Type: FieldRule},
+			}},
+			ViewTop: {Accepts: []string{ParseJSON}, Fields: map[string]Field{
+				"items":  {Type: FieldTemplate},
+				"name":   {Type: FieldTemplate, Default: "{{item.name}}"},
+				"value":  {Type: FieldTemplate, Required: true},
+				"limit":  {Type: FieldInt, Default: 5, Min: 1, Max: 50},
+				"sort":   {Type: FieldEnum, Values: []string{"desc", "asc", "none"}, Default: "desc"},
+				"unit":   {Type: FieldString},
+				"format": numberFormat,
+				"max":    {Type: FieldNumber},
+				"warn":   {Type: FieldNumber},
+				"crit":   {Type: FieldNumber},
+			}, Grows: true},
+			ViewTimeseries: {Accepts: []string{ParseNumber, ParseJSON}, Fields: map[string]Field{
+				"value":  {Type: FieldTemplate},
+				"unit":   {Type: FieldString},
+				"format": numberFormat,
+				"range":  {Type: FieldEnum, Values: []string{"1h", "24h", "7d"}, Default: "1h"},
+			}},
+			ViewHeatmap: {Accepts: []string{ParseJSON}, Fields: map[string]Field{
+				"items":  {Type: FieldTemplate},
+				"date":   {Type: FieldTemplate, Default: "{{item.date}}"},
+				"value":  {Type: FieldTemplate, Default: "{{item.value}}"},
+				"unit":   {Type: FieldString},
+				"format": numberFormat,
+			}},
+			ViewLog: {Accepts: []string{ParseText, ParseLines, ParseANSI}, Fields: map[string]Field{
+				"pattern":     {Type: FieldString},
+				"ignore_case": {Type: FieldBool, Default: false},
+				"tail":        {Type: FieldInt, Default: 200, Min: 1, Max: 2000},
+			}},
 			"markdown": {Accepts: []string{ParseText}, Grows: true},
 			"web": {Accepts: []string{AcceptsKind + SourceURL}, Fields: map[string]Field{
-				"zoom": {Type: FieldNumber, Default: 1, Min: 0.5, Max: 2},
+				"border": {Type: FieldBool, Default: true},
+				"zoom":   {Type: FieldNumber, Default: 1, Min: 0.5, Max: 2},
 			}},
 			"terminal": {Accepts: []string{ParseANSI, ParseText, AcceptsKind + SourceSession}, Fields: map[string]Field{
 				"tail": tail,
 			}},
+			ViewButton: {Accepts: []string{AcceptsKind + SourceCommand}, Fields: map[string]Field{
+				"hold":  {Type: FieldBool, Default: false},
+				"icon":  {Type: FieldString},
+				"label": {Type: FieldString},
+			}},
+			ViewToggle: {Accepts: []string{ParseText, ParseNumber, ParseJSON}, Fields: map[string]Field{
+				"value":    {Type: FieldTemplate},
+				"is_on":    {Type: FieldRule},
+				"icon":     {Type: FieldString},
+				"label":    {Type: FieldString},
+				"turn_on":  action(),
+				"turn_off": action(),
+			}},
+			ViewButtons: {Accepts: []string{AcceptsKind + SourceNone}, Fields: map[string]Field{
+				"buttons": {Type: FieldList, Required: true, Min: 1, Max: 12, Fields: gridButton},
+				"columns": {Type: FieldInt, Min: 1, Max: 6},
+			}},
+			ViewLauncher: {Accepts: []string{AcceptsKind + SourceNone}, Fields: map[string]Field{
+				"icon":      {Type: FieldString},
+				"label":     {Type: FieldString},
+				"url":       {Type: FieldURL},
+				"workspace": {Type: FieldString},
+				"session":   {Type: FieldString},
+			}},
+			ViewSlider: {Accepts: []string{ParseText, ParseNumber, ParseJSON}, Fields: map[string]Field{
+				"value": {Type: FieldTemplate},
+				"min":   {Type: FieldNumber, Default: 0},
+				"max":   {Type: FieldNumber, Default: 100},
+				"step":  {Type: FieldNumber, Default: 1},
+				"unit":  {Type: FieldString},
+				"icon":  {Type: FieldString},
+				"label": {Type: FieldString},
+				"set":   action(),
+			}},
+			ViewSelect: {Accepts: []string{ParseText, ParseNumber, ParseJSON}, Fields: map[string]Field{
+				"value":   {Type: FieldTemplate},
+				"icon":    {Type: FieldString},
+				"label":   {Type: FieldString},
+				"options": {Type: FieldList, Required: true, Min: 2, Max: 12, Fields: selectOption},
+			}},
 		},
-		SourceKinds: []string{SourceProvider, SourceCommand, SourceURL, SourcePrompt, SourceSession},
+		SourceKinds: []string{SourceProvider, SourceCommand, SourceURL, SourcePrompt, SourceSession, SourceNone},
 		Sources: map[string]SourceKind{
 			SourceProvider: {Fields: map[string]Field{
 				"name":    {Type: FieldProvider, Required: true},
@@ -501,6 +679,7 @@ func CurrentContract() Contract {
 				"session": {Type: FieldString, Required: true},
 				"every":   {Type: FieldEvery, Required: true},
 			}},
+			SourceNone: {Fields: map[string]Field{}},
 		},
 		Formats: map[string]int{"widget": 1, "board": 1},
 	}

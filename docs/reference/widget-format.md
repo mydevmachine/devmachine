@@ -279,13 +279,29 @@ outputs each view takes; a view that cannot draw the source is refused.
 | `status` | `status`, `number`, `json`, `text` | `value`, `ok`, `warn` rules |
 | `list` | `lines`, `json` (an array) | `item: {title, subtitle, status, link}` |
 | `sparkline` | `number`, `json` | `value`, `unit`, `max`; the app keeps the last 120 points |
+| `stat` | `number`, `json` | `value`, `unit`, `format`, `window` (1m–24h, default 1h), `good`: `up`, `down`, `none`; `warn`, `crit` |
+| `progress` | `number`, `json` | `value`, `goal` (a number, or a `{{json.path}}` template; default 100), `unit`, `format`, `warn`, `crit` (percent of the goal) |
+| `uptime` | `status`, `number`, `json`, `text`: a state, checked on every run | `value`, `ok`, `warn` rules, `window` (10m–168h, default 24h), `slices` (4–120, default 48) |
+| `grid` | `json` (an array, or an object holding one) | `items`, `name` (`{{item.name}}`), `state` (`{{item.state}}`), `ok`, `warn` rules |
+| `top` | `json` (an array, or an object holding one) | `value` (required, `{{item.cpu}}`), `items`, `name` (`{{item.name}}`), `limit` (1–50, default 5), `sort`: `desc`, `asc`, `none`; `unit`, `format`, `max`, `warn`, `crit` |
+| `timeseries` | `number`, `json` | `value`, `unit`, `format`, `range`: `1h` (default), `24h`, `7d` |
+| `heatmap` | `json` (an array, or an object holding one) | `items`, `date` (`{{item.date}}`), `value` (`{{item.value}}`), `unit`, `format` |
 | `markdown` | `text` (a prompt's answer, or any text) | none |
-| `web` | any `url` source; it loads the page itself | `zoom` (0.5–2, default 1) |
+| `web` | any `url` source; it loads the page itself | `zoom` (0.5–2, default 1), `border` (default true; `false` draws the page alone, with no card or title around it) |
 | `terminal` | `ansi`, `text`, a `session` | `tail` |
+| `log` | `text`, `lines`, `ansi`, or a stream | `pattern` (a regular expression), `ignore_case` (default false), `tail` (the last N lines kept, 1–2000, default 200) |
+| `button` | a `command` source with `every: manual`; a press runs it | `icon`, `label`, `hold` (true: it runs only after a one second hold) |
+| `toggle` | `text`, `number`, `json`: the state, on or off | `turn_on`, `turn_off` (both required), `is_on` rule, `value`, `icon`, `label` |
+| `buttons` | nothing: it sits on `source: {kind: none}` | `buttons` (1 to 12, each `label`, `icon`, `hold` and a command), `columns` (1–6) |
+| `launcher` | nothing: it sits on `source: {kind: none}` | one of `url`, `workspace` + `session`, `session`, `workspace`; `icon`, `label` |
+| `slider` | `text`, `number`, `json`: the value now | `set` (required), `min` (0), `max` (100), `step` (1), `value`, `unit`, `icon`, `label` |
+| `select` | `text`, `number`, `json`: which option is the current one | `options` (2 to 12, each `label`, `value` and a command), `value`, `icon`, `label` |
 
 **Picking a value out of JSON.** With `parse: json`, `number`, `gauge`,
-`status` and `sparkline` need `value`, a template naming a field:
+`status`, `sparkline`, `stat`, `progress` and `uptime` need `value`, a template naming a field:
 `value: "{{json.disk.used}}"`. Without `parse: json`, `value` is refused.
+A `top` view's `value` is different: it is read once per item, so it is
+written `{{item.cpu}}`.
 
 **Status rules.** `ok` and `warn` compare the value: `"< 300"`, `">= 99.5"`,
 `'== "up"'`, `'!= "down"'`. Text compares only with `==` and `!=`, so a
@@ -295,6 +311,390 @@ that holds picks the colour; none holding means failing.
 **List items.** Each line, or each element of a JSON array, is one item.
 `{{item}}` is the whole item; `{{item.name}}` reads a field of a JSON
 item. `title` is `{{item}}` unless you set it.
+
+**The `log` view.** A `log` is the end of an output read as a log: the
+lines that match a pattern, the matches marked, the newest line at the
+bottom, and a count of how many lines matched.
+
+```yaml
+- id: errors
+  title: Errors
+  source: {kind: command, run: tail -n 500 /var/log/service.log, shell: true, every: 30s}
+  view: {kind: log, pattern: "error|timeout", ignore_case: true, tail: 50}
+  frame: {x: 24, y: 24, w: 640, h: 320}
+  size: custom
+```
+
+With a `pattern`, only the lines it matches are drawn, and each match is
+marked in the line. Without one every line is drawn. `tail` is how many of
+those lines are kept, counted from the end, after the pattern chose them;
+the count above them is of every matching line the source gave, kept or
+not. `ignore_case: true` makes `error` match `ERROR`. Colour codes are
+taken out before the pattern is tried.
+
+`pattern` is a regular expression of at most 200 characters. The CLI
+reads it with Go's engine and the app with the system's, so keep to what
+both read: literals, classes (`[a-z]`, `\d`, `\w`, `\s`), groups,
+`|`, `*`, `+`, `?`, `{n,m}`, `^`, `$` and `\b`. Lookaheads and
+backreferences are refused here. A pattern that cannot be read is a
+problem on the board, never a widget that silently shows every line.
+
+Over a stream (`mode: stream`) the view filters the lines the stream
+keeps (`source.keep`), so `tail` can only show fewer than that.
+
+**Dashboard views.** `stat`, `progress`, `uptime`, `grid`, `top`, `timeseries` and `heatmap` read a number at a
+glance, with its past, its goal or its parts. They are part of
+engine 1.9, so a `widget.yml` with one needs `requires.engine: ">= 1.9"`. See [dashboard widgets](../how-it-works/dashboard-widgets.md).
+
+`warn` and `crit` colour the number amber and red, and they read in the
+order you write them: `warn` below `crit` means a high value is the bad one
+(`warn: 80, crit: 95` for a disk), `crit` below `warn` means a low one is
+(`warn: 30, crit: 10` for a battery). With neither, nothing is coloured.
+`gauge` keeps its older rule: a high value is the bad one.
+
+**Stat.** One big number with its unit, how it moved, and its past as a
+line under it.
+
+```yaml
+- id: memory
+  title: Memory in use
+  source: {kind: command, run: memory-used, every: 30s, parse: number}
+  view: {kind: stat, format: bytes, window: 1h, good: down, warn: 12000000000}
+  frame: {x: 24, y: 24, w: 320, h: 160}
+  size: medium
+```
+
+The change is the value now against the oldest value the app still has
+inside `window`, as an amount and a percent with an arrow. `good` says
+which way is good news: `up` (the default) colours a rise green and a fall
+red, `down` the other way round, `none` colours neither. A change from 0
+shows no percent.
+
+The app keeps this past itself, and **only while the widget is on
+screen**: a widget on a Home page you are not looking at, a minimized one
+or a closed app records nothing, and the gap is never filled in later.
+Until it holds two values inside the window the card says "Collecting
+history…", and the change names the real age of the older value ("in
+12m"), not the window it has not filled yet.
+
+**Progress.** A value against a goal, as a ring with the percent in the
+middle.
+
+```yaml
+- id: disk
+  title: Disk
+  source:
+    kind: command
+    run: disk-usage
+    every: 5m
+    parse: json
+  view: {kind: progress, value: "{{json.used}}", goal: "{{json.total}}", format: bytes, warn: 80, crit: 95}
+  frame: {x: 360, y: 24, w: 160, h: 160}
+  size: small
+```
+
+`goal` is a number above 0, or one template that reads the goal out of the
+same JSON answer; without it the goal is 100, so a source that already
+gives a percent needs none. Past the goal the ring stays full and the
+percent keeps counting (150%). A goal that turns out to be 0 draws an empty
+ring and "–". Here `warn` and `crit` compare the **percent of the goal**,
+not the value, so the same thresholds hold on a small disk and a large one.
+
+**Uptime.** How often a check was up, as a strip of slices over a window,
+with the share of checks that were up.
+
+```yaml
+- id: site
+  title: Site
+  source: {kind: url, url: "https://example.com/health", every: 60s}
+  view: {kind: uptime, ok: "< 300", warn: "< 500", window: 24h, slices: 48}
+  frame: {x: 24, y: 200, w: 480}
+  size: auto
+```
+
+Every run of the source is one check. `ok` and `warn` are the rules of a
+`status` view. Without them an address is up when it answers below 400,
+and anything else is read by its word: `ok`, `up`, `healthy`, `running`,
+`online`, `active`, `pass`, `passing`, `success`, `ready`, `true`, `yes`,
+`on` or a number above 0 is up; `warn`, `warning`, `degraded`, `slow`,
+`pending`, `starting` or `unknown` is a warning; anything else is down.
+**A run that fails counts as down**: a timeout, a command that exits with
+an error, an address that does not answer.
+
+A slice is green when every check in it was up, amber when any was down or
+a warning, red when at least half were down, and faint when it holds no
+check. A slice that was not all up is also drawn shorter, and a press on a
+slice says what it holds. The percent counts checks, not slices, and is
+cut, never rounded up: `100%` means no check was down.
+
+The app keeps this history itself, and **only while the widget is on
+screen**. A Home page you are not looking at, a minimized widget or a
+closed app checks nothing, and those slices stay faint: they are not
+counted as up and not as down. The bar says how far back its checks really
+reach ("over 3h"), so a bar added an hour ago never claims a day.
+
+**Grid.** One small coloured cell for each item of a JSON array, with how
+many are up, a warning or down.
+
+```yaml
+- id: services
+  title: Services
+  source: {kind: command, run: service-states, every: 60s, parse: json}
+  view: {kind: grid, items: "{{json.services}}", name: "{{item.name}}", state: "{{item.state}}"}
+  frame: {x: 24, y: 320, w: 320, h: 160}
+  size: medium
+```
+
+`items` names the array inside the answer; leave it out when the answer
+is the array. `name` and `state` are filled once per item, like a list
+item's templates, and default to `{{item.name}}` and `{{item.state}}`.
+`ok` and `warn` are status rules on the state (`ok: "< 100"`); without
+them the state is read by its word, as an uptime bar reads one. An item no
+rule passes is down.
+
+Cells fill the frame. In a frame wide enough each cell carries its name;
+otherwise the cells are squares, and a press on one shows its name and
+state where the counts are. A frame too small for every item ends in a
+`+N` count.
+
+**Top.** The items of a JSON array by their number, each with a bar.
+
+```yaml
+- id: processes
+  title: Top processes
+  source: {kind: command, run: process-list, every: 30s, parse: json}
+  view: {kind: top, name: "{{item.command}}", value: "{{item.cpu}}", unit: "%", limit: 5}
+  frame: {x: 360, y: 320, w: 320}
+  size: auto
+```
+
+`value` is required and names the number of each item. `sort` is `desc`
+(the largest first, the default), `asc`, or `none` to keep the list's own
+order; `limit` cuts the list after sorting. Items with the same number
+keep the order they came in. Each bar is as long as the item's share of
+`max`, or of the largest row shown when `max` is not set. `warn` and
+`crit` colour each row by its number.
+
+An item whose value is not a number is left out, never drawn as 0. If no
+item has a number, the widget says so.
+
+A `timeseries` view is one value's history as a line chart, larger than a
+stat card's, with the lowest, the highest and the last value written out.
+
+```yaml
+- id: latency
+  title: API latency
+  source: {kind: command, run: api-latency, every: 30s, parse: json}
+  view: {kind: timeseries, value: "{{json.p95}}", unit: ms, range: 24h}
+  frame: {x: 24, y: 24, w: 640, h: 320}
+  size: custom
+```
+
+The chart has three ranges to pick from on the widget itself: the last
+hour, the last 24 hours and the last 7 days. `range` is the one it opens
+on. A frame too small for the picker draws that range only.
+
+The app keeps this history itself, in three layers of at most 120 points
+each: one point per 30 seconds for the hour, one per 12 minutes for the
+day, one per 84 minutes for the week. A point is the last value read in
+its slice of time. So a widget never holds more than 360 points, and a
+spike shorter than a slice may not show in the longer ranges.
+
+History is written **only while the widget is on screen**. A Home page you
+are not looking at, a minimized widget or a closed app records nothing,
+and the line jumps straight across the gap: nothing is filled in later.
+With fewer than two points in a range the chart says "Collecting
+history…" and shows the value now.
+
+A `heatmap` view is activity by day: one cell per day, darker the more
+happened, in columns of weeks like a contribution calendar.
+
+```yaml
+- id: commits
+  title: Commits
+  source: {kind: command, run: commits-by-day, every: 10m, parse: json}
+  view: {kind: heatmap, date: "{{item.day}}", value: "{{item.commits}}", unit: commits}
+  frame: {x: 24, y: 24, w: 640, h: 160}
+  size: wide
+```
+
+The source gives a JSON list, found the way a grid finds its own
+(`items`). `date` and `value` are read once per item and default to
+`{{item.date}}` and `{{item.value}}`. Unlike the other views, this past
+comes from the source: the app keeps no history for a heatmap.
+
+A date is a day (`2026-03-01`), an ISO 8601 time (`2026-03-01T14:30:00Z`,
+with or without an offset or fractions of a second), or a Unix time in
+seconds or milliseconds. A day is taken as written; a time is placed in
+the day and hour of this Mac's time zone. Items on the same day are added
+up. An item with no value counts as 1, so a plain list of times is a
+count of events. An item whose date cannot be read, or whose value is
+there but is not a number, is left out, and the widget says how many.
+
+The frame decides what is drawn. A short frame draws one row of the last
+days. A taller one draws weeks as columns, as many as fit, ending with
+this week. A frame at least 420 points wide whose items carry times draws
+the last 7 days by hour instead: one row per day, 24 columns. The legend
+gives the scale from nothing to the highest cell, and a press on a cell,
+or a finger slid across the cells, shows that cell's date and value.
+
+**Control views.** `button`, `toggle`, `buttons`, `launcher`, `slider` and `select` are a tile to press, not an output
+to read: the whole widget is the control, with no title row. `icon` is an SF Symbol name
+(`play.fill` unless you set it; a name the system does not have draws the
+default) and `label` is the widget's title unless you set it. They are part of engine 1.9, as
+the `none` source kind and `border` on the `web` view are: a `widget.yml` with one needs
+`requires.engine: ">= 1.9"`. The tile
+shows the last run in its corner: running, done, or failed, and a press on
+the failure opens the error. `hold: true` is for a command that ends or
+removes something: the tile runs only after being held for a second, and
+fills while it is held. See
+[control widgets](../how-it-works/control-widgets.md).
+
+```yaml
+- id: say
+  title: Say hello
+  source: {kind: command, run: say, args: [hello], every: manual}
+  view: {kind: button, icon: speaker.wave.2.fill, label: Say hello}
+  frame: {x: 24, y: 24, w: 160, h: 160}
+  size: small
+```
+
+**Toggle.** The source says whether the thing is on, and a press runs
+`turn_on` or `turn_off`, whichever leaves the state shown. `is_on` is a
+rule like a status rule (`'== "up"'`, `"> 0"`); with none, the words `on`,
+`true`, `yes` and `1`, or a number other than 0, read as on. With
+`parse: json`, `value` picks the field. The key is `is_on` because YAML
+reads a bare `on` as true.
+
+`turn_on` and `turn_off` each say what a press runs: `run`, `args`,
+`shell`, `target` and `timeout`, with the rules of a command source. They
+take no `script`, `every` or `parse`. After a press that worked the app
+reads the state again at once.
+
+```yaml
+- id: lamp
+  title: Desk lamp
+  source: {kind: command, run: lamp, args: [state], every: 10s}
+  view:
+    kind: toggle
+    icon: lightbulb.fill
+    is_on: '== "on"'
+    turn_on: {run: lamp, args: ["on"]}
+    turn_off: {run: lamp, args: ["off"]}
+  frame: {x: 200, y: 24, w: 160, h: 160}
+  size: small
+```
+
+A toggle written in a board waits for one approval that covers the state
+command and both presses; changing any of them asks again.
+
+A `slider` sets a number. Its source reads the value now, the way a toggle
+reads its state (text, a number, or JSON with `value`), and `set` is the
+command that runs when you let go of the handle. `min`, `max` and `step`
+are the range it moves in: 0 to 100 in steps of 1 unless you say otherwise.
+`max` has to be above `min`, and `step` above 0 and no wider than the range.
+
+```yaml
+- id: volume
+  title: Volume
+  source: {kind: command, run: volume, args: [get], every: 10s, parse: number}
+  view:
+    kind: slider
+    icon: speaker.wave.2.fill
+    min: 0
+    max: 100
+    step: 5
+    unit: "%"
+    set: {run: 'volume set "$DM_INPUT_VALUE"', shell: true}
+```
+
+The chosen value never becomes part of a shell line. A `set` with
+`shell: true` reads it as the environment variable `$DM_INPUT_VALUE`; a
+`set` without `shell` gets it as one more word after its `args`
+(`{run: volume, args: [set]}` runs `volume set 40`). It is always a number
+inside the range, on a step: the app clamps and rounds it before anything
+runs. `set` takes what a toggle's `turn_on` takes, and no template stands
+for the value.
+
+One approval covers the state command, the `set` command and the range
+(`min`, `max`, `step`). The value itself is not part of it, or every move
+of the handle would ask again.
+
+A `select` is one of several named options. Its source reads which one is
+the current one, and each option carries the command that choosing it runs.
+`options` holds 2 to 12 of them, each with a `label` and the fields of a
+toggle's `turn_on`.
+
+```yaml
+- id: fan
+  title: Fan
+  source: {kind: command, run: fan, args: [speed], every: 10s}
+  view:
+    kind: select
+    icon: fan
+    options:
+      - {label: "Off", value: 0, run: fan, args: ["0"]}
+      - {label: Low, value: 1, run: fan, args: ["1"]}
+      - {label: High, value: 2, run: fan, args: ["2"]}
+```
+
+An option is the current one when the state reads as its `value`, or as its
+`label` when it has no `value`; upper and lower case are the same, and `1`
+matches `1.0`. A state no option reads as leaves none marked. Two options
+that read the same state are refused. Write a label YAML could read as true
+or false (`On`, `Off`, `Yes`, `No`) in quotes.
+
+The options draw side by side when their words fit the frame, and as one
+menu when they do not. Choosing an option runs its command, then reads the
+state again; the option you chose is marked only once the state says so.
+
+One approval covers the state command and every option, each with its
+`label` at its place in the list, as for a grid of buttons. An option's
+`value` only decides which one is marked, so changing it never asks again.
+
+**Button grid.** `buttons` is several buttons in one widget. Nothing is
+read, so its source is `{kind: none}`, the source kind that reads nothing
+and takes no field. Each button has a `label`, and may have an `icon` and
+`hold: true`; the rest of it is what a press runs, as in a toggle's
+`turn_on`. The app picks how many columns fit best unless `columns` says.
+A grid too small for its buttons scrolls rather than shrink them below
+what a finger can hit.
+
+```yaml
+- id: pad
+  title: Pad
+  source: {kind: none}
+  view:
+    kind: buttons
+    buttons:
+      - {label: Hello, icon: hand.wave, run: say, args: [hello]}
+      - {label: Calculator, icon: plus.forwardslash.minus, run: open, args: [-a, Calculator]}
+      - {label: Empty trash, icon: trash.fill, run: "rm -rf ~/.Trash/*", shell: true, hold: true}
+  frame: {x: 376, y: 24, w: 320, h: 160}
+  size: medium
+```
+
+One approval covers every button, with its label and its `hold`.
+
+**Launcher.** A tile that opens something and runs nothing, so it never
+waits for approval. It opens one of:
+
+- `url`: a web page, in your default browser. Only `http://` and
+  `https://` addresses are taken.
+- `workspace` and `session`: that session of that workspace, in the app.
+- `session` alone: a session on your own computer.
+- `workspace` alone: the workspace's sessions, side by side.
+
+```yaml
+- id: status
+  title: Status page
+  source: {kind: none}
+  view: {kind: launcher, icon: safari, url: "https://example.com/status"}
+  frame: {x: 720, y: 24, w: 160, h: 160}
+  size: small
+```
+
+A launcher takes no template: it names one thing to open.
 
 **Web.** The page is loaded in a private browser store that keeps no
 cookies between launches, and reloaded on `every`. `source.parse` does
@@ -325,7 +725,7 @@ widgets:
 | `title` | Optional, on an entry with a `type`: the title this copy shows instead of the widget's own. Never empty; take the key off to go back. |
 | `every` | Optional, on an entry with a `type`: how often this copy runs, as a duration (`2m`) or, for any source but a provider, `manual`. Never below what the widget's source allows (`devmachine widgets schema` lists each minimum), and not on a stream. |
 | `frame` | Position and size in points. `x` and `y` are 0 or more. `w` is at least the width of the smallest preset the widget takes. `h` is the same for a view that does not grow; a view that grows has no least height, only above zero. With `size: auto` the frame is `{x, y, w}` and `h` is left out (an `h` there is ignored and dropped on the next write). Without `auto`, `h` is required. |
-| `size` | A preset, `custom` after a free resize, or `auto`. Left out, it is `custom`. `auto` makes the widget as tall as what it shows, and only a view that grows takes it (`app.summary`, `app.machines`, `app.harness-usage`, `text`, `number`, `status`, `list`, `markdown`). On a view that grows, `custom` or a preset with an `h` is a cap: the widget is never taller than its content. See [why a widget is as tall as what it shows](../how-it-works/why-a-widget-is-as-tall-as-what-it-shows.md). |
+| `size` | A preset, `custom` after a free resize, or `auto`. Left out, it is `custom`. `auto` makes the widget as tall as what it shows, and only a view that grows takes it (`app.summary`, `app.machines`, `app.harness-usage`, `text`, `number`, `status`, `list`, `markdown`, `uptime`, `top`). On a view that grows, `custom` or a preset with an `h` is a cap: the widget is never taller than its content. See [why a widget is as tall as what it shows](../how-it-works/why-a-widget-is-as-tall-as-what-it-shows.md). |
 | `minimized` | `true` draws a pill with the title instead. |
 | `z` | Higher is in front. |
 
@@ -478,7 +878,7 @@ open pull request count, and the Pull Requests and Usage tabs.
 
 <!-- generated from the engine contract by `make widget-format`: start -->
 
-Engine **1.8**. Widget format 1, board format 1.
+Engine **1.9**. Widget format 1, board format 1.
 
 ### Sizes
 
@@ -534,13 +934,19 @@ An entry with a `type` may also set `every` every; `title` string on a board: th
 
 | Provider | Arguments | Context it needs | Minimum `every` | Returns |
 | --- | --- | --- | --- | --- |
+| `app/agent-approvals` | none | none | 5s | `waiting` list |
+| `app/agent-sessions` | none | none | 5s | `sessions` list |
+| `app/agent-usage-summary` | none | none | 5s | `harnesses` list, `models` list, `today` number, `week` number |
 | `app/brand` | none | none | 5s | `mark` string |
 | `app/clock` | none | none | 5s | `date` string, `host` string, `time` string |
 | `app/harness-usage` | `harness` string, required | none | 5s | `error` string?, `harness` string, `windows` list |
 | `app/machines` | `machines` list, optional | none | 5s | `list` machine_stats |
 | `app/open-pull-requests` | none | none | 5s | `count` number |
 | `app/publish-port` | none | none | 5s | `available` bool |
+| `app/pull-request-checks` | none | none | 5s | `error` string?, `pull_requests` list |
 | `app/pull-requests-panel` | none | none | 5s | `error` string?, `owners` list, `pull_requests` list |
+| `app/quick-prompt` | none | none | 5s | `chat` object? |
+| `app/scheduled-tasks` | none | none | 5s | `error` string?, `tasks` list |
 | `app/session-ask` | none | `session` required | 5s | `chat` object?, `messages` list |
 | `app/session-context` | none | `session` required | 5s | `agents` list, `cwd` path, `harness` string?, `links` list, `monitors` list, `plan` plan?, `prs` list, `shells` list |
 | `app/shortcuts` | none | `session` required | 5s | `shortcuts` list |
@@ -561,11 +967,15 @@ A package declares providers in its `package.yml`; a widget names one `<package>
 | `url` | 5s | no | `every` every, required; `parse` enum, status/text/json, default `status`; `timeout` duration, default `30s`, max 10m; `url` url, required |
 | `prompt` | 5m | yes | `every` every, default `manual`; `harness` enum, required, claude/codex; `permission_mode` enum-by-harness, claude: manual/dontAsk/plan/acceptEdits/auto/bypassPermissions, codex: read-only/workspace-write/danger-full-access/approve-for-me/dangerously-bypass-approvals-and-sandbox, dangerous: bypassPermissions/danger-full-access/dangerously-bypass-approvals-and-sandbox; `prompt` string, required; `target` target, default `local`; `timeout` duration, default `5m`, max 10m |
 | `session` | 2s | yes | `every` every, required; `session` string, required; `target` target, default `local` |
+| `none` | never runs | when its view runs commands | none |
 
 ### Views
 
 | View | Draws | Drawn in | Fields besides `kind` |
 | --- | --- | --- | --- |
+| `app.agent-approvals` | `app/agent-approvals` | canvas; grows with its content | none |
+| `app.agent-sessions` | `app/agent-sessions` | canvas; grows with its content | none |
+| `app.agent-usage-summary` | `app/agent-usage-summary` | canvas | none |
 | `app.ask` | `app/session-ask` | stack; grows with its content | none |
 | `app.brand` | `app/brand` | slot | none |
 | `app.clock` | `app/clock` | canvas, stack, tabs | none |
@@ -574,8 +984,11 @@ A package declares providers in its `package.yml`; a widget names one `<package>
 | `app.machines` | `app/machines` | canvas, stack, tabs; grows with its content | none |
 | `app.monitors` | `app/session-context` | stack; grows with its content | none |
 | `app.publish-port` | `app/publish-port` | stack; grows with its content | none |
+| `app.pull-request-checks` | `app/pull-request-checks` | canvas; grows with its content | none |
 | `app.pull-requests` | `app/session-context` | stack; grows with its content | none |
 | `app.pull-requests-panel` | `app/pull-requests-panel` | canvas, stack, tabs | none |
+| `app.quick-prompt` | `app/quick-prompt` | canvas | none |
+| `app.scheduled-tasks` | `app/scheduled-tasks` | canvas; grows with its content | none |
 | `app.shells` | `app/session-context` | stack; grows with its content | none |
 | `app.shortcuts` | `app/shortcuts` | stack; grows with its content | none |
 | `app.sub-agents` | `app/session-context` | stack; grows with its content | none |
@@ -583,15 +996,29 @@ A package declares providers in its `package.yml`; a widget names one `<package>
 | `app.todo` | `app/session-context` | stack; grows with its content | none |
 | `app.usage-panel` | `app/usage-panel` | tabs | none |
 | `app.workspaces` | `app/workspaces` | stack; grows with its content | none |
+| `button` | `kind:command` | canvas, stack, tabs | `hold` bool, default `false`; `icon` string; `label` string |
+| `buttons` | `kind:none` | canvas, stack, tabs | `buttons` list, required, min 1, max 12 (`args` list; `hold` bool, default `false`; `icon` string; `label` string, required; `run` string, required; `shell` bool, default `false`; `target` target, default `local`; `timeout` duration, default `30s`, max 10m); `columns` int, min 1, max 6 |
 | `gauge` | `number`, `json` | canvas, stack, tabs | `crit` number; `max` number, default `100`; `min` number, default `0`; `unit` string; `value` template; `warn` number |
+| `grid` | `json` | canvas, stack, tabs | `items` template; `name` template, default `{{item.name}}`; `ok` rule; `state` template, default `{{item.state}}`; `warn` rule |
+| `heatmap` | `json` | canvas, stack, tabs | `date` template, default `{{item.date}}`; `format` enum, plain/percent/bytes/duration, default `plain`; `items` template; `unit` string; `value` template, default `{{item.value}}` |
+| `launcher` | `kind:none` | canvas, stack, tabs | `icon` string; `label` string; `session` string; `url` url; `workspace` string |
 | `list` | `lines`, `json` | canvas, stack, tabs; grows with its content | `item` object (`link` template; `status` template; `subtitle` template; `title` template, default `{{item}}`) |
+| `log` | `text`, `lines`, `ansi` | canvas, stack, tabs | `ignore_case` bool, default `false`; `pattern` string; `tail` int, default `200`, min 1, max 2000 |
 | `markdown` | `text` | canvas, stack, tabs; grows with its content | none |
 | `number` | `number`, `json`, `app/open-pull-requests` | any layout; grows with its content | `format` enum, plain/percent/bytes/duration, default `plain`; `hide_zero` bool, default `false`; `unit` string; `value` template |
+| `progress` | `number`, `json` | canvas, stack, tabs | `crit` number; `format` enum, plain/percent/bytes/duration, default `plain`; `goal` amount, default `100`; `unit` string; `value` template; `warn` number |
+| `select` | `text`, `number`, `json` | canvas, stack, tabs | `icon` string; `label` string; `options` list, required, min 2, max 12 (`args` list; `label` string, required; `run` string, required; `shell` bool, default `false`; `target` target, default `local`; `timeout` duration, default `30s`, max 10m; `value` string); `value` template |
+| `slider` | `text`, `number`, `json` | canvas, stack, tabs | `icon` string; `label` string; `max` number, default `100`; `min` number, default `0`; `set` object, required (`args` list; `run` string, required; `shell` bool, default `false`; `target` target, default `local`; `timeout` duration, default `30s`, max 10m); `step` number, default `1`; `unit` string; `value` template |
 | `sparkline` | `number`, `json` | canvas, stack, tabs | `max` number; `unit` string; `value` template |
+| `stat` | `number`, `json` | canvas, stack, tabs | `crit` number; `format` enum, plain/percent/bytes/duration, default `plain`; `good` enum, up/down/none, default `up`; `unit` string; `value` template; `warn` number; `window` duration, default `1h`, min 1m, max 24h |
 | `status` | `status`, `number`, `json`, `text` | any layout; grows with its content | `ok` rule; `value` template; `warn` rule |
 | `terminal` | `ansi`, `text`, `kind:session` | canvas, stack, tabs | `tail` int, min 1, max 2000 |
 | `text` | `text`, `lines`, `ansi` | any layout; grows with its content | `tail` int, min 1, max 2000; `wrap` bool, default `true` |
-| `web` | `kind:url` | canvas, stack, tabs | `zoom` number, default `1`, min 0.5, max 2 |
+| `timeseries` | `number`, `json` | canvas, stack, tabs | `format` enum, plain/percent/bytes/duration, default `plain`; `range` enum, 1h/24h/7d, default `1h`; `unit` string; `value` template |
+| `toggle` | `text`, `number`, `json` | canvas, stack, tabs | `icon` string; `is_on` rule; `label` string; `turn_off` object, required (`args` list; `run` string, required; `shell` bool, default `false`; `target` target, default `local`; `timeout` duration, default `30s`, max 10m); `turn_on` object, required (`args` list; `run` string, required; `shell` bool, default `false`; `target` target, default `local`; `timeout` duration, default `30s`, max 10m); `value` template |
+| `top` | `json` | canvas, stack, tabs; grows with its content | `crit` number; `format` enum, plain/percent/bytes/duration, default `plain`; `items` template; `limit` int, default `5`, min 1, max 50; `max` number; `name` template, default `{{item.name}}`; `sort` enum, desc/asc/none, default `desc`; `unit` string; `value` template, required; `warn` number |
+| `uptime` | `status`, `number`, `json`, `text` | canvas, stack, tabs; grows with its content | `ok` rule; `slices` int, default `48`, min 4, max 120; `value` template; `warn` rule; `window` duration, default `24h`, min 10m, max 168h |
+| `web` | `kind:url` | canvas, stack, tabs | `border` bool, default `true`; `zoom` number, default `1`, min 0.5, max 2 |
 
 <!-- generated from the engine contract by `make widget-format`: end -->
 
@@ -602,7 +1029,7 @@ A package declares providers in its `package.yml`; a widget names one `<package>
 | `format` is not 1 | `format 2, and this CLI reads widget format 1` |
 | `requires.engine` missing | `every widget needs requires.engine, for example ">= 1.0"` |
 | `requires.engine` unreadable | `requires.engine "X": write it as ">= 1.0", "> 1.0" or "= 1.0"` |
-| a newer engine is required | ``requires engine >= 1.9, and this CLI implements engine 1.8: update with `devmachine update` `` |
+| a newer engine is required | ``requires engine >= 1.10, and this CLI implements engine 1.9: update with `devmachine update` `` |
 | an unknown top-level field | `unknown field "X"` |
 | `name` malformed or not the folder | `name is "X" but the folder is "Y": a widget is found by its folder` |
 | `summary` missing | `every widget needs a one-line summary` |
@@ -620,13 +1047,14 @@ A package declares providers in its `package.yml`; a widget names one `<package>
 | `many` neither true nor false | `input "X": many is maybe: write true or false` |
 | a choice's default of the wrong shape | `input "X" is a list of choices, and its default main is not: write [a, b], or [] for all`, `input "X" is one choice, and its default [main] is not a name` |
 | `from` or `many` on another type | `input "X" is a string: from and many belong to a choice` |
+| a view, the `none` source kind or `border` from engine 1.9 with an engine that allows 1.8 | `a widget with the button view needs requires.engine ">= 1.9": an app on engine 1.8 does not know it`, `a widget with source kind none needs …`, `a widget with view.border needs …` |
 | a choice input on an engine below 1.5 | `a widget with a choice input needs requires.engine ">= 1.5": an app on engine 1.4 cannot show its choices` |
 | a board's `with` of the wrong shape for a choice | `machines: input "machines" takes a list of names, written [a, b], and main is not one`, `usage: input "harness" takes one name, and [claude, codex] is not one` |
 | an empty `title` on an entry | `usage: title is empty: write one, or take the key off to show the widget's own` |
 | an `every` on an entry that its source does not take | `usage: every 1s is below claude-code/usage's minimum of 5s`, `usage: every "often" is not a duration: …`, `usage: every manual: claude-code/usage reads a provider, which runs on a schedule: …`, `tail: a stream runs while the widget is on screen, so it takes no every`, `ask: permission_mode bypassPermissions runs without any check, so it runs only when you press refresh: write every: manual` |
 | an `every` on a widget written in the board | `disk: a widget written in the board sets how often in source.every, not every` |
 | template names something undeclared | `template {{inputs.X}} in source.with.Y needs inputs.X` |
-| `source.kind` unknown | `source.kind "X": engine 1.8 knows provider, command, url, prompt, session` |
+| `source.kind` unknown | `source.kind "X": engine 1.9 knows provider, command, url, prompt, session, none` |
 | a key of another kind | `source.url is not a field of a command source: it takes …` |
 | no `run`/`script`, or both | `a command source needs run or script`, `a command source has run or script, not both` |
 | `run` with spaces and no `shell: true` | `source.run "df -h /" has spaces: put each argument in source.args, or set shell: true …` |
@@ -646,7 +1074,7 @@ A package declares providers in its `package.yml`; a widget names one `<package>
 | `permission_mode` with an engine that allows 1.5 | `a widget with source.permission_mode needs requires.engine ">= 1.6": an app on engine 1.5 cannot run its prompt in that mode` |
 | `url` not a full address | `source.url "X": write a full address starting with https:// or http://` |
 | view does not draw the source | `view.kind "gauge" takes number, json, and this command source gives text` |
-| `source.name` unknown | `source.name "X" is not a provider engine 1.8 knows` |
+| `source.name` unknown | `source.name "X" is not a provider engine 1.9 knows` |
 | `source.with` wrong | `source.with.X is not an argument of P`, `source.with.X is required by P` |
 | an app provider with target or timeout | `source.target: app/clock is the app's own data, so it takes no target` |
 | `source.every` missing, unreadable or too short | `source.every 1s is below the P minimum of 5s` |

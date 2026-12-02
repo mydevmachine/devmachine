@@ -66,7 +66,7 @@ func TestEverySourceKindHasItsFields(t *testing.T) {
 		t.Fatalf("source_kinds %v and sources %v differ", c.SourceKinds, sortedKeys(c.Sources))
 	}
 	for _, kind := range c.SourceKinds {
-		if len(c.Sources[kind].Fields) == 0 {
+		if len(c.Sources[kind].Fields) == 0 && kind != SourceNone {
 			t.Errorf("source kind %s has no fields", kind)
 		}
 	}

@@ -547,7 +547,7 @@ func sourceOutput(s Source, scope sourceScope, c Contract) (string, bool) {
 		return parsed(ParseStatus)
 	case SourcePrompt:
 		return ParseText, true
-	case SourceSession:
+	case SourceSession, SourceNone:
 		return "", true
 	}
 	return "", false

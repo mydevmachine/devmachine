@@ -15,6 +15,7 @@ import (
 
 type boardChange struct {
 	Board    string            `json:"board"`
+	Page     string            `json:"page,omitempty"`
 	Path     string            `json:"path"`
 	Widget   *widgets.Instance `json:"widget,omitempty"`
 	Removed  string            `json:"removed,omitempty"`
@@ -24,7 +25,7 @@ type boardChange struct {
 }
 
 func newWidgetsAddCmd(opts *options) *cobra.Command {
-	var board, id, size, at, after, before string
+	var board, page, id, size, at, after, before string
 	var sets []string
 	c := &cobra.Command{
 		Use:   "add <package/widget>",
@@ -52,6 +53,10 @@ func newWidgetsAddCmd(opts *options) *cobra.Command {
 			if err := checkBoardSurface(board); err != nil {
 				return err
 			}
+			path, err := boardFile(dir, board, page)
+			if err != nil {
+				return err
+			}
 			contract := widgets.CurrentContract()
 			layout := contract.Surfaces[board].Layout
 			ordered := widgets.IsOrdered(board)
@@ -70,8 +75,7 @@ func newWidgetsAddCmd(opts *options) *cobra.Command {
 				return fmt.Errorf("%s does not fit the %s area: it fits %s", entry.Name, board, strings.Join(entry.Surfaces, ", "))
 			}
 
-			path := widgets.BoardPath(dir, board)
-			b, read, err := readValidBoard(path, board, catalog.Find)
+			b, read, err := readValidBoard(path, board, page, catalog.Find)
 			if err != nil {
 				return err
 			}
@@ -137,14 +141,15 @@ func newWidgetsAddCmd(opts *options) *cobra.Command {
 				return err
 			}
 			if opts.format == formatJSON {
-				return writeJSON(cmd.OutOrStdout(), boardChange{Board: board, Path: path, Widget: &instance, Warnings: warnings})
+				return writeJSON(cmd.OutOrStdout(), boardChange{Board: board, Page: page, Path: path, Widget: &instance, Warnings: warnings})
 			}
-			cmd.Printf("added %s (%s) to the %s board %s\n", id, entry.Name, board, where)
+			cmd.Printf("added %s (%s) to the %s board %s\n", id, entry.Name, boardName(board, page), where)
 			printWarnings(cmd, warnings)
 			return nil
 		},
 	}
 	c.Flags().StringVar(&board, "board", "home", "the board to place it on: home, sidebar, context-sidebar, menubar or menubar-panel")
+	c.Flags().StringVar(&page, "page", "", pageFlagHelp+"; a page that does not exist yet is made, empty")
 	c.Flags().StringVar(&id, "id", "", "the instance id (default: the widget's name, made unique)")
 	c.Flags().StringArrayVar(&sets, "set", nil, "an input value, as name=value, or name=a,b for a choice of many (repeatable)")
 	c.Flags().StringVar(&size, "size", "", "a preset the widget takes, or auto for a view that grows (default: auto when its view grows, else its default_size); none in the menu bar")
@@ -191,7 +196,7 @@ func entrySize(entry widgets.Entry, size string) (string, error) {
 }
 
 func newWidgetsRemoveCmd(opts *options) *cobra.Command {
-	var board string
+	var board, page string
 	c := &cobra.Command{
 		Use:   "remove <id>",
 		Short: "Take a widget off a board",
@@ -208,11 +213,14 @@ func newWidgetsRemoveCmd(opts *options) *cobra.Command {
 			if err != nil {
 				return err
 			}
-			path := widgets.BoardPath(dir, board)
-			if _, err := os.Stat(path); errors.Is(err, os.ErrNotExist) && !widgets.IsOrdered(board) {
-				return fmt.Errorf("there is no %s board at %s", board, path)
+			path, err := boardFile(dir, board, page)
+			if err != nil {
+				return err
 			}
-			b, read, err := readValidBoard(path, board, catalog.Find)
+			if _, err := os.Stat(path); errors.Is(err, os.ErrNotExist) && !widgets.IsOrdered(board) {
+				return fmt.Errorf("there is no %s board at %s", boardName(board, page), path)
+			}
+			b, read, err := readValidBoard(path, board, page, catalog.Find)
 			if err != nil {
 				return err
 			}
@@ -223,13 +231,14 @@ func newWidgetsRemoveCmd(opts *options) *cobra.Command {
 				return err
 			}
 			if opts.format == formatJSON {
-				return writeJSON(cmd.OutOrStdout(), boardChange{Board: board, Path: path, Removed: args[0]})
+				return writeJSON(cmd.OutOrStdout(), boardChange{Board: board, Page: page, Path: path, Removed: args[0]})
 			}
-			cmd.Printf("removed %s from the %s board\n", args[0], board)
+			cmd.Printf("removed %s from the %s board\n", args[0], boardName(board, page))
 			return nil
 		},
 	}
 	c.Flags().StringVar(&board, "board", "home", "the board to take it off")
+	c.Flags().StringVar(&page, "page", "", pageFlagHelp)
 	return c
 }
 
@@ -261,7 +270,7 @@ func newWidgetsMoveCmd(opts *options) *cobra.Command {
 				return err
 			}
 			path := widgets.BoardPath(dir, board)
-			b, read, err := readValidBoard(path, board, catalog.Find)
+			b, read, err := readValidBoard(path, board, "", catalog.Find)
 			if err != nil {
 				return err
 			}
@@ -324,12 +333,42 @@ func checkBoardSurface(board string) error {
 	return nil
 }
 
+const pageFlagHelp = "a page of Home other than the first: <config>/boards/home/<page>.yml"
+
+// boardFile is the file a command edits: the area's board, or one page of it.
+// Only a canvas has pages, and a page's name is written like an id.
+func boardFile(dir, board, page string) (string, error) {
+	switch {
+	case page == "":
+		return widgets.BoardPath(dir, board), nil
+	case widgets.IsOrdered(board):
+		return "", fmt.Errorf("--page is for Home: the %s area has one board", board)
+	case page == board:
+		return "", fmt.Errorf("the first page of %s is its own board: leave --page out", board)
+	}
+	path := widgets.PagePath(dir, board, page)
+	if _, err := os.Stat(path); err == nil || widgets.ValidPageName(board, page) {
+		return path, nil
+	}
+	return "", fmt.Errorf("page %q: use lower case letters, digits and dashes, at most %d", page, widgets.MaxPageName)
+}
+
+func boardName(board, page string) string {
+	if page == "" {
+		return board
+	}
+	return board + "/" + page
+}
+
 // readValidBoard reads the board, or starts the area's default board when there is none.
 // A board with a problem is refused: rewriting it would turn somebody's typo
 // into lost widgets.
-func readValidBoard(path, surface string, lookup widgets.Lookup) (widgets.Board, []byte, error) {
+func readValidBoard(path, surface, page string, lookup widgets.Lookup) (widgets.Board, []byte, error) {
 	b, read, problems, err := boardProblems(path, lookup)
 	if errors.Is(err, os.ErrNotExist) {
+		if page != "" {
+			return widgets.NewBoard(surface), nil, nil
+		}
 		return widgets.DefaultBoard(surface), nil, nil
 	}
 	if err != nil {

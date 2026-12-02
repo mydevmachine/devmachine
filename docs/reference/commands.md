@@ -738,12 +738,21 @@ devmachine widgets help <package/widget>
 devmachine widgets validate [path...]
 devmachine widgets schema [--json]
 devmachine widgets add <package/widget> [--board home|sidebar|context-sidebar|menubar|menubar-panel]
-    [--id x] [--set name=value]... [--size s] [--at x,y | --after id | --before id]
-devmachine widgets remove <id> [--board home|sidebar|context-sidebar|menubar|menubar-panel]
+    [--page name] [--id x] [--set name=value]... [--size s] [--at x,y | --after id | --before id]
+devmachine widgets remove <id> [--board home|sidebar|context-sidebar|menubar|menubar-panel] [--page name]
 devmachine widgets move <id> (--after id | --before id) --board sidebar|context-sidebar|menubar|menubar-panel
 devmachine widgets set <id> --board home|sidebar|context-sidebar|menubar|menubar-panel
-    [--title t] [--every d] [--set name=value]...
+    [--page name] [--title t] [--every d] [--set name=value]...
+devmachine widgets pages
 ```
+
+Home can have more than one page. The first is `boards/home.yml`; every
+other is `boards/home/<name>.yml`, and `--page <name>` reaches it. `add
+--page` on a page that does not exist makes it, empty; `remove` and `set`
+need the page to exist. `--page` on any other board is an error: only Home
+has pages. `widgets pages` lists them, the first one as `home`. `widgets
+validate` with no path checks the pages too. See
+[Home has pages](../how-it-works/home-has-pages.md).
 
 The widgets the app draws, and the boards they sit on. Local only: these
 commands never connect to a machine. See [Widgets](../concepts/widgets.md)
@@ -756,7 +765,7 @@ prints:
 
 ```json
 {
-  "engine": "1.7",
+  "engine": "1.9",
   "packages_release": "v40",
   "widgets": [
     {
@@ -897,7 +906,7 @@ marked `single` is refused when the board already has it.
 On Home (the default), `--size` is a preset the widget takes or `auto`.
 Without it the widget gets `auto` when its view grows with its content
 (the summary, machines and coding agent usage views, and the generic `text`,
-`number`, `status`, `list` and `markdown`) and its `default_size`
+`number`, `status`, `list`, `markdown`, `uptime` and `top`) and its `default_size`
 otherwise. `--size auto` on a view that does not grow is refused. An
 `auto` widget is written as `frame: {x, y, w}` with no `h`: `w` is the
 width of its `default_size`, and the app works out the height from the
@@ -968,6 +977,49 @@ when true; an `auto` widget on Home has `"h": 0`, which means it follows its
 content), `{"board", "path", "removed"}` for `remove`,
 `{"board", "path", "moved", "order"}` for `move`, `order` being every id
 after the move, and `{"board", "path", "widget", "warnings"}` for `set`.
+
+## themes
+
+```text
+devmachine themes list
+devmachine themes validate [path...]
+devmachine themes schema [--json]
+```
+
+The looks the macOS app can wear beyond the three it ships. Local only:
+these commands never connect to a machine. See [Themes come from
+packages](../how-it-works/themes-come-from-packages.md) and [the theme
+format](theme-format.md).
+
+`themes list` shows every theme the pinned packages release and your own
+packages carry, one per line:
+
+```text
+acme-look/harbor  (local)  Harbor — Blue-grey surfaces, pale text and a sea-green accent  [dark]
+```
+
+In brackets is the theme's appearance; in parentheses where it came from:
+`release` and the release, `local`, or `third-party` for a package of
+yours fetched from a git address. A theme with a problem is left out and
+printed as `problem: path:line: message`; the command still succeeds, so
+one broken theme never hides the rest. With nothing pinned it reads the
+latest release, as `widgets list` does. The app's own three themes are not
+listed. `--format json` prints every theme with its colours resolved; the
+app reads that. See [what the commands
+print](theme-format.md#what-the-commands-print).
+
+`themes validate` checks themes and says what is wrong and where. A path
+is a theme file, a themes folder or a package folder. With none, it checks
+every package of yours that declares `themes:`, and a `package.yml` of
+yours that does not read is a problem too. Every problem is reported at
+once, as `path:line: message`, and the command then fails with
+`N problem(s)`. A theme that passes prints `<package>/<theme> is fine`.
+`--format json` prints `{"ok", "checked", "themes", "problems"}`.
+
+`themes schema` prints the format: every colour token and what it
+colours, the corner radii and their defaults, the terminal and syntax
+blocks, and the pairs whose contrast is checked. `--json` (or `--format
+json`) prints the same as data.
 
 ## aliases
 

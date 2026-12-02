@@ -92,6 +92,10 @@ devmachine skills update
 devmachine ssh
 devmachine stats
 devmachine sync
+devmachine themes
+devmachine themes list
+devmachine themes schema
+devmachine themes validate
 devmachine tunnel
 devmachine update
 devmachine upload
@@ -101,6 +105,7 @@ devmachine widgets add
 devmachine widgets help
 devmachine widgets list
 devmachine widgets move
+devmachine widgets pages
 devmachine widgets remove
 devmachine widgets schema
 devmachine widgets set

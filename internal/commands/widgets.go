@@ -34,6 +34,7 @@ func newWidgetsCmd(opts *options) *cobra.Command {
 		newWidgetsRemoveCmd(opts),
 		newWidgetsMoveCmd(opts),
 		newWidgetsSetCmd(opts),
+		newWidgetsPagesCmd(opts),
 	)
 	return cmd
 }

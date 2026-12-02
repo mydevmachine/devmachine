@@ -1,5 +1,5 @@
 {
-  "engine": "1.8",
+  "engine": "1.9",
   "layouts": ["canvas", "stack", "slot", "tabs"],
   "unit": 80,
   "snap": 8,
@@ -64,7 +64,13 @@
     "app/brand": {"args": {}, "min_every": "5s", "returns": {"mark": "string"}},
     "app/open-pull-requests": {"args": {}, "min_every": "5s", "returns": {"count": "number"}},
     "app/pull-requests-panel": {"args": {}, "min_every": "5s", "returns": {"pull_requests": "list", "owners": "list", "error": "string?"}},
-    "app/usage-panel": {"args": {}, "min_every": "5s", "returns": {"harnesses": "list"}}
+    "app/usage-panel": {"args": {}, "min_every": "5s", "returns": {"harnesses": "list"}},
+    "app/agent-approvals": {"args": {}, "min_every": "5s", "returns": {"waiting": "list"}},
+    "app/agent-sessions": {"args": {}, "min_every": "5s", "returns": {"sessions": "list"}},
+    "app/agent-usage-summary": {"args": {}, "min_every": "5s", "returns": {"today": "number", "week": "number", "harnesses": "list", "models": "list"}},
+    "app/scheduled-tasks": {"args": {}, "min_every": "5s", "returns": {"tasks": "list", "error": "string?"}},
+    "app/quick-prompt": {"args": {}, "min_every": "5s", "returns": {"chat": "object?"}},
+    "app/pull-request-checks": {"args": {}, "min_every": "5s", "returns": {"pull_requests": "list", "error": "string?"}}
   },
   "package_provider": {
     "name": "<package>/<command>",
@@ -96,6 +102,12 @@
     "app.brand": {"accepts": ["app/brand"], "layouts": ["slot"]},
     "app.pull-requests-panel": {"accepts": ["app/pull-requests-panel"], "layouts": ["tabs", "canvas", "stack"]},
     "app.usage-panel": {"accepts": ["app/usage-panel"], "layouts": ["tabs"]},
+    "app.agent-approvals": {"accepts": ["app/agent-approvals"], "layouts": ["canvas"], "grows": true},
+    "app.agent-sessions": {"accepts": ["app/agent-sessions"], "layouts": ["canvas"], "grows": true},
+    "app.agent-usage-summary": {"accepts": ["app/agent-usage-summary"], "layouts": ["canvas"]},
+    "app.scheduled-tasks": {"accepts": ["app/scheduled-tasks"], "layouts": ["canvas"], "grows": true},
+    "app.quick-prompt": {"accepts": ["app/quick-prompt"], "layouts": ["canvas"]},
+    "app.pull-request-checks": {"accepts": ["app/pull-request-checks"], "layouts": ["canvas"], "grows": true},
     "text": {"accepts": ["text", "lines", "ansi"], "fields": {
       "wrap": {"type": "bool", "default": true},
       "tail": {"type": "int", "min": 1, "max": 2000}}, "grows": true},
@@ -125,13 +137,131 @@
       "value": {"type": "template"},
       "unit": {"type": "string"},
       "max": {"type": "number"}}},
+    "stat": {"accepts": ["number", "json"], "fields": {
+      "value": {"type": "template"},
+      "unit": {"type": "string"},
+      "format": {"type": "enum", "default": "plain", "values": ["plain", "percent", "bytes", "duration"]},
+      "window": {"type": "duration", "default": "1h", "min": "1m", "max": "24h"},
+      "good": {"type": "enum", "default": "up", "values": ["up", "down", "none"]},
+      "warn": {"type": "number"},
+      "crit": {"type": "number"}}},
+    "progress": {"accepts": ["number", "json"], "fields": {
+      "value": {"type": "template"},
+      "goal": {"type": "amount", "default": 100},
+      "unit": {"type": "string"},
+      "format": {"type": "enum", "default": "plain", "values": ["plain", "percent", "bytes", "duration"]},
+      "warn": {"type": "number"},
+      "crit": {"type": "number"}}},
+    "uptime": {"accepts": ["status", "number", "json", "text"], "fields": {
+      "value": {"type": "template"},
+      "ok": {"type": "rule"},
+      "warn": {"type": "rule"},
+      "window": {"type": "duration", "default": "24h", "min": "10m", "max": "168h"},
+      "slices": {"type": "int", "default": 48, "min": 4, "max": 120}}, "grows": true},
+    "grid": {"accepts": ["json"], "fields": {
+      "items": {"type": "template"},
+      "name": {"type": "template", "default": "{{item.name}}"},
+      "state": {"type": "template", "default": "{{item.state}}"},
+      "ok": {"type": "rule"},
+      "warn": {"type": "rule"}}},
+    "top": {"accepts": ["json"], "fields": {
+      "items": {"type": "template"},
+      "name": {"type": "template", "default": "{{item.name}}"},
+      "value": {"type": "template", "required": true},
+      "limit": {"type": "int", "default": 5, "min": 1, "max": 50},
+      "sort": {"type": "enum", "default": "desc", "values": ["desc", "asc", "none"]},
+      "unit": {"type": "string"},
+      "format": {"type": "enum", "default": "plain", "values": ["plain", "percent", "bytes", "duration"]},
+      "max": {"type": "number"},
+      "warn": {"type": "number"},
+      "crit": {"type": "number"}}, "grows": true},
+    "timeseries": {"accepts": ["number", "json"], "fields": {
+      "value": {"type": "template"},
+      "unit": {"type": "string"},
+      "format": {"type": "enum", "values": ["plain", "percent", "bytes", "duration"], "default": "plain"},
+      "range": {"type": "enum", "values": ["1h", "24h", "7d"], "default": "1h"}}},
+    "heatmap": {"accepts": ["json"], "fields": {
+      "items": {"type": "template"},
+      "date": {"type": "template", "default": "{{item.date}}"},
+      "value": {"type": "template", "default": "{{item.value}}"},
+      "unit": {"type": "string"},
+      "format": {"type": "enum", "values": ["plain", "percent", "bytes", "duration"], "default": "plain"}}},
+    "log": {"accepts": ["text", "lines", "ansi"], "fields": {
+      "pattern": {"type": "string"},
+      "ignore_case": {"type": "bool", "default": false},
+      "tail": {"type": "int", "default": 200, "min": 1, "max": 2000}}},
     "markdown": {"accepts": ["text"], "grows": true},
     "web": {"accepts": ["kind:url"], "fields": {
+      "border": {"type": "bool", "default": true},
       "zoom": {"type": "number", "default": 1, "min": 0.5, "max": 2}}},
     "terminal": {"accepts": ["ansi", "text", "kind:session"], "fields": {
-      "tail": {"type": "int", "min": 1, "max": 2000}}}
+      "tail": {"type": "int", "min": 1, "max": 2000}}},
+    "button": {"accepts": ["kind:command"], "fields": {
+      "hold": {"type": "bool", "default": false},
+      "icon": {"type": "string"},
+      "label": {"type": "string"}}},
+    "toggle": {"accepts": ["text", "number", "json"], "fields": {
+      "value": {"type": "template"},
+      "is_on": {"type": "rule"},
+      "icon": {"type": "string"},
+      "label": {"type": "string"},
+      "turn_on": {"type": "object", "required": true, "fields": {
+        "run": {"type": "string", "required": true},
+        "args": {"type": "list"},
+        "shell": {"type": "bool", "default": false},
+        "target": {"type": "target", "default": "local"},
+        "timeout": {"type": "duration", "default": "30s", "max": "10m"}}},
+      "turn_off": {"type": "object", "required": true, "fields": {
+        "run": {"type": "string", "required": true},
+        "args": {"type": "list"},
+        "shell": {"type": "bool", "default": false},
+        "target": {"type": "target", "default": "local"},
+        "timeout": {"type": "duration", "default": "30s", "max": "10m"}}}}},
+    "buttons": {"accepts": ["kind:none"], "fields": {
+      "buttons": {"type": "list", "required": true, "min": 1, "max": 12, "fields": {
+        "label": {"type": "string", "required": true},
+        "icon": {"type": "string"},
+        "hold": {"type": "bool", "default": false},
+        "run": {"type": "string", "required": true},
+        "args": {"type": "list"},
+        "shell": {"type": "bool", "default": false},
+        "target": {"type": "target", "default": "local"},
+        "timeout": {"type": "duration", "default": "30s", "max": "10m"}}},
+      "columns": {"type": "int", "min": 1, "max": 6}}},
+    "launcher": {"accepts": ["kind:none"], "fields": {
+      "icon": {"type": "string"},
+      "label": {"type": "string"},
+      "url": {"type": "url"},
+      "workspace": {"type": "string"},
+      "session": {"type": "string"}}},
+    "slider": {"accepts": ["text", "number", "json"], "fields": {
+      "value": {"type": "template"},
+      "min": {"type": "number", "default": 0},
+      "max": {"type": "number", "default": 100},
+      "step": {"type": "number", "default": 1},
+      "unit": {"type": "string"},
+      "icon": {"type": "string"},
+      "label": {"type": "string"},
+      "set": {"type": "object", "required": true, "fields": {
+        "run": {"type": "string", "required": true},
+        "args": {"type": "list"},
+        "shell": {"type": "bool", "default": false},
+        "target": {"type": "target", "default": "local"},
+        "timeout": {"type": "duration", "default": "30s", "max": "10m"}}}}},
+    "select": {"accepts": ["text", "number", "json"], "fields": {
+      "value": {"type": "template"},
+      "icon": {"type": "string"},
+      "label": {"type": "string"},
+      "options": {"type": "list", "required": true, "min": 2, "max": 12, "fields": {
+        "label": {"type": "string", "required": true},
+        "value": {"type": "string"},
+        "run": {"type": "string", "required": true},
+        "args": {"type": "list"},
+        "shell": {"type": "bool", "default": false},
+        "target": {"type": "target", "default": "local"},
+        "timeout": {"type": "duration", "default": "30s", "max": "10m"}}}}}
   },
-  "source_kinds": ["provider", "command", "url", "prompt", "session"],
+  "source_kinds": ["provider", "command", "url", "prompt", "session", "none"],
   "sources": {
     "provider": {"approval": false, "fields": {
       "name": {"type": "provider", "required": true},
@@ -168,7 +298,8 @@
     "session": {"min_every": "2s", "approval": true, "fields": {
       "target": {"type": "target", "default": "local"},
       "session": {"type": "string", "required": true},
-      "every": {"type": "every", "required": true}}}
+      "every": {"type": "every", "required": true}}},
+    "none": {"approval": false, "fields": {}}
   },
   "formats": {"widget": 1, "board": 1}
 }

@@ -160,6 +160,9 @@ these when something behaves in a way that surprises you.
 - [Why widgets come from packages](how-it-works/widgets-come-from-packages.md)
   — why there is no other source, when a widget is available, and why the
   app has no built-in copy.
+- [Themes come from packages](how-it-works/themes-come-from-packages.md)
+  — where to put a look of your own, why the app carries three itself, and
+  why a theme needs no approval.
 - [Why a widget an agent wrote waits for you](how-it-works/why-an-agent-written-widget-waits.md)
   — which board widgets ask before they run, what you approve, and where
   the answer is kept.
@@ -175,9 +178,31 @@ these when something behaves in a way that surprises you.
 - [Why a widget is as tall as what it shows](how-it-works/why-a-widget-is-as-tall-as-what-it-shows.md)
   — why a box is never taller than its content, why a height you set is a
   cap, and why a growing widget only pushes the ones below it on screen.
+- [Home has pages](how-it-works/home-has-pages.md) — where each page of
+  Home is kept, what `--page` reaches, and why only the page on screen
+  runs.
 - [A prompt widget's permission mode](how-it-works/a-prompt-widgets-permission-mode.md)
   — why the modes are the coding agent's own names, and why a mode with no
   checks never runs on a timer.
+- [Control widgets](how-it-works/control-widgets.md) — why a button is a
+  view over a manual command, why a toggle keeps its two commands in the
+  view, why a grid sits on a source that reads nothing, why a launcher
+  never asks, how a slider hands its value to a command, why a select has a
+  command per option, and why one approval covers every command a widget
+  can run.
+- [Dashboard widgets](how-it-works/dashboard-widgets.md) — why a stat
+  card's past is the app's own and has gaps, why a progress ring's goal can
+  come from the answer itself, why an uptime bar leaves a slice it did not
+  check faint, why a grid fills its frame instead of growing, why a top list sorts in
+  the app, how much history a time series keeps, why a heatmap's past comes from
+  the source, why a log's pattern is in the view, and why `warn` and
+  `crit` read in the order you write them.
+- [Agent widgets](how-it-works/agent-widgets.md) — why the app can add a
+  widget the CLI does not list yet, why answering an agent from Home takes
+  two taps, why the tokens widget shows no cost, why the scheduled tasks
+  widget asks so rarely, why the quick prompt sends a chat, why there is a
+  second pull request widget, and why the session widgets read only while
+  you can see them.
 - [Updating](how-it-works/updating.md) — why `update` stops before your
   machines, hands over to the new CLI, and goes through Homebrew when
   Homebrew installed it.
@@ -198,6 +223,9 @@ these when something behaves in a way that surprises you.
   how to make a private network reachable through a package.
 - [The widget format](reference/widget-format.md) — how to write a
   `widget.yml` and a board, and what the engine offers.
+- [The theme format](reference/theme-format.md) — how to write a theme:
+  the colour tokens, radii, terminal and syntax colours, and the contrast
+  rules.
 - [Settings](reference/settings.md) — every option the built-in packages
   accept.
 - [App keyboard shortcuts](reference/app-keyboard-shortcuts.md) — every
