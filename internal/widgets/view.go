@@ -50,6 +50,7 @@ type ViewRef struct {
 	Limit     any       `yaml:"limit,omitempty" json:"limit,omitempty"`
 	Sort      string    `yaml:"sort,omitempty" json:"sort,omitempty"`
 	Range     string    `yaml:"range,omitempty" json:"range,omitempty"`
+	Date      string    `yaml:"date,omitempty" json:"date,omitempty"`
 	Item      *ListItem `yaml:"item,omitempty" json:"item,omitempty"`
 }
 
@@ -168,8 +169,9 @@ func checkView(v ViewRef, node *yaml.Node, s Source, scope sourceScope, c Contra
 
 func checkViewFields(v ViewRef, node *yaml.Node, view View, s Source, output string, scope sourceScope, c Contract, at reporter) {
 	itemNode := field(node, "item")
-	// A top view's value is read once per item, so checkMetric checks it.
-	if _, takesValue := view.Fields["value"]; takesValue && v.Kind != ViewTop {
+	// A top view's and a heatmap's value is read once per item, so
+	// checkMetric checks it.
+	if _, takesValue := view.Fields["value"]; takesValue && v.Kind != ViewTop && v.Kind != ViewHeatmap {
 		switch {
 		case output == ParseJSON && v.Value == "":
 			at("view", `view.value picks what to show out of the JSON: write it like "{{json.used}}"`)

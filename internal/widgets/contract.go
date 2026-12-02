@@ -89,6 +89,8 @@ const (
 	// ViewTimeseries is one value's history as a line, over a range the
 	// person picks.
 	ViewTimeseries = "timeseries"
+	// ViewHeatmap is activity by day, and by hour in a wide frame.
+	ViewHeatmap = "heatmap"
 )
 
 // The types a source or view field takes, as the contract names them.
@@ -563,6 +565,13 @@ func CurrentContract() Contract {
 				"unit":   {Type: FieldString},
 				"format": numberFormat,
 				"range":  {Type: FieldEnum, Values: []string{"1h", "24h", "7d"}, Default: "1h"},
+			}},
+			ViewHeatmap: {Accepts: []string{ParseJSON}, Fields: map[string]Field{
+				"items":  {Type: FieldTemplate},
+				"date":   {Type: FieldTemplate, Default: "{{item.date}}"},
+				"value":  {Type: FieldTemplate, Default: "{{item.value}}"},
+				"unit":   {Type: FieldString},
+				"format": numberFormat,
 			}},
 			"markdown": {Accepts: []string{ParseText}, Grows: true},
 			"web": {Accepts: []string{AcceptsKind + SourceURL}, Fields: map[string]Field{

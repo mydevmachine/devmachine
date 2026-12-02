@@ -12,7 +12,7 @@ func checkMetric(v ViewRef, view View, output string, scope sourceScope, at repo
 	if _, takes := view.Fields["items"]; takes && v.Items != "" {
 		checkItems(v.Items, output, at)
 	}
-	for _, f := range []struct{ key, value string }{{"name", v.Name}, {"state", v.State}} {
+	for _, f := range []struct{ key, value string }{{"name", v.Name}, {"state", v.State}, {"date", v.Date}} {
 		if spec, takes := view.Fields[f.key]; takes && spec.Type == FieldTemplate {
 			checkItemField(f.key, f.value, scope, at)
 		}
@@ -29,6 +29,9 @@ func checkMetric(v ViewRef, view View, output string, scope sourceScope, at repo
 		} else {
 			checkItemField("value", v.Value, scope, at)
 		}
+	}
+	if v.Kind == ViewHeatmap {
+		checkItemField("value", v.Value, scope, at)
 	}
 	if f, takes := view.Fields["limit"]; takes && v.Limit != nil {
 		if n, ok := floatOf(v.Limit); !ok || n != float64(int(n)) || int(n) < intOf(f.Min) || int(n) > intOf(f.Max) {

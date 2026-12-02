@@ -271,3 +271,41 @@ func TestATimeSeriesRefusesWhatTheAppCannotDraw(t *testing.T) {
 		})
 	}
 }
+
+const heatmapWidget = `format: 1
+name: commits
+summary: Commits a day over the last months.
+requires: {engine: ">= 1.8"}
+fits: [canvas]
+source: {kind: command, run: commits-by-day, every: 10m, parse: json}
+view: {kind: heatmap, items: "{{json.days}}", date: "{{item.day}}", value: "{{item.commits}}", unit: commits}
+sizes: [medium, wide, large]
+default_size: wide
+`
+
+func TestAHeatmapLoadsOverAJSONList(t *testing.T) {
+	bare := edited(t, heatmapWidget, `, items: "{{json.days}}", date: "{{item.day}}", value: "{{item.commits}}", unit: commits`, "")
+	for name, body := range map[string]string{"every field": heatmapWidget, "defaults": bare} {
+		if _, problems := Load(writeWidget(t, t.TempDir(), "commits", body)); len(problems) != 0 {
+			t.Fatalf("%s: %v", name, problems)
+		}
+	}
+	if Grows(ViewHeatmap) {
+		t.Fatal("a heatmap fills its frame: the frame decides how many weeks it draws")
+	}
+}
+
+func TestAHeatmapRefusesWhatTheAppCannotDraw(t *testing.T) {
+	cases := []struct{ name, from, to, want string }{
+		{"a date that reads no item", `date: "{{item.day}}"`, "date: today", `view.date "today" reads each item: write it like "{{item.date}}"`},
+		{"a value that reads the answer", `value: "{{item.commits}}"`, `value: "{{json.total}}"`, "view.value"},
+		{"items that are no template", `items: "{{json.days}}"`, "items: days", `view.items "days" names the list as one template`},
+		{"lines", "parse: json", "parse: lines", `view.kind "heatmap" takes json`},
+		{"a field of another view", "unit: commits", "limit: 5", "view.limit is not a field of the heatmap view"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			wantOneProblem(t, edited(t, heatmapWidget, tc.from, tc.to), tc.want)
+		})
+	}
+}

@@ -211,6 +211,40 @@ here": one value as a line, with a range you pick on the widget.
   key beside the points a sparkline keeps; a file without it is a history
   that has no layers yet.
 
+## A heatmap
+
+```yaml
+view: {kind: heatmap, date: "{{item.day}}", value: "{{item.commits}}"}
+```
+
+One cell per day, darker the more happened: commits, deploys, failed
+logins.
+
+- **Why this past comes from the source.** A time series is a value the
+  app saw; a heatmap is months of days, and the app was not watching for
+  months. The thing that knows how many commits landed on a day in March
+  is the repository. So a heatmap keeps no history: it draws the list it
+  is handed, every time.
+- **Why a day is taken as written and a time is not.** `2026-03-01` names
+  a day, and moving it by a time zone could only make it wrong. A time
+  names a moment, and "Tuesday at 9" means Tuesday at 9 where you are.
+- **Why an item with no value counts as 1.** A list of times, one per
+  event, is the most common thing a command can print. Asking it to add a
+  `value: 1` to each line would be ceremony.
+- **Why a value that is not a number is left out and counted.** Drawing
+  it as 0 would show a quiet day that was not quiet. The widget says how
+  many items it could not use.
+- **Why the hours appear only in a wide frame.** Twenty-four columns need
+  room to be told apart. In a narrow frame the same items are added up by
+  day. It also needs items that carry a time: a list of plain days has no
+  hours to show.
+- **Why the scale is the data's own.** The darkest cell is the highest
+  value on screen and the legend says what that is. A fixed scale would be
+  all dark for one repository and all faint for another.
+- **A cell is small, the target is not.** A press anywhere on the cells
+  picks the one under it, and a finger slid across them reads one after
+  the other. The value is never something only a hovering pointer shows.
+
 ## Thresholds read in the order you write them
 
 `warn` and `crit` colour the number amber and red. For a disk a high value

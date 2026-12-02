@@ -285,6 +285,7 @@ outputs each view takes; a view that cannot draw the source is refused.
 | `grid` | `json` (an array, or an object holding one) | `items`, `name` (`{{item.name}}`), `state` (`{{item.state}}`), `ok`, `warn` rules |
 | `top` | `json` (an array, or an object holding one) | `value` (required, `{{item.cpu}}`), `items`, `name` (`{{item.name}}`), `limit` (1–50, default 5), `sort`: `desc`, `asc`, `none`; `unit`, `format`, `max`, `warn`, `crit` |
 | `timeseries` | `number`, `json` | `value`, `unit`, `format`, `range`: `1h` (default), `24h`, `7d` |
+| `heatmap` | `json` (an array, or an object holding one) | `items`, `date` (`{{item.date}}`), `value` (`{{item.value}}`), `unit`, `format` |
 | `markdown` | `text` (a prompt's answer, or any text) | none |
 | `web` | any `url` source; it loads the page itself | `zoom` (0.5–2, default 1), `border` (default true; `false` draws the page alone, with no card or title around it) |
 | `terminal` | `ansi`, `text`, a `session` | `tail` |
@@ -310,7 +311,7 @@ that holds picks the colour; none holding means failing.
 `{{item}}` is the whole item; `{{item.name}}` reads a field of a JSON
 item. `title` is `{{item}}` unless you set it.
 
-**Dashboard views.** `stat`, `progress`, `uptime`, `grid`, `top` and `timeseries` read a number at a
+**Dashboard views.** `stat`, `progress`, `uptime`, `grid`, `top`, `timeseries` and `heatmap` read a number at a
 glance, with its past, its goal or its parts. They are part of
 engine 1.8 for now; the release that ships them decides whether the engine
 moves. See [dashboard widgets](../how-it-works/dashboard-widgets.md).
@@ -474,6 +475,38 @@ are not looking at, a minimized widget or a closed app records nothing,
 and the line jumps straight across the gap: nothing is filled in later.
 With fewer than two points in a range the chart says "Collecting
 history…" and shows the value now.
+
+A `heatmap` view is activity by day: one cell per day, darker the more
+happened, in columns of weeks like a contribution calendar.
+
+```yaml
+- id: commits
+  title: Commits
+  source: {kind: command, run: commits-by-day, every: 10m, parse: json}
+  view: {kind: heatmap, date: "{{item.day}}", value: "{{item.commits}}", unit: commits}
+  frame: {x: 24, y: 24, w: 640, h: 160}
+  size: wide
+```
+
+The source gives a JSON list, found the way a grid finds its own
+(`items`). `date` and `value` are read once per item and default to
+`{{item.date}}` and `{{item.value}}`. Unlike the other views, this past
+comes from the source: the app keeps no history for a heatmap.
+
+A date is a day (`2026-03-01`), an ISO 8601 time (`2026-03-01T14:30:00Z`,
+with or without an offset or fractions of a second), or a Unix time in
+seconds or milliseconds. A day is taken as written; a time is placed in
+the day and hour of this Mac's time zone. Items on the same day are added
+up. An item with no value counts as 1, so a plain list of times is a
+count of events. An item whose date cannot be read, or whose value is
+there but is not a number, is left out, and the widget says how many.
+
+The frame decides what is drawn. A short frame draws one row of the last
+days. A taller one draws weeks as columns, as many as fit, ending with
+this week. A frame at least 420 points wide whose items carry times draws
+the last 7 days by hour instead: one row per day, 24 columns. The legend
+gives the scale from nothing to the highest cell, and a press on a cell,
+or a finger slid across the cells, shows that cell's date and value.
 
 **Control views.** `button`, `toggle`, `buttons`, `launcher`, `slider` and `select` are a tile to press, not an output
 to read: the whole widget is the control, with no title row. `icon` is an SF Symbol name
@@ -933,6 +966,7 @@ A package declares providers in its `package.yml`; a widget names one `<package>
 | `buttons` | `kind:none` | canvas, stack, tabs | `buttons` list, required, min 1, max 12 (`args` list; `hold` bool, default `false`; `icon` string; `label` string, required; `run` string, required; `shell` bool, default `false`; `target` target, default `local`; `timeout` duration, default `30s`, max 10m); `columns` int, min 1, max 6 |
 | `gauge` | `number`, `json` | canvas, stack, tabs | `crit` number; `max` number, default `100`; `min` number, default `0`; `unit` string; `value` template; `warn` number |
 | `grid` | `json` | canvas, stack, tabs | `items` template; `name` template, default `{{item.name}}`; `ok` rule; `state` template, default `{{item.state}}`; `warn` rule |
+| `heatmap` | `json` | canvas, stack, tabs | `date` template, default `{{item.date}}`; `format` enum, plain/percent/bytes/duration, default `plain`; `items` template; `unit` string; `value` template, default `{{item.value}}` |
 | `launcher` | `kind:none` | canvas, stack, tabs | `icon` string; `label` string; `session` string; `url` url; `workspace` string |
 | `list` | `lines`, `json` | canvas, stack, tabs; grows with its content | `item` object (`link` template; `status` template; `subtitle` template; `title` template, default `{{item}}`) |
 | `markdown` | `text` | canvas, stack, tabs; grows with its content | none |
