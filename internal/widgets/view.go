@@ -32,6 +32,8 @@ type ViewRef struct {
 	IsOn      any       `yaml:"is_on,omitempty" json:"is_on,omitempty"`
 	TurnOn    *Action   `yaml:"turn_on,omitempty" json:"turn_on,omitempty"`
 	TurnOff   *Action   `yaml:"turn_off,omitempty" json:"turn_off,omitempty"`
+	Step      any       `yaml:"step,omitempty" json:"step,omitempty"`
+	Set       *Action   `yaml:"set,omitempty" json:"set,omitempty"`
 	Buttons   []Button  `yaml:"buttons,omitempty" json:"buttons,omitempty"`
 	Columns   any       `yaml:"columns,omitempty" json:"columns,omitempty"`
 	URL       string    `yaml:"url,omitempty" json:"url,omitempty"`
@@ -84,6 +86,9 @@ func (v ViewRef) actions() []namedAction {
 	}
 	if v.TurnOff != nil {
 		all = append(all, namedAction{"view.turn_off", v.TurnOff})
+	}
+	if v.Set != nil {
+		all = append(all, namedAction{"view.set", v.Set})
 	}
 	for i := range v.Buttons {
 		all = append(all, namedAction{fmt.Sprintf("view.buttons[%d]", i), &v.Buttons[i].Action})
@@ -153,7 +158,7 @@ func checkViewFields(v ViewRef, node *yaml.Node, view View, s Source, output str
 		}
 	}
 
-	numbers := map[string]any{"min": v.Min, "max": v.Max, "warn": v.Warn, "crit": v.Crit, "zoom": v.Zoom}
+	numbers := map[string]any{"min": v.Min, "max": v.Max, "warn": v.Warn, "crit": v.Crit, "zoom": v.Zoom, "step": v.Step}
 	for _, name := range sortedKeys(numbers) {
 		if f, takes := view.Fields[name]; takes && f.Type == FieldNumber && numbers[name] != nil {
 			checkNumber(name, numbers[name], f, at)
@@ -204,6 +209,10 @@ func checkViewFields(v ViewRef, node *yaml.Node, view View, s Source, output str
 	if v.Kind == ViewButtons {
 		checkButtons(v, node, view, scope, c, at)
 	}
+	if v.Kind == ViewSlider {
+		checkSlider(v, view, at)
+		checkAction(v.Set, field(node, "set"), "view.set", v.Kind, view.Fields["set"], scope, c, at)
+	}
 	if v.Kind == ViewToggle {
 		checkAction(v.TurnOn, field(node, "turn_on"), "view.turn_on", v.Kind, view.Fields["turn_on"], scope, c, at)
 		checkAction(v.TurnOff, field(node, "turn_off"), "view.turn_off", v.Kind, view.Fields["turn_off"], scope, c, at)
@@ -251,6 +260,25 @@ func checkAction(a *Action, node *yaml.Node, label, view string, spec Field, sco
 	checkCommand(Source{
 		Kind: SourceCommand, Run: a.Run, Args: a.Args, Shell: a.Shell, Target: a.Target, Timeout: a.Timeout, Every: EveryManual,
 	}, scope, c.Sources[SourceCommand], renamed)
+}
+
+// checkSlider checks the range a slider moves in. The app's approval of the
+// widget covers this range, and a value outside it never reaches the command.
+func checkSlider(v ViewRef, view View, at reporter) {
+	low, lowOK := floatOf(orAny(v.Min, view.Fields["min"].Default))
+	high, highOK := floatOf(orAny(v.Max, view.Fields["max"].Default))
+	step, stepOK := floatOf(orAny(v.Step, view.Fields["step"].Default))
+	if !lowOK || !highOK || !stepOK {
+		return
+	}
+	switch {
+	case low >= high:
+		at("view.max", "view.max %v must be above view.min %v", high, low)
+	case step <= 0:
+		at("view.step", "view.step %v must be above 0", step)
+	case step > high-low:
+		at("view.step", "view.step %v is wider than the range %v to %v", step, low, high)
+	}
 }
 
 // checkButtons checks a grid: how many buttons it has, and each one's label

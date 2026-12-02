@@ -74,6 +74,7 @@ const (
 	ViewToggle   = "toggle"
 	ViewButtons  = "buttons"
 	ViewLauncher = "launcher"
+	ViewSlider   = "slider"
 )
 
 // The dashboard views: a number read at a glance, with its past or its
@@ -579,6 +580,16 @@ func CurrentContract() Contract {
 				"url":       {Type: FieldURL},
 				"workspace": {Type: FieldString},
 				"session":   {Type: FieldString},
+			}},
+			ViewSlider: {Accepts: []string{ParseText, ParseNumber, ParseJSON}, Fields: map[string]Field{
+				"value": {Type: FieldTemplate},
+				"min":   {Type: FieldNumber, Default: 0},
+				"max":   {Type: FieldNumber, Default: 100},
+				"step":  {Type: FieldNumber, Default: 1},
+				"unit":  {Type: FieldString},
+				"icon":  {Type: FieldString},
+				"label": {Type: FieldString},
+				"set":   action(),
 			}},
 		},
 		SourceKinds: []string{SourceProvider, SourceCommand, SourceURL, SourcePrompt, SourceSession, SourceNone},

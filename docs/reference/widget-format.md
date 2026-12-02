@@ -291,6 +291,7 @@ outputs each view takes; a view that cannot draw the source is refused.
 | `toggle` | `text`, `number`, `json`: the state, on or off | `turn_on`, `turn_off` (both required), `is_on` rule, `value`, `icon`, `label` |
 | `buttons` | nothing: it sits on `source: {kind: none}` | `buttons` (1 to 12, each `label`, `icon`, `hold` and a command), `columns` (1–6) |
 | `launcher` | nothing: it sits on `source: {kind: none}` | one of `url`, `workspace` + `session`, `session`, `workspace`; `icon`, `label` |
+| `slider` | `text`, `number`, `json`: the value now | `set` (required), `min` (0), `max` (100), `step` (1), `value`, `unit`, `icon`, `label` |
 
 **Picking a value out of JSON.** With `parse: json`, `number`, `gauge`,
 `status`, `sparkline`, `stat`, `progress` and `uptime` need `value`, a template naming a field:
@@ -444,7 +445,7 @@ keep the order they came in. Each bar is as long as the item's share of
 An item whose value is not a number is left out, never drawn as 0. If no
 item has a number, the widget says so.
 
-**Control views.** `button`, `toggle`, `buttons` and `launcher` are a tile to press, not an output
+**Control views.** `button`, `toggle`, `buttons`, `launcher` and `slider` are a tile to press, not an output
 to read: the whole widget is the control, with no title row. `icon` is an SF Symbol name
 (`play.fill` unless you set it; a name the system does not have draws the
 default) and `label` is the widget's title unless you set it. The tile
@@ -491,6 +492,38 @@ reads the state again at once.
 
 A toggle written in a board waits for one approval that covers the state
 command and both presses; changing any of them asks again.
+
+A `slider` sets a number. Its source reads the value now, the way a toggle
+reads its state (text, a number, or JSON with `value`), and `set` is the
+command that runs when you let go of the handle. `min`, `max` and `step`
+are the range it moves in: 0 to 100 in steps of 1 unless you say otherwise.
+`max` has to be above `min`, and `step` above 0 and no wider than the range.
+
+```yaml
+- id: volume
+  title: Volume
+  source: {kind: command, run: volume, args: [get], every: 10s, parse: number}
+  view:
+    kind: slider
+    icon: speaker.wave.2.fill
+    min: 0
+    max: 100
+    step: 5
+    unit: "%"
+    set: {run: 'volume set "$DM_INPUT_VALUE"', shell: true}
+```
+
+The chosen value never becomes part of a shell line. A `set` with
+`shell: true` reads it as the environment variable `$DM_INPUT_VALUE`; a
+`set` without `shell` gets it as one more word after its `args`
+(`{run: volume, args: [set]}` runs `volume set 40`). It is always a number
+inside the range, on a step: the app clamps and rounds it before anything
+runs. `set` takes what a toggle's `turn_on` takes, and no template stands
+for the value.
+
+One approval covers the state command, the `set` command and the range
+(`min`, `max`, `step`). The value itself is not part of it, or every move
+of the handle would ask again.
 
 **Button grid.** `buttons` is several buttons in one widget. Nothing is
 read, so its source is `{kind: none}`, the source kind that reads nothing
@@ -843,6 +876,7 @@ A package declares providers in its `package.yml`; a widget names one `<package>
 | `markdown` | `text` | canvas, stack, tabs; grows with its content | none |
 | `number` | `number`, `json`, `app/open-pull-requests` | any layout; grows with its content | `format` enum, plain/percent/bytes/duration, default `plain`; `hide_zero` bool, default `false`; `unit` string; `value` template |
 | `progress` | `number`, `json` | canvas, stack, tabs | `crit` number; `format` enum, plain/percent/bytes/duration, default `plain`; `goal` amount, default `100`; `unit` string; `value` template; `warn` number |
+| `slider` | `text`, `number`, `json` | canvas, stack, tabs | `icon` string; `label` string; `max` number, default `100`; `min` number, default `0`; `set` object, required (`args` list; `run` string, required; `shell` bool, default `false`; `target` target, default `local`; `timeout` duration, default `30s`, max 10m); `step` number, default `1`; `unit` string; `value` template |
 | `sparkline` | `number`, `json` | canvas, stack, tabs | `max` number; `unit` string; `value` template |
 | `stat` | `number`, `json` | canvas, stack, tabs | `crit` number; `format` enum, plain/percent/bytes/duration, default `plain`; `good` enum, up/down/none, default `up`; `unit` string; `value` template; `warn` number; `window` duration, default `1h`, min 1m, max 24h |
 | `status` | `status`, `number`, `json`, `text` | any layout; grows with its content | `ok` rule; `value` template; `warn` rule |

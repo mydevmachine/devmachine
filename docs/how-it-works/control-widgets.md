@@ -83,6 +83,45 @@ reads its data. The view holds the two a press can run.
 - **The state does not have to be a command.** A `url` source that answers
   text or JSON works too. The presses are still commands.
 
+## A slider
+
+```yaml
+- id: volume
+  title: Volume
+  source: {kind: command, run: volume, args: [get], every: 10s, parse: number}
+  view:
+    kind: slider
+    min: 0
+    max: 100
+    step: 5
+    unit: "%"
+    set: {run: 'volume set "$DM_INPUT_VALUE"', shell: true}
+```
+
+A slider is a toggle with a number instead of two positions. The source
+reads the value now, and `set` runs when you let go of the handle.
+
+- **How the value reaches the command.** Never as text pasted into a shell
+  line. A `set` with `shell: true` reads the environment variable
+  `$DM_INPUT_VALUE`; a `set` that names a program gets the value as one
+  more word after its `args`. Both are how every other value of a widget
+  travels, so nothing a slider sends can be read as code.
+- **Why there is no `{{value}}` template.** A template is filled when the
+  widget is read, from what the board says. The value of a slider is
+  chosen later, by a hand. Keeping it out of the templates keeps "what you
+  approved" a fixed text.
+- **Why the range is yours and not the command's.** `min`, `max` and
+  `step` are in the view, and the app clamps and rounds the value to them
+  before anything runs. A command never sees 140 on a slider that ends at
+  100, whatever the state command printed.
+- **Why it runs on release.** A drag passes through forty values to reach
+  one. Running the command for each would queue forty runs on a machine
+  that may be a login away.
+- **The handle waits for the truth.** After a `set` that worked the app
+  reads the state again at once, and the slider shows your value until that
+  read answers. If the command clamps or refuses, you see what it really
+  did.
+
 ## A grid of buttons
 
 ```yaml
@@ -155,6 +194,16 @@ command and the off command, and one "Allow" covers the three.
 - **A toggle over a `url` source waits too.** An address alone never asks,
   but its presses run commands.
 - Icon, label, the `is_on` rule and `every` never ask again.
+
+A slider is approved as a whole as well: the state command, the `set`
+command and the range.
+
+- **The value is not part of the approval.** You approve "set the volume
+  to anything from 0 to 100 in steps of 5", once. If each value asked
+  again, the slider would be an approval card with a handle.
+- **The range is.** Widening `max` from 100 to 1000, or changing `step`,
+  asks again: it changes what the command can be handed.
+- Icon, label, `unit` and `every` never ask again.
 
 A grid is approved as a whole too, and there the words count. Each button
 is approved with its `label` and its `hold`, at its place in the list.
