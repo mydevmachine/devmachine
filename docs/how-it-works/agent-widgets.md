@@ -15,6 +15,7 @@ or a board that uses one validates.
 | `devmachine-app/agent-approvals` | `app/agent-approvals`, `app.agent-approvals` | yes | The sessions waiting for you, oldest first, with their options to answer |
 | `devmachine-app/agent-sessions` | `app/agent-sessions`, `app.agent-sessions` | yes | Every agent session with its state: waiting for you, working, turn ended or idle |
 | `devmachine-app/agent-usage-summary` | `app/agent-usage-summary`, `app.agent-usage-summary` | no | Tokens across your coding agents: today, the last seven days, per agent and per model |
+| `devmachine-app/scheduled-tasks` | `app/scheduled-tasks`, `app.scheduled-tasks` | yes | Each scheduled task: when it runs next and how its last run ended |
 
 Each view is drawn on Home only (`layouts: [canvas]`).
 
@@ -95,7 +96,23 @@ has room.
 - **Why models are missing for some agents.** Only an agent that reports
   tokens per model has rows there.
 
-## Why it reads only while you can see it
+## Why the scheduled tasks widget asks so rarely
+
+The widget shows what `devmachine scheduled list` answers: each task, when
+it runs next, and its last run. That command asks every workspace, and
+each one is a login.
+
+- **Why `every` is 5m, and why a shorter one changes little.** A task's
+  next run moves only when it runs. The app also holds the read back to
+  once a minute whatever the board says, counted from the last attempt, so
+  a workspace that does not answer is not asked faster.
+- **Why it stops while a machine refuses your login.** A refused login
+  counts toward a ban of your address on that machine. The app asks again
+  only when you press Refresh.
+- **Why there is no run history.** The list carries one last run per task.
+  The rest lives in Schedule, which a press on a row opens.
+
+## Why the session widgets read only while you can see them
 
 Reading agent screens costs one login per remote workspace on every read.
 A widget counts as a viewer only while it is drawn on the Home page in
