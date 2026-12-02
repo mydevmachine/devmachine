@@ -450,6 +450,7 @@ func CurrentContract() Contract {
 			"app/agent-usage-summary": appProvider(map[string]Arg{}, map[string]string{"today": "number", "week": "number", "harnesses": "list", "models": "list"}),
 			"app/scheduled-tasks":     appProvider(map[string]Arg{}, map[string]string{"tasks": "list", "error": "string?"}),
 			"app/quick-prompt":        appProvider(map[string]Arg{}, map[string]string{"chat": "object?"}),
+			"app/pull-request-checks": appProvider(map[string]Arg{}, map[string]string{"pull_requests": "list", "error": "string?"}),
 		},
 		PackageProvider: PackageProviderRules{
 			Name:     "<package>/<command>",
@@ -486,6 +487,7 @@ func CurrentContract() Contract {
 			"app.agent-usage-summary": {Accepts: []string{"app/agent-usage-summary"}, Layouts: []string{LayoutCanvas}},
 			"app.scheduled-tasks":     {Accepts: []string{"app/scheduled-tasks"}, Layouts: []string{LayoutCanvas}, Grows: true},
 			"app.quick-prompt":        {Accepts: []string{"app/quick-prompt"}, Layouts: []string{LayoutCanvas}},
+			"app.pull-request-checks": {Accepts: []string{"app/pull-request-checks"}, Layouts: []string{LayoutCanvas}, Grows: true},
 			"text": {Accepts: []string{ParseText, ParseLines, ParseANSI}, Fields: map[string]Field{
 				"wrap": {Type: FieldBool, Default: true},
 				"tail": tail,

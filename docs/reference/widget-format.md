@@ -942,6 +942,7 @@ An entry with a `type` may also set `every` every; `title` string on a board: th
 | `app/machines` | `machines` list, optional | none | 5s | `list` machine_stats |
 | `app/open-pull-requests` | none | none | 5s | `count` number |
 | `app/publish-port` | none | none | 5s | `available` bool |
+| `app/pull-request-checks` | none | none | 5s | `error` string?, `pull_requests` list |
 | `app/pull-requests-panel` | none | none | 5s | `error` string?, `owners` list, `pull_requests` list |
 | `app/quick-prompt` | none | none | 5s | `chat` object? |
 | `app/scheduled-tasks` | none | none | 5s | `error` string?, `tasks` list |
@@ -982,6 +983,7 @@ A package declares providers in its `package.yml`; a widget names one `<package>
 | `app.machines` | `app/machines` | canvas, stack, tabs; grows with its content | none |
 | `app.monitors` | `app/session-context` | stack; grows with its content | none |
 | `app.publish-port` | `app/publish-port` | stack; grows with its content | none |
+| `app.pull-request-checks` | `app/pull-request-checks` | canvas; grows with its content | none |
 | `app.pull-requests` | `app/session-context` | stack; grows with its content | none |
 | `app.pull-requests-panel` | `app/pull-requests-panel` | canvas, stack, tabs | none |
 | `app.quick-prompt` | `app/quick-prompt` | canvas | none |

@@ -17,6 +17,7 @@ or a board that uses one validates.
 | `devmachine-app/agent-usage-summary` | `app/agent-usage-summary`, `app.agent-usage-summary` | no | Tokens across your coding agents: today, the last seven days, per agent and per model |
 | `devmachine-app/scheduled-tasks` | `app/scheduled-tasks`, `app.scheduled-tasks` | yes | Each scheduled task: when it runs next and how its last run ended |
 | `devmachine-app/quick-prompt` | `app/quick-prompt`, `app.quick-prompt` | no | A field that sends one prompt to a coding agent as a new chat, and where the answer went |
+| `devmachine-app/pull-request-checks` | `app/pull-request-checks`, `app.pull-request-checks` | yes | Each open pull request with the state of its checks, the failing ones first |
 
 Each view is drawn on Home only (`layouts: [canvas]`).
 
@@ -133,6 +134,29 @@ whatever you type, and the answer is a chat.
 - **Why it is not the Ask widget.** `devmachine-app/ask` asks about the
   session selected in the app and needs `context.session`, which only the
   Context tab gives. Home has no session.
+
+## Why there is a second pull request widget
+
+`devmachine-app/pull-requests-panel` already lists your open pull requests
+on Home. `devmachine-app/pull-request-checks` shows the same pull requests
+and asks a different question: is anything red?
+
+- **Why it is not a copy.** The panel is the menu bar's tab: grouped the
+  way GitHub stacks them, with an owner to pick, and it needs a large
+  frame. The checks widget sorts by the state of the checks (failing,
+  then running, then none, then passing), counts each state on top, and
+  still says "2 failing" in the smallest frame. One is for reading your
+  pull requests, the other for a corner of a control panel.
+- **Why it opens no connection of its own.** The app already asks GitHub
+  for your pull requests once a minute, for the menu bar. The widget reads
+  that list. Adding it to Home costs no request.
+- **Why one state per pull request and not one row per check.** The list
+  the app keeps carries the checks rolled up into one state. The widget
+  shows what is known; a press on a row opens the pull request, where
+  every check is.
+- **Why "no checks" is its own state.** A pull request with no checks is
+  not passing. It is sorted before the passing ones and drawn in its own
+  way, so green always means something ran and passed.
 
 ## Why the session widgets read only while you can see them
 
