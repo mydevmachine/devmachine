@@ -289,6 +289,7 @@ outputs each view takes; a view that cannot draw the source is refused.
 | `markdown` | `text` (a prompt's answer, or any text) | none |
 | `web` | any `url` source; it loads the page itself | `zoom` (0.5–2, default 1), `border` (default true; `false` draws the page alone, with no card or title around it) |
 | `terminal` | `ansi`, `text`, a `session` | `tail` |
+| `log` | `text`, `lines`, `ansi`, or a stream | `pattern` (a regular expression), `ignore_case` (default false), `tail` (the last N lines kept, 1–2000, default 200) |
 | `button` | a `command` source with `every: manual`; a press runs it | `icon`, `label`, `hold` (true: it runs only after a one second hold) |
 | `toggle` | `text`, `number`, `json`: the state, on or off | `turn_on`, `turn_off` (both required), `is_on` rule, `value`, `icon`, `label` |
 | `buttons` | nothing: it sits on `source: {kind: none}` | `buttons` (1 to 12, each `label`, `icon`, `hold` and a command), `columns` (1–6) |
@@ -310,6 +311,36 @@ that holds picks the colour; none holding means failing.
 **List items.** Each line, or each element of a JSON array, is one item.
 `{{item}}` is the whole item; `{{item.name}}` reads a field of a JSON
 item. `title` is `{{item}}` unless you set it.
+
+**The `log` view.** A `log` is the end of an output read as a log: the
+lines that match a pattern, the matches marked, the newest line at the
+bottom, and a count of how many lines matched.
+
+```yaml
+- id: errors
+  title: Errors
+  source: {kind: command, run: tail -n 500 /var/log/service.log, shell: true, every: 30s}
+  view: {kind: log, pattern: "error|timeout", ignore_case: true, tail: 50}
+  frame: {x: 24, y: 24, w: 640, h: 320}
+  size: custom
+```
+
+With a `pattern`, only the lines it matches are drawn, and each match is
+marked in the line. Without one every line is drawn. `tail` is how many of
+those lines are kept, counted from the end, after the pattern chose them;
+the count above them is of every matching line the source gave, kept or
+not. `ignore_case: true` makes `error` match `ERROR`. Colour codes are
+taken out before the pattern is tried.
+
+`pattern` is a regular expression of at most 200 characters. The CLI
+reads it with Go's engine and the app with the system's, so keep to what
+both read: literals, classes (`[a-z]`, `\d`, `\w`, `\s`), groups,
+`|`, `*`, `+`, `?`, `{n,m}`, `^`, `$` and `\b`. Lookaheads and
+backreferences are refused here. A pattern that cannot be read is a
+problem on the board, never a widget that silently shows every line.
+
+Over a stream (`mode: stream`) the view filters the lines the stream
+keeps (`source.keep`), so `tail` can only show fewer than that.
 
 **Dashboard views.** `stat`, `progress`, `uptime`, `grid`, `top`, `timeseries` and `heatmap` read a number at a
 glance, with its past, its goal or its parts. They are part of
@@ -969,6 +1000,7 @@ A package declares providers in its `package.yml`; a widget names one `<package>
 | `heatmap` | `json` | canvas, stack, tabs | `date` template, default `{{item.date}}`; `format` enum, plain/percent/bytes/duration, default `plain`; `items` template; `unit` string; `value` template, default `{{item.value}}` |
 | `launcher` | `kind:none` | canvas, stack, tabs | `icon` string; `label` string; `session` string; `url` url; `workspace` string |
 | `list` | `lines`, `json` | canvas, stack, tabs; grows with its content | `item` object (`link` template; `status` template; `subtitle` template; `title` template, default `{{item}}`) |
+| `log` | `text`, `lines`, `ansi` | canvas, stack, tabs | `ignore_case` bool, default `false`; `pattern` string; `tail` int, default `200`, min 1, max 2000 |
 | `markdown` | `text` | canvas, stack, tabs; grows with its content | none |
 | `number` | `number`, `json`, `app/open-pull-requests` | any layout; grows with its content | `format` enum, plain/percent/bytes/duration, default `plain`; `hide_zero` bool, default `false`; `unit` string; `value` template |
 | `progress` | `number`, `json` | canvas, stack, tabs | `crit` number; `format` enum, plain/percent/bytes/duration, default `plain`; `goal` amount, default `100`; `unit` string; `value` template; `warn` number |

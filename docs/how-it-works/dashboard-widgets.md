@@ -245,6 +245,37 @@ logins.
   picks the one under it, and a finger slid across them reads one after
   the other. The value is never something only a hovering pointer shows.
 
+## A log with a pattern
+
+```yaml
+view: {kind: log, pattern: "error|timeout", ignore_case: true, tail: 50}
+```
+
+A `text` view with `tail` shows the end of a log. A `log` view shows the
+end of what you were looking for in it.
+
+- **Why the filter is in the view and not in the command.** `grep` in the
+  command works here and on a machine, and you can still write it. But
+  then the widget cannot mark the match, cannot say "3 of 500 lines", and
+  every change to the pattern is a change to what runs, which asks for
+  approval again. A pattern in the view is how the output is drawn: it
+  never asks.
+- **Why `tail` counts after the pattern.** "The last 50 errors" is what
+  you want from a log of thousands of lines. Cutting to 50 lines first
+  and filtering those would often leave nothing.
+- **Why the count is of everything the source gave.** The number above
+  the lines is how many matched in the whole answer, so it moves when the
+  log gets noisier, even while the lines on screen stay at `tail`.
+- **Why a bad pattern is refused, not ignored.** A filter that fails
+  open shows every line, and a filter that fails shut shows none; either
+  way the widget would look like it works. The board says the pattern
+  cannot be read.
+- **Two engines, one pattern.** The CLI checks the pattern with Go's
+  regular expressions and the app matches with the system's. Lookaheads
+  and backreferences exist in one and not the other, so they are refused.
+- **Colour is not the only mark.** A match is drawn heavier as well as
+  tinted.
+
 ## Thresholds read in the order you write them
 
 `warn` and `crit` colour the number amber and red. For a disk a high value

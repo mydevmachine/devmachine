@@ -91,7 +91,12 @@ const (
 	ViewTimeseries = "timeseries"
 	// ViewHeatmap is activity by day, and by hour in a wide frame.
 	ViewHeatmap = "heatmap"
+	// ViewLog is the last lines of an output, filtered by a pattern.
+	ViewLog = "log"
 )
+
+// LogPatternMax is the longest pattern a log view takes.
+const LogPatternMax = 200
 
 // The types a source or view field takes, as the contract names them.
 const (
@@ -572,6 +577,11 @@ func CurrentContract() Contract {
 				"value":  {Type: FieldTemplate, Default: "{{item.value}}"},
 				"unit":   {Type: FieldString},
 				"format": numberFormat,
+			}},
+			ViewLog: {Accepts: []string{ParseText, ParseLines, ParseANSI}, Fields: map[string]Field{
+				"pattern":     {Type: FieldString},
+				"ignore_case": {Type: FieldBool, Default: false},
+				"tail":        {Type: FieldInt, Default: 200, Min: 1, Max: 2000},
 			}},
 			"markdown": {Accepts: []string{ParseText}, Grows: true},
 			"web": {Accepts: []string{AcceptsKind + SourceURL}, Fields: map[string]Field{

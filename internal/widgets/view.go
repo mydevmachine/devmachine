@@ -12,46 +12,48 @@ import (
 
 // ViewRef is how a widget is drawn: a view, and the fields that view takes.
 type ViewRef struct {
-	Kind      string    `yaml:"kind" json:"kind"`
-	Wrap      *bool     `yaml:"wrap,omitempty" json:"wrap,omitempty"`
-	Tail      int       `yaml:"tail,omitempty" json:"tail,omitempty"`
-	Unit      string    `yaml:"unit,omitempty" json:"unit,omitempty"`
-	Format    string    `yaml:"format,omitempty" json:"format,omitempty"`
-	HideZero  *bool     `yaml:"hide_zero,omitempty" json:"hide_zero,omitempty"`
-	Value     string    `yaml:"value,omitempty" json:"value,omitempty"`
-	Min       any       `yaml:"min,omitempty" json:"min,omitempty"`
-	Max       any       `yaml:"max,omitempty" json:"max,omitempty"`
-	Warn      any       `yaml:"warn,omitempty" json:"warn,omitempty"`
-	Crit      any       `yaml:"crit,omitempty" json:"crit,omitempty"`
-	OK        any       `yaml:"ok,omitempty" json:"ok,omitempty"`
-	Zoom      any       `yaml:"zoom,omitempty" json:"zoom,omitempty"`
-	Border    *bool     `yaml:"border,omitempty" json:"border,omitempty"`
-	Icon      string    `yaml:"icon,omitempty" json:"icon,omitempty"`
-	Label     string    `yaml:"label,omitempty" json:"label,omitempty"`
-	Hold      *bool     `yaml:"hold,omitempty" json:"hold,omitempty"`
-	IsOn      any       `yaml:"is_on,omitempty" json:"is_on,omitempty"`
-	TurnOn    *Action   `yaml:"turn_on,omitempty" json:"turn_on,omitempty"`
-	TurnOff   *Action   `yaml:"turn_off,omitempty" json:"turn_off,omitempty"`
-	Step      any       `yaml:"step,omitempty" json:"step,omitempty"`
-	Set       *Action   `yaml:"set,omitempty" json:"set,omitempty"`
-	Buttons   []Button  `yaml:"buttons,omitempty" json:"buttons,omitempty"`
-	Options   []Option  `yaml:"options,omitempty" json:"options,omitempty"`
-	Columns   any       `yaml:"columns,omitempty" json:"columns,omitempty"`
-	URL       string    `yaml:"url,omitempty" json:"url,omitempty"`
-	Workspace string    `yaml:"workspace,omitempty" json:"workspace,omitempty"`
-	Session   string    `yaml:"session,omitempty" json:"session,omitempty"`
-	Window    string    `yaml:"window,omitempty" json:"window,omitempty"`
-	Good      string    `yaml:"good,omitempty" json:"good,omitempty"`
-	Goal      any       `yaml:"goal,omitempty" json:"goal,omitempty"`
-	Slices    any       `yaml:"slices,omitempty" json:"slices,omitempty"`
-	Items     string    `yaml:"items,omitempty" json:"items,omitempty"`
-	Name      string    `yaml:"name,omitempty" json:"name,omitempty"`
-	State     string    `yaml:"state,omitempty" json:"state,omitempty"`
-	Limit     any       `yaml:"limit,omitempty" json:"limit,omitempty"`
-	Sort      string    `yaml:"sort,omitempty" json:"sort,omitempty"`
-	Range     string    `yaml:"range,omitempty" json:"range,omitempty"`
-	Date      string    `yaml:"date,omitempty" json:"date,omitempty"`
-	Item      *ListItem `yaml:"item,omitempty" json:"item,omitempty"`
+	Kind       string    `yaml:"kind" json:"kind"`
+	Wrap       *bool     `yaml:"wrap,omitempty" json:"wrap,omitempty"`
+	Tail       int       `yaml:"tail,omitempty" json:"tail,omitempty"`
+	Unit       string    `yaml:"unit,omitempty" json:"unit,omitempty"`
+	Format     string    `yaml:"format,omitempty" json:"format,omitempty"`
+	HideZero   *bool     `yaml:"hide_zero,omitempty" json:"hide_zero,omitempty"`
+	Value      string    `yaml:"value,omitempty" json:"value,omitempty"`
+	Min        any       `yaml:"min,omitempty" json:"min,omitempty"`
+	Max        any       `yaml:"max,omitempty" json:"max,omitempty"`
+	Warn       any       `yaml:"warn,omitempty" json:"warn,omitempty"`
+	Crit       any       `yaml:"crit,omitempty" json:"crit,omitempty"`
+	OK         any       `yaml:"ok,omitempty" json:"ok,omitempty"`
+	Zoom       any       `yaml:"zoom,omitempty" json:"zoom,omitempty"`
+	Border     *bool     `yaml:"border,omitempty" json:"border,omitempty"`
+	Icon       string    `yaml:"icon,omitempty" json:"icon,omitempty"`
+	Label      string    `yaml:"label,omitempty" json:"label,omitempty"`
+	Hold       *bool     `yaml:"hold,omitempty" json:"hold,omitempty"`
+	IsOn       any       `yaml:"is_on,omitempty" json:"is_on,omitempty"`
+	TurnOn     *Action   `yaml:"turn_on,omitempty" json:"turn_on,omitempty"`
+	TurnOff    *Action   `yaml:"turn_off,omitempty" json:"turn_off,omitempty"`
+	Step       any       `yaml:"step,omitempty" json:"step,omitempty"`
+	Set        *Action   `yaml:"set,omitempty" json:"set,omitempty"`
+	Buttons    []Button  `yaml:"buttons,omitempty" json:"buttons,omitempty"`
+	Options    []Option  `yaml:"options,omitempty" json:"options,omitempty"`
+	Columns    any       `yaml:"columns,omitempty" json:"columns,omitempty"`
+	URL        string    `yaml:"url,omitempty" json:"url,omitempty"`
+	Workspace  string    `yaml:"workspace,omitempty" json:"workspace,omitempty"`
+	Session    string    `yaml:"session,omitempty" json:"session,omitempty"`
+	Window     string    `yaml:"window,omitempty" json:"window,omitempty"`
+	Good       string    `yaml:"good,omitempty" json:"good,omitempty"`
+	Goal       any       `yaml:"goal,omitempty" json:"goal,omitempty"`
+	Slices     any       `yaml:"slices,omitempty" json:"slices,omitempty"`
+	Items      string    `yaml:"items,omitempty" json:"items,omitempty"`
+	Name       string    `yaml:"name,omitempty" json:"name,omitempty"`
+	State      string    `yaml:"state,omitempty" json:"state,omitempty"`
+	Limit      any       `yaml:"limit,omitempty" json:"limit,omitempty"`
+	Sort       string    `yaml:"sort,omitempty" json:"sort,omitempty"`
+	Range      string    `yaml:"range,omitempty" json:"range,omitempty"`
+	Date       string    `yaml:"date,omitempty" json:"date,omitempty"`
+	Pattern    string    `yaml:"pattern,omitempty" json:"pattern,omitempty"`
+	IgnoreCase *bool     `yaml:"ignore_case,omitempty" json:"ignore_case,omitempty"`
+	Item       *ListItem `yaml:"item,omitempty" json:"item,omitempty"`
 }
 
 // Action is one command a control view runs on a press. It takes what a
@@ -233,6 +235,9 @@ func checkViewFields(v ViewRef, node *yaml.Node, view View, s Source, output str
 	if v.Kind == ViewButtons {
 		checkButtons(v, node, view, scope, c, at)
 	}
+	if v.Kind == ViewLog && v.Pattern != "" {
+		checkPattern(v.Pattern, at)
+	}
 	if v.Kind == ViewSelect {
 		checkOptions(v, node, view, scope, c, at)
 	}
@@ -287,6 +292,18 @@ func checkAction(a *Action, node *yaml.Node, label, view string, spec Field, sco
 	checkCommand(Source{
 		Kind: SourceCommand, Run: a.Run, Args: a.Args, Shell: a.Shell, Target: a.Target, Timeout: a.Timeout, Every: EveryManual,
 	}, scope, c.Sources[SourceCommand], renamed)
+}
+
+// checkPattern reads a log view's pattern as a regular expression. The app
+// reads it with another engine, so the page says to keep to what both read.
+func checkPattern(pattern string, at reporter) {
+	if len([]rune(pattern)) > LogPatternMax {
+		at("view.pattern", "view.pattern is %d characters long, and a pattern holds at most %d", len([]rune(pattern)), LogPatternMax)
+		return
+	}
+	if _, err := regexp.Compile(pattern); err != nil {
+		at("view.pattern", "view.pattern %q is not a regular expression: %s", pattern, strings.TrimPrefix(err.Error(), "error parsing regexp: "))
+	}
 }
 
 // checkOptions checks a select: how many options it has, each one's label
