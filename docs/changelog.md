@@ -8,6 +8,90 @@ page](https://github.com/mydevmachine/devmachine/releases).
 
 To get the latest version, see [Upgrade](upgrade.md).
 
+## App v0.13.0 — 2026-12-02
+
+### Added
+
+- **All in one**, a new page in the sidebar for what your coding agents
+  ask. It reads the screen of every Claude Code session and shows the ones
+  waiting for you as cards, questions first, oldest first. Answer or skip a
+  card and the next one comes up. Under them, a tile per session says
+  whether it is working, waiting, ended or idle.
+- Home and All in one can each live in their own window, for a second
+  display: View → "Open Home in Its Own Window", or the same from ⌘K.
+  "Move … to the Next Display" sends it round your displays, and closing
+  the window brings the place back.
+- Several Homes. The dots under Home turn the page, and "+" makes a new
+  one. A sideways swipe, the arrows at the sides, ⌃⌘← and ⌃⌘→ turn it too.
+  Right click a dot to rename, move or delete a page, or drag a dot to
+  reorder. A page you have seen stays in memory, so coming back reloads
+  nothing, and only the page on screen runs its widgets.
+- Themes. Every colour in the app comes from a theme, picked in Settings →
+  Appearance → Theme. Three ship: Obsidian (the default), Campfire and
+  Daylight, which is light. A package can carry more.
+- Control widgets, each a tile to press: a **button** that runs a command
+  (with `hold: true`, only after a one second hold), a **toggle** that
+  shows on or off and runs its on or off command, a grid of **buttons**, a
+  **slider** that sets a number, a **select** that marks the current
+  option and runs the one you choose, and a **launcher** that opens a web
+  page, a session or a workspace and runs nothing. One approval covers
+  every command of a toggle, a button grid, a slider and a select.
+- Dashboard widgets: **stat** (one big number, its change over a window
+  and its history), **progress** (a value against a goal, as a ring),
+  **uptime** (a status history as a strip, with the share of checks up),
+  **grid** (one coloured cell per item), **top** (a sorted list with
+  bars), **time series** (one value over 1h, 24h or 7d) and **heatmap**
+  (activity by day, and by hour when wide).
+- A **log** widget keeps the last lines that match a pattern, marks the
+  matches and counts them.
+- Agent widgets for Home, in the "+" gallery: **approvals** (the sessions
+  waiting for you, with their options), **sessions** (every agent session
+  by state), **agent tokens** (today and the last seven days, by agent and
+  model), **scheduled tasks** (each task's next run and how its last run
+  ended), **quick prompt** (send one prompt as a new chat) and **pull
+  request checks** (each open pull request by the state of its checks,
+  failing first). In the approvals widget an answer goes out only after a
+  tap on Confirm, unless the option plainly refuses.
+- A web widget can drop its border and title and be the page alone.
+
+### Changed
+
+- Widget engine 1.9. A widget that needs it shows "Needs a newer app" on an
+  older app.
+
+## v0.19.0 — 2026-12-02
+
+### Added
+
+- Home in the macOS app can have several pages. `--page <name>` on
+  `devmachine widgets add`, `remove` and `set` reaches a page other than
+  the first, and `add --page` makes the page when it does not exist.
+  `devmachine widgets pages` lists them.
+- Themes for the app. A package carries themes in a `themes:` folder, from
+  the packages release or from your own configuration.
+  `devmachine themes list` shows them, `themes validate` checks them and
+  says what is wrong and on which line, and `themes schema` prints the
+  format.
+- Widget engine 1.9, with new views for a `widget.yml` or a board:
+  - Controls: `button` (with `hold: true`, it runs only after a one second
+    hold), `toggle`, `buttons`, `launcher`, `slider` and `select`. One
+    approval covers every command of a toggle, a button grid, a slider and
+    a select. A slider's value is never pasted into a shell line.
+  - A source kind `none`, which reads nothing, for `buttons` and
+    `launcher`.
+  - Dashboards: `stat`, `progress`, `uptime`, `grid`, `top`, `timeseries`
+    and `heatmap`.
+  - `log`, which keeps the last lines that match a pattern.
+  - Six views the app draws itself: agent approvals, agent sessions, agent
+    usage summary, scheduled tasks, quick prompt and pull request checks.
+  - `border: false` on a `web` view draws the page alone.
+
+### Changed
+
+- A `widget.yml` that uses anything engine 1.9 added must say
+  `requires: {engine: ">= 1.9"}`. `devmachine packages validate` refuses
+  one that still lets an older app try.
+
 ## App v0.12.1 — 2026-11-13
 
 ### Fixed
