@@ -86,6 +86,9 @@ const (
 	ViewUptime   = "uptime"
 	ViewGrid     = "grid"
 	ViewTop      = "top"
+	// ViewTimeseries is one value's history as a line, over a range the
+	// person picks.
+	ViewTimeseries = "timeseries"
 )
 
 // The types a source or view field takes, as the contract names them.
@@ -555,6 +558,12 @@ func CurrentContract() Contract {
 				"warn":   {Type: FieldNumber},
 				"crit":   {Type: FieldNumber},
 			}, Grows: true},
+			ViewTimeseries: {Accepts: []string{ParseNumber, ParseJSON}, Fields: map[string]Field{
+				"value":  {Type: FieldTemplate},
+				"unit":   {Type: FieldString},
+				"format": numberFormat,
+				"range":  {Type: FieldEnum, Values: []string{"1h", "24h", "7d"}, Default: "1h"},
+			}},
 			"markdown": {Accepts: []string{ParseText}, Grows: true},
 			"web": {Accepts: []string{AcceptsKind + SourceURL}, Fields: map[string]Field{
 				"border": {Type: FieldBool, Default: true},

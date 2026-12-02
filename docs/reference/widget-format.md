@@ -284,6 +284,7 @@ outputs each view takes; a view that cannot draw the source is refused.
 | `uptime` | `status`, `number`, `json`, `text`: a state, checked on every run | `value`, `ok`, `warn` rules, `window` (10m–168h, default 24h), `slices` (4–120, default 48) |
 | `grid` | `json` (an array, or an object holding one) | `items`, `name` (`{{item.name}}`), `state` (`{{item.state}}`), `ok`, `warn` rules |
 | `top` | `json` (an array, or an object holding one) | `value` (required, `{{item.cpu}}`), `items`, `name` (`{{item.name}}`), `limit` (1–50, default 5), `sort`: `desc`, `asc`, `none`; `unit`, `format`, `max`, `warn`, `crit` |
+| `timeseries` | `number`, `json` | `value`, `unit`, `format`, `range`: `1h` (default), `24h`, `7d` |
 | `markdown` | `text` (a prompt's answer, or any text) | none |
 | `web` | any `url` source; it loads the page itself | `zoom` (0.5–2, default 1), `border` (default true; `false` draws the page alone, with no card or title around it) |
 | `terminal` | `ansi`, `text`, a `session` | `tail` |
@@ -309,7 +310,7 @@ that holds picks the colour; none holding means failing.
 `{{item}}` is the whole item; `{{item.name}}` reads a field of a JSON
 item. `title` is `{{item}}` unless you set it.
 
-**Dashboard views.** `stat`, `progress`, `uptime`, `grid` and `top` read a number at a
+**Dashboard views.** `stat`, `progress`, `uptime`, `grid`, `top` and `timeseries` read a number at a
 glance, with its past, its goal or its parts. They are part of
 engine 1.8 for now; the release that ships them decides whether the engine
 moves. See [dashboard widgets](../how-it-works/dashboard-widgets.md).
@@ -445,6 +446,34 @@ keep the order they came in. Each bar is as long as the item's share of
 
 An item whose value is not a number is left out, never drawn as 0. If no
 item has a number, the widget says so.
+
+A `timeseries` view is one value's history as a line chart, larger than a
+stat card's, with the lowest, the highest and the last value written out.
+
+```yaml
+- id: latency
+  title: API latency
+  source: {kind: command, run: api-latency, every: 30s, parse: json}
+  view: {kind: timeseries, value: "{{json.p95}}", unit: ms, range: 24h}
+  frame: {x: 24, y: 24, w: 640, h: 320}
+  size: custom
+```
+
+The chart has three ranges to pick from on the widget itself: the last
+hour, the last 24 hours and the last 7 days. `range` is the one it opens
+on. A frame too small for the picker draws that range only.
+
+The app keeps this history itself, in three layers of at most 120 points
+each: one point per 30 seconds for the hour, one per 12 minutes for the
+day, one per 84 minutes for the week. A point is the last value read in
+its slice of time. So a widget never holds more than 360 points, and a
+spike shorter than a slice may not show in the longer ranges.
+
+History is written **only while the widget is on screen**. A Home page you
+are not looking at, a minimized widget or a closed app records nothing,
+and the line jumps straight across the gap: nothing is filled in later.
+With fewer than two points in a range the chart says "Collecting
+history…" and shows the value now.
 
 **Control views.** `button`, `toggle`, `buttons`, `launcher`, `slider` and `select` are a tile to press, not an output
 to read: the whole widget is the control, with no title row. `icon` is an SF Symbol name
@@ -916,6 +945,7 @@ A package declares providers in its `package.yml`; a widget names one `<package>
 | `status` | `status`, `number`, `json`, `text` | any layout; grows with its content | `ok` rule; `value` template; `warn` rule |
 | `terminal` | `ansi`, `text`, `kind:session` | canvas, stack, tabs | `tail` int, min 1, max 2000 |
 | `text` | `text`, `lines`, `ansi` | any layout; grows with its content | `tail` int, min 1, max 2000; `wrap` bool, default `true` |
+| `timeseries` | `number`, `json` | canvas, stack, tabs | `format` enum, plain/percent/bytes/duration, default `plain`; `range` enum, 1h/24h/7d, default `1h`; `unit` string; `value` template |
 | `toggle` | `text`, `number`, `json` | canvas, stack, tabs | `icon` string; `is_on` rule; `label` string; `turn_off` object, required (`args` list; `run` string, required; `shell` bool, default `false`; `target` target, default `local`; `timeout` duration, default `30s`, max 10m); `turn_on` object, required (`args` list; `run` string, required; `shell` bool, default `false`; `target` target, default `local`; `timeout` duration, default `30s`, max 10m); `value` template |
 | `top` | `json` | canvas, stack, tabs; grows with its content | `crit` number; `format` enum, plain/percent/bytes/duration, default `plain`; `items` template; `limit` int, default `5`, min 1, max 50; `max` number; `name` template, default `{{item.name}}`; `sort` enum, desc/asc/none, default `desc`; `unit` string; `value` template, required; `warn` number |
 | `uptime` | `status`, `number`, `json`, `text` | canvas, stack, tabs; grows with its content | `ok` rule; `slices` int, default `48`, min 4, max 120; `value` template; `warn` rule; `window` duration, default `24h`, min 10m, max 168h |

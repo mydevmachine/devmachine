@@ -232,3 +232,42 @@ func TestATopListRefusesWhatItCannotSort(t *testing.T) {
 		})
 	}
 }
+
+const timeseriesWidget = `format: 1
+name: latency
+summary: How long the API takes to answer, over time.
+requires: {engine: ">= 1.8"}
+fits: [canvas]
+source: {kind: command, run: api-latency, every: 30s, parse: json}
+view: {kind: timeseries, value: "{{json.p95}}", unit: ms, range: 24h}
+sizes: [medium, large, wide]
+default_size: large
+`
+
+func TestATimeSeriesLoadsOverANumberOrJSON(t *testing.T) {
+	plain := edited(t, timeseriesWidget, "parse: json", "parse: number", `value: "{{json.p95}}", `, "")
+	bare := edited(t, plain, ", unit: ms, range: 24h", "")
+	for name, body := range map[string]string{"json": timeseriesWidget, "number": plain, "defaults": bare} {
+		if _, problems := Load(writeWidget(t, t.TempDir(), "latency", body)); len(problems) != 0 {
+			t.Fatalf("%s: %v", name, problems)
+		}
+	}
+	if Grows(ViewTimeseries) {
+		t.Fatal("a time series fills its frame: the chart takes the height it has")
+	}
+}
+
+func TestATimeSeriesRefusesWhatTheAppCannotDraw(t *testing.T) {
+	cases := []struct{ name, from, to, want string }{
+		{"a range the app keeps no history for", "range: 24h", "range: 30d", `view.range "30d" is one of 1h, 24h, 7d`},
+		{"a window, which is a stat card's", "range: 24h", "window: 24h", "view.window is not a field of the timeseries view"},
+		{"no value", `value: "{{json.p95}}", `, "", "view.value picks what to show out of the JSON"},
+		{"text", "parse: json", "parse: text", `view.kind "timeseries" takes number, json`},
+		{"a format", "unit: ms", "format: fast", `view.format "fast": the timeseries view takes plain, percent, bytes, duration`},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			wantOneProblem(t, edited(t, timeseriesWidget, tc.from, tc.to), tc.want)
+		})
+	}
+}

@@ -43,6 +43,9 @@ func checkMetric(v ViewRef, view View, output string, scope sourceScope, at repo
 			at("view.slices", "view.slices %v is outside %v to %v", v.Slices, f.Min, f.Max)
 		}
 	}
+	if f, takes := view.Fields["range"]; takes && v.Range != "" && !slices.Contains(f.Values, v.Range) {
+		at("view.range", "view.range %q is one of %s", v.Range, strings.Join(f.Values, ", "))
+	}
 	if f, takes := view.Fields["good"]; takes && v.Good != "" && !slices.Contains(f.Values, v.Good) {
 		at("view.good", "view.good %q is one of %s", v.Good, strings.Join(f.Values, ", "))
 	}

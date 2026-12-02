@@ -49,6 +49,7 @@ type ViewRef struct {
 	State     string    `yaml:"state,omitempty" json:"state,omitempty"`
 	Limit     any       `yaml:"limit,omitempty" json:"limit,omitempty"`
 	Sort      string    `yaml:"sort,omitempty" json:"sort,omitempty"`
+	Range     string    `yaml:"range,omitempty" json:"range,omitempty"`
 	Item      *ListItem `yaml:"item,omitempty" json:"item,omitempty"`
 }
 

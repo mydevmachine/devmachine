@@ -177,6 +177,40 @@ view: {kind: top, name: "{{item.command}}", value: "{{item.cpu}}", unit: "%", li
   `size: auto` and it takes what its rows need; in a fixed frame it draws
   the rows that fit and counts the rest.
 
+## A time series
+
+```yaml
+view: {kind: timeseries, value: "{{json.p95}}", unit: ms, range: 24h}
+```
+
+A stat card answers "did it move". A time series answers "how did it get
+here": one value as a line, with a range you pick on the widget.
+
+- **Why three fixed ranges and not a `window`.** The past is the app's,
+  and it is bounded. Three ranges are three layers the app can keep at a
+  fixed size, so any of them is there when you switch to it. A free
+  window would mean either keeping every value or having nothing to show
+  for the window you just picked.
+- **How much is kept.** At most 120 points for each range: one per 30
+  seconds for the last hour, one per 12 minutes for the last 24 hours, one
+  per 84 minutes for the last 7 days. That is 360 points for a widget,
+  however often it polls and however long it runs.
+- **What a point is.** The last value read in its slice of time. A spike
+  that came and went inside one 84 minute slice is not in the week's line.
+  The lowest and highest values written beside the chart are those of the
+  points drawn, for the same reason.
+- **It only records while you can see it**, like every widget with a
+  past. Nothing runs on a Home page you are not looking at, so nothing is
+  written, and the line goes straight from the last point before the gap
+  to the first after it. A week of history means a week with the widget on
+  screen.
+- **Why the range you pick is not saved in the board.** `range` is where
+  the chart opens. The picker is for looking; switching it does not
+  rewrite a file that an agent or the CLI may be editing.
+- **A file written before this view still reads.** The layers are a new
+  key beside the points a sparkline keeps; a file without it is a history
+  that has no layers yet.
+
 ## Thresholds read in the order you write them
 
 `warn` and `crit` colour the number amber and red. For a disk a high value

@@ -192,8 +192,8 @@ these when something behaves in a way that surprises you.
   card's past is the app's own and has gaps, why a progress ring's goal can
   come from the answer itself, why an uptime bar leaves a slice it did not
   check faint, why a grid fills its frame instead of growing, why a top list sorts in
-  the app, and why `warn` and `crit` read in the order
-  you write them.
+  the app, how much history a time series keeps, and why `warn` and `crit`
+  read in the order you write them.
 - [Agent widgets](how-it-works/agent-widgets.md) — why the app can add a
   widget the CLI does not list yet, why answering an agent from Home takes
   two taps, why the tokens widget shows no cost, why the scheduled tasks
