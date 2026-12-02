@@ -122,6 +122,41 @@ reads the value now, and `set` runs when you let go of the handle.
   read answers. If the command clamps or refuses, you see what it really
   did.
 
+## A select
+
+```yaml
+- id: fan
+  title: Fan
+  source: {kind: command, run: fan, args: [speed], every: 10s}
+  view:
+    kind: select
+    options:
+      - {label: "Off", value: 0, run: fan, args: ["0"]}
+      - {label: Low, value: 1, run: fan, args: ["1"]}
+      - {label: High, value: 2, run: fan, args: ["2"]}
+```
+
+A select is a toggle with more than two positions. The source reads which
+option is the current one, and each option has its own command.
+
+- **Why each option has a command instead of one command with a value.**
+  A slider's value is a number the app can clamp. An option is a word, and
+  a word handed to a command is the kind of value that goes wrong. With a
+  command per option, everything that can run is written in the board and
+  on the approval card, and nothing is put together at press time.
+- **Why `value` is apart from `label`.** A command prints `1`; a person
+  reads "Low". `value` is what the state says, `label` what the tile says.
+  Without `value` the label is compared, ignoring case.
+- **Why a state nobody listed marks nothing.** If the fan answers `7`, no
+  option is the current one. Marking the nearest one would be a guess, and
+  the next press would then look like it did nothing.
+- **Why it turns into a menu.** Options side by side are quicker, so they
+  are drawn that way while every one is wide enough to touch and to read.
+  Twelve long names in a small frame are not, so they become one menu
+  that shows the current option.
+- **The mark follows the state, not the press.** After a command that
+  worked the app reads the state again, and marks what it says.
+
 ## A grid of buttons
 
 ```yaml
@@ -204,6 +239,11 @@ command and the range.
 - **The range is.** Widening `max` from 100 to 1000, or changing `step`,
   asks again: it changes what the command can be handed.
 - Icon, label, `unit` and `every` never ask again.
+
+A select is approved like a grid: the state command and every option,
+each with its `label` at its place. Relabelling, reordering, adding or
+removing an option asks again. An option's `value` never does: it changes
+which option is marked, not what a press runs.
 
 A grid is approved as a whole too, and there the words count. Each button
 is approved with its `label` and its `hold`, at its place in the list.

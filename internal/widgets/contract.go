@@ -75,6 +75,7 @@ const (
 	ViewButtons  = "buttons"
 	ViewLauncher = "launcher"
 	ViewSlider   = "slider"
+	ViewSelect   = "select"
 )
 
 // The dashboard views: a number read at a glance, with its past or its
@@ -341,6 +342,11 @@ func CurrentContract() Contract {
 	gridButton["label"] = Field{Type: FieldString, Required: true}
 	gridButton["icon"] = Field{Type: FieldString}
 	gridButton["hold"] = Field{Type: FieldBool, Default: false}
+	// One option of a select: what choosing it runs, its words, and what
+	// the state command prints while it is the current one.
+	selectOption := actionFields()
+	selectOption["label"] = Field{Type: FieldString, Required: true}
+	selectOption["value"] = Field{Type: FieldString}
 	return Contract{
 		Engine:  Engine,
 		Layouts: []string{LayoutCanvas, LayoutStack, LayoutSlot, LayoutTabs},
@@ -590,6 +596,12 @@ func CurrentContract() Contract {
 				"icon":  {Type: FieldString},
 				"label": {Type: FieldString},
 				"set":   action(),
+			}},
+			ViewSelect: {Accepts: []string{ParseText, ParseNumber, ParseJSON}, Fields: map[string]Field{
+				"value":   {Type: FieldTemplate},
+				"icon":    {Type: FieldString},
+				"label":   {Type: FieldString},
+				"options": {Type: FieldList, Required: true, Min: 2, Max: 12, Fields: selectOption},
 			}},
 		},
 		SourceKinds: []string{SourceProvider, SourceCommand, SourceURL, SourcePrompt, SourceSession, SourceNone},

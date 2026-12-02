@@ -292,6 +292,7 @@ outputs each view takes; a view that cannot draw the source is refused.
 | `buttons` | nothing: it sits on `source: {kind: none}` | `buttons` (1 to 12, each `label`, `icon`, `hold` and a command), `columns` (1–6) |
 | `launcher` | nothing: it sits on `source: {kind: none}` | one of `url`, `workspace` + `session`, `session`, `workspace`; `icon`, `label` |
 | `slider` | `text`, `number`, `json`: the value now | `set` (required), `min` (0), `max` (100), `step` (1), `value`, `unit`, `icon`, `label` |
+| `select` | `text`, `number`, `json`: which option is the current one | `options` (2 to 12, each `label`, `value` and a command), `value`, `icon`, `label` |
 
 **Picking a value out of JSON.** With `parse: json`, `number`, `gauge`,
 `status`, `sparkline`, `stat`, `progress` and `uptime` need `value`, a template naming a field:
@@ -445,7 +446,7 @@ keep the order they came in. Each bar is as long as the item's share of
 An item whose value is not a number is left out, never drawn as 0. If no
 item has a number, the widget says so.
 
-**Control views.** `button`, `toggle`, `buttons`, `launcher` and `slider` are a tile to press, not an output
+**Control views.** `button`, `toggle`, `buttons`, `launcher`, `slider` and `select` are a tile to press, not an output
 to read: the whole widget is the control, with no title row. `icon` is an SF Symbol name
 (`play.fill` unless you set it; a name the system does not have draws the
 default) and `label` is the widget's title unless you set it. The tile
@@ -524,6 +525,38 @@ for the value.
 One approval covers the state command, the `set` command and the range
 (`min`, `max`, `step`). The value itself is not part of it, or every move
 of the handle would ask again.
+
+A `select` is one of several named options. Its source reads which one is
+the current one, and each option carries the command that choosing it runs.
+`options` holds 2 to 12 of them, each with a `label` and the fields of a
+toggle's `turn_on`.
+
+```yaml
+- id: fan
+  title: Fan
+  source: {kind: command, run: fan, args: [speed], every: 10s}
+  view:
+    kind: select
+    icon: fan
+    options:
+      - {label: "Off", value: 0, run: fan, args: ["0"]}
+      - {label: Low, value: 1, run: fan, args: ["1"]}
+      - {label: High, value: 2, run: fan, args: ["2"]}
+```
+
+An option is the current one when the state reads as its `value`, or as its
+`label` when it has no `value`; upper and lower case are the same, and `1`
+matches `1.0`. A state no option reads as leaves none marked. Two options
+that read the same state are refused. Write a label YAML could read as true
+or false (`On`, `Off`, `Yes`, `No`) in quotes.
+
+The options draw side by side when their words fit the frame, and as one
+menu when they do not. Choosing an option runs its command, then reads the
+state again; the option you chose is marked only once the state says so.
+
+One approval covers the state command and every option, each with its
+`label` at its place in the list, as for a grid of buttons. An option's
+`value` only decides which one is marked, so changing it never asks again.
 
 **Button grid.** `buttons` is several buttons in one widget. Nothing is
 read, so its source is `{kind: none}`, the source kind that reads nothing
@@ -876,6 +909,7 @@ A package declares providers in its `package.yml`; a widget names one `<package>
 | `markdown` | `text` | canvas, stack, tabs; grows with its content | none |
 | `number` | `number`, `json`, `app/open-pull-requests` | any layout; grows with its content | `format` enum, plain/percent/bytes/duration, default `plain`; `hide_zero` bool, default `false`; `unit` string; `value` template |
 | `progress` | `number`, `json` | canvas, stack, tabs | `crit` number; `format` enum, plain/percent/bytes/duration, default `plain`; `goal` amount, default `100`; `unit` string; `value` template; `warn` number |
+| `select` | `text`, `number`, `json` | canvas, stack, tabs | `icon` string; `label` string; `options` list, required, min 2, max 12 (`args` list; `label` string, required; `run` string, required; `shell` bool, default `false`; `target` target, default `local`; `timeout` duration, default `30s`, max 10m; `value` string); `value` template |
 | `slider` | `text`, `number`, `json` | canvas, stack, tabs | `icon` string; `label` string; `max` number, default `100`; `min` number, default `0`; `set` object, required (`args` list; `run` string, required; `shell` bool, default `false`; `target` target, default `local`; `timeout` duration, default `30s`, max 10m); `step` number, default `1`; `unit` string; `value` template |
 | `sparkline` | `number`, `json` | canvas, stack, tabs | `max` number; `unit` string; `value` template |
 | `stat` | `number`, `json` | canvas, stack, tabs | `crit` number; `format` enum, plain/percent/bytes/duration, default `plain`; `good` enum, up/down/none, default `up`; `unit` string; `value` template; `warn` number; `window` duration, default `1h`, min 1m, max 24h |

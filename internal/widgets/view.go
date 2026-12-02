@@ -35,6 +35,7 @@ type ViewRef struct {
 	Step      any       `yaml:"step,omitempty" json:"step,omitempty"`
 	Set       *Action   `yaml:"set,omitempty" json:"set,omitempty"`
 	Buttons   []Button  `yaml:"buttons,omitempty" json:"buttons,omitempty"`
+	Options   []Option  `yaml:"options,omitempty" json:"options,omitempty"`
 	Columns   any       `yaml:"columns,omitempty" json:"columns,omitempty"`
 	URL       string    `yaml:"url,omitempty" json:"url,omitempty"`
 	Workspace string    `yaml:"workspace,omitempty" json:"workspace,omitempty"`
@@ -71,6 +72,23 @@ type Button struct {
 	Action `yaml:",inline"`
 }
 
+// Option is one option of a select view: an Action, its words, and what the
+// state command prints while this option is the current one (its label when
+// Value is not set).
+type Option struct {
+	Label  string `yaml:"label,omitempty" json:"label,omitempty"`
+	Value  any    `yaml:"value,omitempty" json:"value,omitempty"`
+	Action `yaml:",inline"`
+}
+
+// reads is what the state has to say for this option to be the current one.
+func (o Option) reads() string {
+	if o.Value != nil {
+		return strings.ToLower(strings.TrimSpace(fmt.Sprint(o.Value)))
+	}
+	return strings.ToLower(strings.TrimSpace(o.Label))
+}
+
 // namedAction is one of a view's commands with the name a problem calls it.
 type namedAction struct {
 	label  string
@@ -92,6 +110,9 @@ func (v ViewRef) actions() []namedAction {
 	}
 	for i := range v.Buttons {
 		all = append(all, namedAction{fmt.Sprintf("view.buttons[%d]", i), &v.Buttons[i].Action})
+	}
+	for i := range v.Options {
+		all = append(all, namedAction{fmt.Sprintf("view.options[%d]", i), &v.Options[i].Action})
 	}
 	return all
 }
@@ -209,6 +230,9 @@ func checkViewFields(v ViewRef, node *yaml.Node, view View, s Source, output str
 	if v.Kind == ViewButtons {
 		checkButtons(v, node, view, scope, c, at)
 	}
+	if v.Kind == ViewSelect {
+		checkOptions(v, node, view, scope, c, at)
+	}
 	if v.Kind == ViewSlider {
 		checkSlider(v, view, at)
 		checkAction(v.Set, field(node, "set"), "view.set", v.Kind, view.Fields["set"], scope, c, at)
@@ -260,6 +284,63 @@ func checkAction(a *Action, node *yaml.Node, label, view string, spec Field, sco
 	checkCommand(Source{
 		Kind: SourceCommand, Run: a.Run, Args: a.Args, Shell: a.Shell, Target: a.Target, Timeout: a.Timeout, Every: EveryManual,
 	}, scope, c.Sources[SourceCommand], renamed)
+}
+
+// checkOptions checks a select: how many options it has, each one's label
+// and command, and that no two of them read the same state.
+func checkOptions(v ViewRef, node *yaml.Node, view View, scope sourceScope, c Contract, at reporter) {
+	spec := view.Fields["options"]
+	least, most := intOf(spec.Min), intOf(spec.Max)
+	list := field(node, "options")
+	switch {
+	case len(v.Options) == 0:
+		at("view", "a select view needs view.options: a list such as [{label: Low, run: fan, args: [low]}, {label: High, run: fan, args: [high]}]")
+		return
+	case len(v.Options) < least:
+		at("view.options", "view.options has %d option, and a select needs at least %d: one option is a button", len(v.Options), least)
+		return
+	case len(v.Options) > most:
+		at("view.options", "view.options has %d options, and a select holds at most %d", len(v.Options), most)
+		return
+	}
+	command := map[string]Field{}
+	for name, f := range spec.Fields {
+		if name != "label" && name != "value" {
+			command[name] = f
+		}
+	}
+	seen := map[string]int{}
+	for i := range v.Options {
+		label := fmt.Sprintf("view.options[%d]", i)
+		var item *yaml.Node
+		if list != nil && list.Kind == yaml.SequenceNode && i < len(list.Content) {
+			item = list.Content[i]
+		}
+		unknown := false
+		for _, key := range mappingKeys(item) {
+			if _, ok := spec.Fields[key]; !ok {
+				at("view.options", "%s.%s is not a field of an option: it takes %s", label, key, strings.Join(sortedKeys(spec.Fields), ", "))
+				unknown = true
+			}
+		}
+		_, isList := v.Options[i].Value.([]any)
+		_, isMap := v.Options[i].Value.(map[string]any)
+		switch {
+		case unknown:
+		case strings.TrimSpace(v.Options[i].Label) == "":
+			at("view.options", "%s needs label: the words of the option", label)
+		case isList || isMap:
+			at("view.options", "%s.value must be text or a number: what the state reads while this option is the current one", label)
+		default:
+			if first, twice := seen[v.Options[i].reads()]; twice {
+				at("view.options", "%s reads the same state as view.options[%d] (%q): give one of them its own value", label, first, v.Options[i].reads())
+			}
+			seen[v.Options[i].reads()] = i
+			checkAction(&v.Options[i].Action, nil, label, v.Kind, Field{Fields: command}, scope, c, func(_, format string, args ...any) {
+				at("view.options", format, args...)
+			})
+		}
+	}
 }
 
 // checkSlider checks the range a slider moves in. The app's approval of the

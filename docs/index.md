@@ -185,8 +185,9 @@ these when something behaves in a way that surprises you.
 - [Control widgets](how-it-works/control-widgets.md) — why a button is a
   view over a manual command, why a toggle keeps its two commands in the
   view, why a grid sits on a source that reads nothing, why a launcher
-  never asks, how a slider hands its value to a command, and why one
-  approval covers every command a widget can run.
+  never asks, how a slider hands its value to a command, why a select has a
+  command per option, and why one approval covers every command a widget
+  can run.
 - [Dashboard widgets](how-it-works/dashboard-widgets.md) — why a stat
   card's past is the app's own and has gaps, why a progress ring's goal can
   come from the answer itself, why an uptime bar leaves a slice it did not
