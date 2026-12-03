@@ -8,6 +8,26 @@ page](https://github.com/mydevmachine/devmachine/releases).
 
 To get the latest version, see [Upgrade](upgrade.md).
 
+## App v0.13.1 — 2026-12-03
+
+### Added
+
+- While you hold a widget on Home, a dashed line marks the limits of the
+  canvas and a solid line marks where the widget will land.
+
+### Changed
+
+- A Home widget resizes from its left, right and bottom edges and from its
+  corners. The resize icon is gone, and a double click on an edge puts the
+  widget back to its own size.
+
+### Fixed
+
+- Home or All in one in its own window stays there after you quit and open
+  the app again, on the display you left it on, and full screen is
+  remembered.
+- A file field in a web widget opens the file picker.
+
 ## App v0.13.0 — 2026-12-02
 
 ### Added
