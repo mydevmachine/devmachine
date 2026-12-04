@@ -16,7 +16,11 @@ var (
 		"#{session_name}", "#{session_windows}", "#{session_created}", "#{session_activity}",
 		"#{session_alerts}", "#{pane_current_command}", "#{pane_current_path}",
 	}, "\t")
-	paneFormat = strings.Join([]string{"#{session_name}", "#{pane_current_command}", "#{pane_pid}"}, "\t")
+	// window_activity moves when a pane writes; session_activity only when a
+	// client types, so an agent at work alone would read idle by it.
+	paneFormat = strings.Join([]string{
+		"#{session_name}", "#{pane_current_command}", "#{pane_pid}", "#{window_activity}",
+	}, "\t")
 )
 
 // Script runs under sh because the account's login shell can be fish, which

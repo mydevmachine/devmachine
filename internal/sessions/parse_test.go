@@ -26,7 +26,7 @@ func TestParse(t *testing.T) {
 				"api\t1\t980000\t999000\t\tzsh\t/home/alice/acme-api",
 				"@@PANES@@",
 				"web\tzsh\t10",
-				"web\tclaude\t12",
+				"web\tclaude\t12\t999995",
 				"api\tzsh\t20",
 				"@@PS@@",
 				"   10     1 zsh",
@@ -45,7 +45,7 @@ func TestParse(t *testing.T) {
 				},
 				Panes: []rawPane{
 					{Session: "web", Command: "zsh", PID: 10},
-					{Session: "web", Command: "claude", PID: 12},
+					{Session: "web", Command: "claude", PID: 12, Activity: 999995},
 					{Session: "api", Command: "zsh", PID: 20},
 				},
 				Procs: []proc{
@@ -164,7 +164,7 @@ func TestParseWithoutMachineClockFails(t *testing.T) {
 
 func TestScriptListsEverySection(t *testing.T) {
 	script := Script()
-	for _, want := range []string{"@@NO_TMUX@@", "@@NOW@@", "@@SESSIONS@@", "@@PANES@@", "@@PS@@", "@@GIT@@", "session_alerts"} {
+	for _, want := range []string{"@@NO_TMUX@@", "@@NOW@@", "@@SESSIONS@@", "@@PANES@@", "@@PS@@", "@@GIT@@", "session_alerts", "window_activity"} {
 		if !strings.Contains(script, want) {
 			t.Errorf("Script() does not contain %q", want)
 		}

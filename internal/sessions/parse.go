@@ -28,6 +28,8 @@ type rawSession struct {
 type rawPane struct {
 	Session, Command string
 	PID              int
+	// Activity is when the pane's window last wrote, 0 when not reported.
+	Activity int64
 }
 
 type proc struct {
@@ -103,14 +105,19 @@ func parseSession(line string) (rawSession, bool) {
 
 func parsePane(line string) (rawPane, bool) {
 	f := strings.Split(line, "\t")
-	if len(f) != 3 {
+	if len(f) != 3 && len(f) != 4 {
 		return rawPane{}, false
 	}
 	pid, err := strconv.Atoi(f[2])
 	if err != nil {
 		return rawPane{}, false
 	}
-	return rawPane{Session: f[0], Command: f[1], PID: pid}, true
+	pane := rawPane{Session: f[0], Command: f[1], PID: pid}
+	if len(f) == 4 {
+		// An unreadable time leaves the pane without one.
+		pane.Activity, _ = strconv.ParseInt(f[3], 10, 64)
+	}
+	return pane, true
 }
 
 func parseProc(line string) (proc, bool) {

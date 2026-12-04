@@ -39,8 +39,14 @@ var shells = map[string]bool{"bash": true, "zsh": true, "sh": true, "fish": true
 // Build applies the busy, attention, branch and age rules to a snapshot.
 func Build(s Snapshot) []Session {
 	harnesses := harnessesBySession(s)
+	// A session is as recent as its last typed key or its last written line.
+	written := map[string]int64{}
+	for _, p := range s.Panes {
+		written[p.Session] = max(written[p.Session], p.Activity)
+	}
 	out := make([]Session, 0, len(s.Sessions))
 	for _, raw := range s.Sessions {
+		raw.Activity = max(raw.Activity, written[raw.Name])
 		found := harnesses[raw.Name]
 		if found == nil {
 			found = []string{}

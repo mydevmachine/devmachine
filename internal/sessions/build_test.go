@@ -45,6 +45,17 @@ func TestBuildBusy(t *testing.T) {
 			wantBusy: true, wantHarnesses: []string{"claude"},
 		},
 		{
+			name: "harness writing while nobody types",
+			snap: Snapshot{
+				Sessions: []rawSession{session("web", func(s *rawSession) { s.Command = "claude"; s.Activity = now - 900 })},
+				Panes: []rawPane{
+					{Session: "web", Command: "zsh", PID: 11, Activity: now - 400},
+					{Session: "web", Command: "claude", PID: 10, Activity: now - 1},
+				},
+			},
+			wantBusy: true, wantHarnesses: []string{"claude"},
+		},
+		{
 			name: "harness under a shell with old activity",
 			snap: Snapshot{
 				Sessions: []rawSession{session("web", func(s *rawSession) { s.Activity = now - 30 })},
