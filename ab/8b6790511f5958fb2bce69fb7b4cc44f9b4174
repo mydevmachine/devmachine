@@ -1,0 +1,27 @@
+internal/sessions/build.go
+  s_18f1c106805a76::t_85fe352d1ade6e 42-46,49
+internal/sessions/build_test.go
+  s_18f1c106805a76::t_62eacb13abd60a 47-57
+internal/sessions/parse.go
+  s_18f1c106805a76::t_7ba74d334c6a44 31-32,108,115-120
+internal/sessions/parse_test.go
+  s_18f1c106805a76::t_e34f623dd63dbe 29,48,167
+internal/sessions/script.go
+  s_18f1c106805a76::t_4ed40ce42671ab 19-23
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "ab8b6790511f5958fb2bce69fb7b4cc44f9b4174",
+  "prompts": {},
+  "sessions": {
+    "s_18f1c106805a76": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "87e4db45-66e0-4b27-8e39-a5dbbe1efb9d",
+        "model": "claude-fable-5-2"
+      },
+      "human_author": "Djalma Araujo <djalma@nossomos.cc>"
+    }
+  }
+}
