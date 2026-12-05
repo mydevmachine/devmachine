@@ -8,6 +8,51 @@ page](https://github.com/mydevmachine/devmachine/releases).
 
 To get the latest version, see [Upgrade](upgrade.md).
 
+## App v0.14.0 — 2026-12-04
+
+### Added
+
+- **A new look, on by default.** The sidebar, the centre and the context
+  panel are separate rounded panels, the interface is set in Geist, and
+  cards, sheets, the command palette and the update cards sit on raised
+  glass. Settings → Appearance → Panels turns it off and joins the columns
+  again.
+- **A rail of places** at the window's left edge: Home, Sessions, Chats,
+  Schedule, All in one, PRs, Stats, Publish and Settings. A dot on Sessions
+  says one is waiting for you.
+- **Session states in the sidebar.** A row says Running while its agent
+  works, Needs you when it asks, and Done when a turn ended while you were
+  elsewhere. Open the session and Done goes away.
+- **A pull requests page**, with filters and a search.
+- **Stats for every machine** on one page: a card each with its load as a
+  line, and the machine's own page behind Details.
+- **Scheduled opens on the next seven days**, each run at its hour. A
+  task's detail shows tiles and a bar per run.
+- **The Git tab commits, pulls and pushes.** Pull is fast-forward only and
+  push asks first. The Files tab is a tree with a letter beside each
+  changed file.
+- **The Preview tab** shows each published site as a live thumbnail, and
+  the listening ports on a card.
+- **All in one** is a wall of session tiles coloured by state, with the
+  session that waits on a card across the top.
+- Home's background can be an image file from this Mac.
+- Home's summary greets you by the part of the day and says how many
+  sessions need you.
+
+### Fixed
+
+- A Home widget's edge is easy to catch when you resize it, and the pointer
+  no longer flickers there.
+
+## v0.19.1 — 2026-12-04
+
+### Fixed
+
+- `devmachine sessions` says a coding agent is busy while it writes to its
+  terminal. It read only the keys you typed, so an agent working alone,
+  with subagents or on a long task, read as idle. In the macOS app this is
+  what marks a session Running.
+
 ## App v0.13.1 — 2026-12-03
 
 ### Added
