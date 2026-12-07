@@ -8,6 +8,21 @@ page](https://github.com/mydevmachine/devmachine/releases).
 
 To get the latest version, see [Upgrade](upgrade.md).
 
+## App v0.14.1 — 2026-12-07
+
+### Changed
+
+- **Quieter session rows.** A session whose turn ended shows a green dot
+  beside its age instead of a boxed Done row, and a running one keeps its
+  spinner and label without a box. The open session is drawn in the theme's
+  accent, so it is the one row that stands out. A session that needs you
+  keeps its box.
+
+### Fixed
+
+- With the session list closed, the rail at the window's left edge takes
+  clicks again. The closed list lay unseen over it and took them.
+
 ## App v0.14.0 — 2026-12-04
 
 ### Added
