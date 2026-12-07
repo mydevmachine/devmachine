@@ -1,0 +1,21 @@
+docs/changelog.md
+  s_18f1c106805a76::t_28cbf29968a150 11-21
+docs/reference/app-keyboard-shortcuts.md
+  s_18f1c106805a76::t_3ed8d53bb96ad1 38,44-61
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "c9b70b525dce9e14375a3795c68c03f378630415",
+  "prompts": {},
+  "sessions": {
+    "s_18f1c106805a76": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "87e4db45-66e0-4b27-8e39-a5dbbe1efb9d",
+        "model": "claude-fable-5-2"
+      },
+      "human_author": "Djalma Araujo <djalma@nossomos.cc>"
+    }
+  }
+}
