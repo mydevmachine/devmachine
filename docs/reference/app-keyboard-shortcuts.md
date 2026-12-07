@@ -35,10 +35,29 @@ The title at the top of the sidebar ("CODE WORKSPACES ▾", "CHAT WORKSPACES ▾
 | ⌘P | Find a file in the session on screen. |
 | ⌘B | Show or hide the sidebar. The button beside the window buttons does the same. |
 | ⌘J | Show or hide the Context panel. |
+| ⌘+ / ⌘− | Bigger or smaller text. See [Text size](#text-size). |
 | ⌘0 | Home. |
 | ⌘, | Settings. |
 | ⌘? | The list of shortcuts. |
 | ⌘Q | Quit. |
+
+## Text size
+
+| Keys | What it does |
+| --- | --- |
+| ⌘+ | Bigger text. ⌘= does the same. |
+| ⌘− | Smaller text. |
+
+What changes depends on where the keyboard is:
+
+- **In a terminal**, the terminal font, one point at a time, from 9 to 24.
+  Every open terminal follows.
+- **Anywhere else**, the app font size, 5% at a time, from 80% to 160%. The
+  terminal font stays as it is.
+
+Both are saved at once, and both are the sliders in Settings → Appearance.
+**View → Default Text Size** puts back the default of the one the keyboard
+is in.
 
 ## Sessions (Code)
 

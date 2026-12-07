@@ -8,6 +8,17 @@ page](https://github.com/mydevmachine/devmachine/releases).
 
 To get the latest version, see [Upgrade](upgrade.md).
 
+## App v0.15.0 — 2026-12-07
+
+### Added
+
+- **⌘+ and ⌘− change the text size** without opening Settings. With the
+  keyboard in a terminal they change the terminal font, one point at a
+  time, in every open terminal. Anywhere else they change the app font
+  size, 5% at a time. Both are saved at once. View → Default Text Size puts
+  the default back. See
+  [App keyboard shortcuts](reference/app-keyboard-shortcuts.md#text-size).
+
 ## App v0.14.1 — 2026-12-07
 
 ### Changed
