@@ -161,6 +161,26 @@ func newSessionsScreenCmd(opts *options) *cobra.Command {
 	return c
 }
 
+func newSessionsKeysCmd(opts *options) *cobra.Command {
+	return &cobra.Command{
+		Use:   "keys <workspace> <name> <key>...",
+		Short: "Press keys in a session by name, such as Escape or C-c",
+		Long: "It presses the keys text cannot say. The keys are Enter, Escape, Tab, BTab, BSpace, " +
+			"Space, Up, Down, Left, Right, Home, End, PageUp, PageDown, and C- with a letter, " +
+			"such as C-c. Up to 32 in one call.",
+		Args: cobra.MinimumNArgs(3),
+		RunE: func(cmd *cobra.Command, args []string) error {
+			cfg, err := loadConfig(opts)
+			if err != nil {
+				return err
+			}
+			return inWorkspace(cmd.Context(), cfg, reach{}, args[0], func(ctx context.Context, client remote.Client) error {
+				return sessions.Keys(ctx, client, args[1], args[2:])
+			})
+		},
+	}
+}
+
 func newSessionsKillCmd(opts *options) *cobra.Command {
 	return &cobra.Command{
 		Use:   "kill <workspace> <name>",

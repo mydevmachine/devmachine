@@ -221,6 +221,22 @@ func (b serveBackend) Kill(ctx context.Context, workspace, session string) error
 	})
 }
 
+func (b serveBackend) Keys(ctx context.Context, workspace, session string, keys []string) error {
+	return b.inWorkspace(ctx, workspace, func(ctx context.Context, c remote.Client) error {
+		return sessions.Keys(ctx, c, session, keys)
+	})
+}
+
+func (b serveBackend) Exec(ctx context.Context, workspace, command string) (sessions.ExecResult, error) {
+	var result sessions.ExecResult
+	err := b.inWorkspace(ctx, workspace, func(ctx context.Context, c remote.Client) error {
+		var err error
+		result, err = sessions.Exec(ctx, c, command)
+		return err
+	})
+	return result, err
+}
+
 // knownMachine needs the name spelled out: over HTTP there is no "the only
 // machine" to fall back on.
 func knownMachine(cfg config.Config, name string) (config.Machine, error) {

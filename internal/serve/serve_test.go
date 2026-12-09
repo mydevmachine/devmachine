@@ -26,6 +26,9 @@ type fakeBackend struct {
 	lines    int
 	asked    []string
 	killed   string
+	keys     []string
+	ran      string
+	deadline time.Time
 }
 
 func (f *fakeBackend) Machines(context.Context) (any, error)   { return []string{"main"}, f.err }
@@ -48,6 +51,15 @@ func (f *fakeBackend) Send(_ context.Context, _, _, text string, submit bool) er
 func (f *fakeBackend) Screen(_ context.Context, _, _ string, lines int) (string, error) {
 	f.lines = lines
 	return "$ ls", f.err
+}
+func (f *fakeBackend) Keys(_ context.Context, _, _ string, keys []string) error {
+	f.keys = keys
+	return f.err
+}
+func (f *fakeBackend) Exec(ctx context.Context, _, command string) (sessions.ExecResult, error) {
+	f.ran = command
+	f.deadline, _ = ctx.Deadline()
+	return sessions.ExecResult{Output: "ok\n", ExitCode: 2}, f.err
 }
 func (f *fakeBackend) Kill(_ context.Context, ws, name string) error {
 	f.killed = ws + "/" + name
@@ -322,5 +334,56 @@ func TestRunServesUntilTheContextEnds(t *testing.T) {
 		}
 	case <-time.After(5 * time.Second):
 		t.Fatal("the server did not stop")
+	}
+}
+
+func TestInputPressesKeysInPlaceOfText(t *testing.T) {
+	b := &fakeBackend{}
+	h := Handler(b, Options{Token: token})
+	if code, _ := call(t, h, "POST", "/v1/workspaces/alice/sessions/checkout/input", `{"keys":["Escape","C-c"]}`, nil); code != http.StatusOK {
+		t.Fatalf("got %d", code)
+	}
+	if fmt.Sprint(b.keys) != "[Escape C-c]" || b.sentText != "" {
+		t.Fatalf("keys=%v text=%q", b.keys, b.sentText)
+	}
+	for _, body := range []string{`{}`, `{"text":"a","keys":["Enter"]}`, `{"keys":[]}`} {
+		code, got := call(t, h, "POST", "/v1/workspaces/alice/sessions/checkout/input", body, nil)
+		if code != http.StatusBadRequest || kind(got) != "bad-request" {
+			t.Fatalf("%s: got %d %v", body, code, got)
+		}
+	}
+	// An empty text is still text: it presses Return and nothing else.
+	if code, _ := call(t, h, "POST", "/v1/workspaces/alice/sessions/checkout/input", `{"text":""}`, nil); code != http.StatusOK {
+		t.Fatalf("got %d", code)
+	}
+	h = Handler(&fakeBackend{err: sessions.ErrBadKey}, Options{Token: token})
+	code, got := call(t, h, "POST", "/v1/workspaces/alice/sessions/checkout/input", `{"keys":["x"]}`, nil)
+	if code != http.StatusBadRequest || kind(got) != "bad-key" {
+		t.Fatalf("got %d %v", code, got)
+	}
+}
+
+func TestRunGivesTheOutputAndExitCodeAndTakesItsOwnTimeLimit(t *testing.T) {
+	b := &fakeBackend{}
+	h := Handler(b, Options{Token: token, Timeout: 30 * time.Second})
+	code, body := call(t, h, "POST", "/v1/workspaces/alice/run", `{"command":"make test","timeout_seconds":300}`, nil)
+	if code != http.StatusOK || body["output"] != "ok\n" || body["exit_code"] != float64(2) || body["truncated"] != false {
+		t.Fatalf("got %d %v", code, body)
+	}
+	if b.ran != "make test" {
+		t.Fatalf("ran %q", b.ran)
+	}
+	if left := time.Until(b.deadline); left < 250*time.Second || left > 300*time.Second {
+		t.Fatalf("the limit asked for was not the one used: %v left", left)
+	}
+	call(t, h, "POST", "/v1/workspaces/alice/run", `{"command":"ls"}`, nil)
+	if left := time.Until(b.deadline); left > 30*time.Second {
+		t.Fatalf("with no limit asked, the server's own applies: %v left", left)
+	}
+	for _, bad := range []string{`{"command":" "}`, `{"command":"ls","timeout_seconds":601}`, `{"command":"ls","timeout_seconds":-1}`} {
+		code, got := call(t, h, "POST", "/v1/workspaces/alice/run", bad, nil)
+		if code != http.StatusBadRequest || kind(got) != "bad-request" {
+			t.Fatalf("%s: got %d %v", bad, code, got)
+		}
 	}
 }

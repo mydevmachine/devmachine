@@ -56,10 +56,11 @@ whoever stole the Remote would hold your workspaces.
 
 The `devmachine-remote-gate` package turns that around. A workspace that has
 it accepts the Remote's key only from the Remote's address, and only to run
-the gate: a small program that knows five commands (list the sessions, start
-one, type into one, read one, end one) and refuses the rest. The key gets no
+the gate: a small program that knows a short list of commands (list the
+sessions, start one, type into one, press keys in one, read one, end one, and
+run one command) and refuses the rest. The key gets no
 terminal, no forwarding and no file transfer. Start the Remote with `--gate`
-and it speaks those five commands.
+and it speaks those commands.
 
 This puts the decision on the machine being reached:
 
@@ -82,7 +83,8 @@ arrives that way. A Remote must reach those machines through sshd.
 
 ## Why it stops at sessions
 
-`remote serve` has no call for `sync`, `expose`, `dns`, `credentials` or `run`. Those
+`remote serve` has no call for `sync`, `expose`, `dns` or `credentials`, and
+runs nothing as the administrative account. Those
 change how a machine is set up, need tokens from your keychain, and are the
 commands you approve one at a time. Keeping them out means the second
 computer never holds those tokens, and a stolen token for `remote serve` cannot

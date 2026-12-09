@@ -79,7 +79,7 @@ func newSessionsCmd(opts *options) *cobra.Command {
 	}
 	c.Flags().StringArrayVar(&names, "workspace", nil, "only this workspace (repeatable)")
 	c.Flags().BoolVar(&asJSON, "json", false, "print the answer as JSON")
-	c.AddCommand(newSessionsNewCmd(opts), newSessionsSendCmd(opts), newSessionsScreenCmd(opts), newSessionsKillCmd(opts))
+	c.AddCommand(newSessionsNewCmd(opts), newSessionsSendCmd(opts), newSessionsScreenCmd(opts), newSessionsKeysCmd(opts), newSessionsKillCmd(opts))
 	return c
 }
 

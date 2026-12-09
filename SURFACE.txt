@@ -84,6 +84,7 @@ devmachine secrets list
 devmachine secrets rm
 devmachine secrets set
 devmachine sessions
+devmachine sessions keys
 devmachine sessions kill
 devmachine sessions new
 devmachine sessions screen

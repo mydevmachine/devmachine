@@ -202,3 +202,70 @@ func typeALongText(t *testing.T, c remote.Client) {
 	got, _ := os.ReadFile(out)
 	t.Fatalf("%d of %d characters arrived", len(got), len(text))
 }
+
+func TestAgainstARealTmuxKeysStopACommandAndRunGivesItsOutputBack(t *testing.T) {
+	keysAndRun(t, realTmux(t))
+}
+
+func TestThroughTheRealGateKeysStopACommandAndRunGivesItsOutputBack(t *testing.T) {
+	gate := os.Getenv("DEVMACHINE_REMOTE_GATE")
+	if gate == "" {
+		t.Skip("DEVMACHINE_REMOTE_GATE names no gate script")
+	}
+	c := Gated(&gateClient{shClient: *realTmux(t), gate: gate})
+	keysAndRun(t, c)
+	if err := c.(gated).Client.(*gateClient).refused(t, "devmachine-remote-gate 1 keys web kill-server"); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func (c *gateClient) refused(t *testing.T, command string) error {
+	t.Helper()
+	if _, err := c.Run(context.Background(), command); err == nil {
+		return errors.New("the gate ran " + command)
+	}
+	return nil
+}
+
+func keysAndRun(t *testing.T, c remote.Client) {
+	t.Helper()
+	ctx := context.Background()
+	if err := Create(ctx, c, CreateRequest{Name: "web", Command: "sleep 300; echo slept-$((1+1))"}); err != nil {
+		t.Fatal(err)
+	}
+	time.Sleep(500 * time.Millisecond)
+	if err := Keys(ctx, c, "web", []string{"C-c"}); err != nil {
+		t.Fatal(err)
+	}
+	if err := Send(ctx, c, "web", "echo after-$((2+2))", true); err != nil {
+		t.Fatal(err)
+	}
+	var screen string
+	for deadline := time.Now().Add(10 * time.Second); time.Now().Before(deadline); time.Sleep(200 * time.Millisecond) {
+		screen, _ = Screen(ctx, c, "web", 0)
+		if strings.Contains(screen, "after-4") {
+			break
+		}
+	}
+	if !strings.Contains(screen, "after-4") {
+		t.Fatalf("C-c did not give the prompt back:\n%s", screen)
+	}
+	if err := Keys(ctx, c, "gone", []string{"Enter"}); !errors.Is(err, ErrNotFound) {
+		t.Fatalf("keys into no session: %v", err)
+	}
+
+	got, err := Exec(ctx, c, "echo \"it's out\"; echo err >&2; exit 7")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.ExitCode != 7 || !strings.Contains(got.Output, "it's out") || !strings.Contains(got.Output, "err") {
+		t.Fatalf("got %+v", got)
+	}
+	got, err = Exec(ctx, c, "yes 0123456789 | head -c 3000000")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !got.Truncated || len(got.Output) != MaxExecOutput {
+		t.Fatalf("a long output: truncated=%v len=%d", got.Truncated, len(got.Output))
+	}
+}

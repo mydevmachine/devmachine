@@ -155,12 +155,14 @@ Answers `201`:
 
 ### `POST /v1/workspaces/{workspace}/sessions/{name}/input`
 
-Types text into the session, as if at its keyboard.
+Types text into the session, as if at its keyboard, or presses keys by name.
+Send `text` or `keys`, one of the two.
 
 | Field | Meaning |
 | --- | --- |
 | `text` | What to type. |
-| `submit` | Press Return after it. `true` when left out. |
+| `submit` | Press Return after the text. `true` when left out. |
+| `keys` | Keys to press, in order, up to 32: `Enter`, `Escape`, `Tab`, `BTab`, `BSpace`, `Space`, `Up`, `Down`, `Left`, `Right`, `Home`, `End`, `PageUp`, `PageDown`, and `C-` with a letter, such as `C-c`. |
 
 ```sh
 curl -X POST -H "Authorization: Bearer $TOKEN" \
@@ -179,6 +181,15 @@ The text goes in as one paste, so it can be long: the limit is the 1 MiB a
 body can be. A program that reads a paste as a paste, as coding agents do,
 takes several lines as one message. A program that does not, reads each line
 break as Return.
+
+To stop what a session is running, press `C-c`. To leave a coding agent's
+menu, press `Escape`:
+
+```sh
+curl -X POST -H "Authorization: Bearer $TOKEN" \
+  -d '{"keys": ["C-c"]}' \
+  "$REMOTE/v1/workspaces/alice/sessions/checkout/input"
+```
 
 ### `GET /v1/workspaces/{workspace}/sessions/{name}/screen`
 
@@ -199,6 +210,38 @@ Ends the session and every program in it.
 {"ok": true}
 ```
 
+## Run a command
+
+### `POST /v1/workspaces/{workspace}/run`
+
+Runs one command in the workspace, outside any session, and waits for it. Use
+it when you need what the command printed and how it ended, which typing into
+a session does not give back.
+
+| Field | Meaning |
+| --- | --- |
+| `command` | What to run. Required. It runs under the account's own login shell, in its home, with nothing on standard input. |
+| `timeout_seconds` | How long to wait, up to 600. Left out, 30. |
+
+```sh
+curl -X POST -H "Authorization: Bearer $TOKEN" \
+  -d '{"command": "cd ~/dev/acme-web && git status --short", "timeout_seconds": 60}' \
+  "$REMOTE/v1/workspaces/alice/run"
+```
+
+```json
+{"output": " M README.md\n", "exit_code": 0, "truncated": false}
+```
+
+- `output` is what the command wrote to standard output and standard error,
+  together, in the order it wrote them.
+- `exit_code` is the command's own. A command that fails still answers `200`:
+  the call worked, the command did not.
+- `truncated` is `true` when the output passed 1 MiB. The rest is dropped,
+  the command is stopped, and `exit_code` is then not the command's own.
+- When the time runs out the call answers `504`. The command may still be
+  running in the workspace.
+
 ## Errors
 
 A call that fails answers its status and one object:
@@ -211,6 +254,7 @@ A call that fails answers its status and one object:
 | --- | --- | --- |
 | 400 | `bad-request` | The body is not the JSON the call reads, `lines` is not a number above zero, or `directory` holds a line break. |
 | 400 | `bad-name` | The session name holds a character that is not allowed. |
+| 400 | `bad-key` | A key in `keys` is not one that can be pressed. |
 | 401 | `unauthorized` | No token, or the wrong one. |
 | 403 | `forbidden` | The caller's tailnet login is not one `--allow-login` names. |
 | 404 | `not-configured` | No machine or workspace of that name in the configuration. |
@@ -224,6 +268,6 @@ Branch on `kind`. `message` is for a person to read and can change.
 
 ## What it does not do
 
-There is no call for `sync`, `expose`, `dns`, `credentials` or `run`. Those
-change how a machine is set up, and stay on the computer that holds your
-keychain.
+There is no call for `sync`, `expose`, `dns` or `credentials`, and nothing
+runs as the administrative account. Those change how a machine is set up, and
+stay on the computer that holds your keychain.

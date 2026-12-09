@@ -22,6 +22,8 @@ const (
 	// MinTokenLength refuses a token short enough to guess.
 	MinTokenLength = 32
 	maxBody        = 1 << 20
+	// MaxRunSeconds is the longest one `run` call may take.
+	MaxRunSeconds = 600
 	// identityHeader is set by `tailscale serve` to the tailnet login of the
 	// caller. Nothing else can set it while the server listens on loopback only.
 	identityHeader = "Tailscale-User-Login"
@@ -45,6 +47,8 @@ type Backend interface {
 	Send(ctx context.Context, workspace, session, text string, submit bool) error
 	Screen(ctx context.Context, workspace, session string, lines int) (string, error)
 	Kill(ctx context.Context, workspace, session string) error
+	Keys(ctx context.Context, workspace, session string, keys []string) error
+	Exec(ctx context.Context, workspace, command string) (sessions.ExecResult, error)
 }
 
 // Options is how a server is guarded.
@@ -131,15 +135,23 @@ func Handler(b Backend, o Options) http.Handler {
 	})
 	mux.HandleFunc("POST /v1/workspaces/{workspace}/sessions/{session}/input", func(w http.ResponseWriter, r *http.Request) {
 		var body struct {
-			Text   string `json:"text"`
-			Submit *bool  `json:"submit"`
+			Text   *string  `json:"text"`
+			Submit *bool    `json:"submit"`
+			Keys   []string `json:"keys"`
 		}
 		if !read(w, r, &body) {
 			return
 		}
-		submit := body.Submit == nil || *body.Submit
-		err := b.Send(r.Context(), r.PathValue("workspace"), r.PathValue("session"), body.Text, submit)
-		answer(w, map[string]any{"ok": true}, err)
+		ws, name := r.PathValue("workspace"), r.PathValue("session")
+		switch {
+		case (body.Text == nil) == (len(body.Keys) == 0):
+			problem(w, http.StatusBadRequest, "bad-request", "send `text` or `keys`, one of the two")
+		case body.Text != nil:
+			submit := body.Submit == nil || *body.Submit
+			answer(w, map[string]any{"ok": true}, b.Send(r.Context(), ws, name, *body.Text, submit))
+		default:
+			answer(w, map[string]any{"ok": true}, b.Keys(r.Context(), ws, name, body.Keys))
+		}
 	})
 	mux.HandleFunc("GET /v1/workspaces/{workspace}/sessions/{session}/screen", func(w http.ResponseWriter, r *http.Request) {
 		lines := 0
@@ -154,6 +166,36 @@ func Handler(b Backend, o Options) http.Handler {
 		ws, name := r.PathValue("workspace"), r.PathValue("session")
 		screen, err := b.Screen(r.Context(), ws, name, lines)
 		answer(w, map[string]any{"workspace": ws, "name": name, "screen": screen}, err)
+	})
+	mux.HandleFunc("POST /v1/workspaces/{workspace}/run", func(w http.ResponseWriter, r *http.Request) {
+		var body struct {
+			Command string `json:"command"`
+			Timeout int    `json:"timeout_seconds"`
+		}
+		if !read(w, r, &body) {
+			return
+		}
+		if strings.TrimSpace(body.Command) == "" {
+			problem(w, http.StatusBadRequest, "bad-request", "`command` is what to run")
+			return
+		}
+		if body.Timeout < 0 || body.Timeout > MaxRunSeconds {
+			problem(w, http.StatusBadRequest, "bad-request",
+				fmt.Sprintf("`timeout_seconds` is 1 to %d", MaxRunSeconds))
+			return
+		}
+		ctx := r.Context()
+		if body.Timeout > 0 {
+			var cancel context.CancelFunc
+			ctx, cancel = context.WithTimeout(ctx, time.Duration(body.Timeout)*time.Second)
+			defer cancel()
+		} else if o.Timeout > 0 {
+			var cancel context.CancelFunc
+			ctx, cancel = context.WithTimeout(ctx, o.Timeout)
+			defer cancel()
+		}
+		result, err := b.Exec(ctx, r.PathValue("workspace"), body.Command)
+		answer(w, result, err)
 	})
 	mux.HandleFunc("DELETE /v1/workspaces/{workspace}/sessions/{session}", func(w http.ResponseWriter, r *http.Request) {
 		err := b.Kill(r.Context(), r.PathValue("workspace"), r.PathValue("session"))
@@ -204,7 +246,8 @@ func allowed(logins []string, login string) bool {
 func bounded(o Options, next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		r.Body = http.MaxBytesReader(w, r.Body, maxBody)
-		if o.Timeout > 0 {
+		// `run` sets its own limit, which the caller can raise.
+		if o.Timeout > 0 && !strings.HasSuffix(r.URL.Path, "/run") {
 			ctx, cancel := context.WithTimeout(r.Context(), o.Timeout)
 			defer cancel()
 			r = r.WithContext(ctx)
@@ -266,6 +309,8 @@ func fail(w http.ResponseWriter, err error) {
 		problem(w, http.StatusNotFound, "not-configured", err.Error())
 	case errors.Is(err, ErrUnavailable):
 		problem(w, http.StatusNotImplemented, "unavailable", err.Error())
+	case errors.Is(err, sessions.ErrBadKey):
+		problem(w, http.StatusBadRequest, "bad-key", err.Error())
 	case errors.Is(err, sessions.ErrBadFolder):
 		problem(w, http.StatusBadRequest, "bad-request", err.Error())
 	case errors.Is(err, sessions.ErrNotFound):

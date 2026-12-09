@@ -1212,12 +1212,13 @@ reads, and its shape is stable:
 See [session indicators](../how-it-works/session-indicators.md) for how
 `busy` and `attention` are decided.
 
-### sessions new, send, screen, kill
+### sessions new, send, screen, keys, kill
 
 ```
 devmachine sessions new <workspace> <name> [--dir folder] [--command text]
 devmachine sessions send <workspace> <name> <text | -> [--no-enter]
 devmachine sessions screen <workspace> <name> [--lines n]
+devmachine sessions keys <workspace> <name> <key>...
 devmachine sessions kill <workspace> <name>
 ```
 
@@ -1234,6 +1235,10 @@ do what you do at the keyboard.
 - `screen` prints what the session shows, reaching 300 lines back. `--lines`
   changes how far, up to 5000. With `--format json` the answer is
   `{"workspace", "name", "screen"}`.
+- `keys` presses keys by name, for what text cannot say: `Enter`, `Escape`,
+  `Tab`, `BTab`, `BSpace`, `Space`, `Up`, `Down`, `Left`, `Right`, `Home`,
+  `End`, `PageUp`, `PageDown`, and `C-` with a letter, such as `C-c`. Up to 32
+  in one call.
 - `kill` ends the session and every program in it.
 
 A session name holds only letters, digits, `_` and `-`. A name is matched
@@ -1275,7 +1280,7 @@ own, so its copy of your configuration can stay the same as yours.
 
 `--gate` says that key opens only the gate the `devmachine-remote-gate`
 package installs in a workspace, and not a shell. Each call is then sent as
-one of the gate's five commands. A workspace without that package refuses the
+one of the gate's own commands. A workspace without that package refuses the
 login. Stats are not read through a gate, and answer `501`.
 
 | Call | Answers |
@@ -1286,7 +1291,8 @@ login. Stats are not read through a gate, and answer `501`.
 | `GET /v1/sessions?workspace=name` | `{"workspaces"}`, as `sessions --json`; `workspace` can repeat |
 | `GET /v1/machines/{machine}/stats` | as `stats --format json` |
 | `POST /v1/workspaces/{workspace}/sessions` | starts a session; body `{"name", "directory", "command"}` |
-| `POST /v1/workspaces/{workspace}/sessions/{name}/input` | types into it; body `{"text", "submit"}`, `submit` true when left out |
+| `POST /v1/workspaces/{workspace}/sessions/{name}/input` | types into it, body `{"text", "submit"}`, or presses keys, body `{"keys"}` |
+| `POST /v1/workspaces/{workspace}/run` | runs one command outside any session; body `{"command", "timeout_seconds"}`, answers `{"output", "exit_code", "truncated"}` |
 | `GET /v1/workspaces/{workspace}/sessions/{name}/screen?lines=n` | `{"workspace", "name", "screen"}` |
 | `DELETE /v1/workspaces/{workspace}/sessions/{name}` | ends it |
 
@@ -1294,7 +1300,7 @@ A call that fails answers `{"error": {"kind", "message"}}`:
 
 | Status | `kind` | Meaning |
 | --- | --- | --- |
-| 400 | `bad-request`, `bad-name` | the body or the session name is not what the call reads |
+| 400 | `bad-request`, `bad-name`, `bad-key` | the body, the session name or a key is not what the call reads |
 | 401 | `unauthorized` | no token, or the wrong one |
 | 403 | `forbidden` | the tailnet login is not one `--allow-login` names |
 | 404 | `not-configured`, `session-not-found` | no such machine, workspace or session |
@@ -1309,7 +1315,8 @@ the path, the status, how long it took and the caller's tailnet login. It
 never writes a body, a query or the token.
 
 It answers nothing that changes how a machine is set up: there is no call for
-`sync`, `expose`, `dns`, `credentials` or `run`.
+`sync`, `expose`, `dns` or `credentials`, and nothing runs as the
+administrative account.
 
 ## scheduled
 
