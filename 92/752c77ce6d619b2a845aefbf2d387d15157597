@@ -1,0 +1,21 @@
+docs/index.md
+  s_18f1c106805a76::t_c4d906d634e45c 220-221
+docs/reference/operator-api.md
+  s_18f1c106805a76::t_5e0ad7398da42b 1-222
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "92752c77ce6d619b2a845aefbf2d387d15157597",
+  "prompts": {},
+  "sessions": {
+    "s_18f1c106805a76": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "87e4db45-66e0-4b27-8e39-a5dbbe1efb9d",
+        "model": "claude-fable-5-2"
+      },
+      "human_author": "Djalma Araujo <djalma@nossomos.cc>"
+    }
+  }
+}
