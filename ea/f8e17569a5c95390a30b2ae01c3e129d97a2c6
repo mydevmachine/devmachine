@@ -1,0 +1,23 @@
+internal/remote/login.go
+  s_18f1c106805a76::t_a99a1e87370b2c 193-197
+internal/remote/login_test.go
+  s_18f1c106805a76::t_fcc08fa33cca89 37-39,131-141
+internal/remote/mux.go
+  s_18f1c106805a76::t_1b7a6b85c81d51 67,126-128
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "eaf8e17569a5c95390a30b2ae01c3e129d97a2c6",
+  "prompts": {},
+  "sessions": {
+    "s_18f1c106805a76": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "87e4db45-66e0-4b27-8e39-a5dbbe1efb9d",
+        "model": "claude-fable-5-2"
+      },
+      "human_author": "Djalma Araujo <djalma@nossomos.cc>"
+    }
+  }
+}
