@@ -1,0 +1,51 @@
+SURFACE.txt
+  s_18f1c106805a76::t_fe45aaebae82c2 84,86-89
+docs/how-it-works/serving-an-operator.md
+  s_18f1c106805a76::t_5759c2d2157faf 1-67
+docs/index.md
+  s_18f1c106805a76::t_d2f11450954845 175-176
+docs/reference/commands.md
+  s_18f1c106805a76::t_5933a3ea37550f 1215-1302
+internal/commands/logging.go
+  s_18f1c106805a76::t_ced1a73f448e35 53-54
+internal/commands/root.go
+  s_18f1c106805a76::t_88e2545f3325f4 165
+internal/commands/serve.go
+  s_18f1c106805a76::t_8ada8943f00c7f 1-208
+internal/commands/serve_test.go
+  s_18f1c106805a76::t_f64e87e92d99a7 1-203
+internal/commands/session_control.go
+  s_18f1c106805a76::t_85f4a0827494c1 1-161
+internal/commands/session_control_test.go
+  s_18f1c106805a76::t_0e2ec0e2057717 1-156
+internal/commands/sessions.go
+  s_18f1c106805a76::t_4f059cfa7a9036 82
+internal/commands/workspaces.go
+  s_18f1c106805a76::t_2b25e25728836e 156-167,179
+internal/serve/serve.go
+  s_18f1c106805a76::t_2f09009f738fa0 1-309
+internal/serve/serve_test.go
+  s_18f1c106805a76::t_f315ed265c2e42 1-326
+internal/sessions/control.go
+  s_18f1c106805a76::t_4f5b55a2fbc99b 1-168
+internal/sessions/control_test.go
+  s_18f1c106805a76::t_e8f800c40e8f1e 1-146
+internal/sessions/control_tmux_test.go
+  s_18f1c106805a76::t_ec58e81b5490cc 1-112
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "3ef947a417f2b8b65d6c273ca8a45a2c2a1d9aa0",
+  "prompts": {},
+  "sessions": {
+    "s_18f1c106805a76": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "87e4db45-66e0-4b27-8e39-a5dbbe1efb9d",
+        "model": "claude-fable-5-2"
+      },
+      "human_author": "Djalma Araujo <djalma@nossomos.cc>"
+    }
+  }
+}
