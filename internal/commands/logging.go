@@ -50,6 +50,8 @@ var loggedCommands = map[string]bool{
 	"credentials push":        true,
 	"secrets set":             true,
 	"secrets rm":              true,
+	"sessions new":            true,
+	"sessions kill":           true,
 	"workspaces new":          true,
 	"workspaces rm":           true,
 	"workspaces destroy":      true,

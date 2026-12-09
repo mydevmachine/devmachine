@@ -1212,6 +1212,94 @@ reads, and its shape is stable:
 See [session indicators](../how-it-works/session-indicators.md) for how
 `busy` and `attention` are decided.
 
+### sessions new, send, screen, kill
+
+```
+devmachine sessions new <workspace> <name> [--dir folder] [--command text]
+devmachine sessions send <workspace> <name> <text | -> [--no-enter]
+devmachine sessions screen <workspace> <name> [--lines n]
+devmachine sessions kill <workspace> <name>
+```
+
+These drive a session without opening it, so a script or another program can
+do what you do at the keyboard.
+
+- `new` starts a detached session. `--dir` is the folder it starts in, the
+  account's home when left out; `~` is the workspace's home. `--command` is
+  typed into the new session and sent, for example `--command claude`. A name
+  that is already a session is refused.
+- `send` types the text and presses Return. A text of `-` is read from
+  standard input, which suits a long prompt. `--no-enter` types the text and
+  leaves it unsent.
+- `screen` prints what the session shows, reaching 300 lines back. `--lines`
+  changes how far, up to 5000. With `--format json` the answer is
+  `{"workspace", "name", "screen"}`.
+- `kill` ends the session and every program in it.
+
+A session name holds only letters, digits, `_` and `-`. A name is matched
+whole: `web` never reaches `web-2`.
+
+What you send is typed into whatever the session is running. In a shell it
+runs as a command in that workspace, so `send` can do there what `run
+--workspace` can.
+
+## serve
+
+```
+devmachine serve [--listen 127.0.0.1:7433] [--token-file path] [--allow-login login]...
+```
+
+Answers the read and session commands over HTTP, as JSON. It runs on a
+computer that holds your configuration and can log in to the machines, so a
+phone or another program can reach them while your own computer is off. See
+[serving an operator](../how-it-works/serving-an-operator.md) for where to
+run it and what protects it.
+
+It refuses to start unless all of this holds:
+
+- The address is a loopback one. Publish the port inside your tailnet with
+  `tailscale serve`; `serve` itself never listens where another computer can
+  reach it.
+- There is a token of at least 32 characters, in `--token-file` or in
+  `DEVMACHINE_SERVE_TOKEN`. The file must be readable only by its owner.
+  `openssl rand -hex 32` makes one.
+
+Every call carries `Authorization: Bearer <token>`. `--allow-login` limits
+the answer to the tailnet logins you name, as `tailscale serve` reports the
+caller, and can repeat.
+
+| Call | Answers |
+| --- | --- |
+| `GET /v1/health` | `{"ok": true, "version"}` |
+| `GET /v1/machines` | `{"machines"}`, as `machines list --format json` |
+| `GET /v1/workspaces` | `{"workspaces"}`, as `workspaces list --format json` |
+| `GET /v1/sessions?workspace=name` | `{"workspaces"}`, as `sessions --json`; `workspace` can repeat |
+| `GET /v1/machines/{machine}/stats` | as `stats --format json` |
+| `POST /v1/workspaces/{workspace}/sessions` | starts a session; body `{"name", "directory", "command"}` |
+| `POST /v1/workspaces/{workspace}/sessions/{name}/input` | types into it; body `{"text", "submit"}`, `submit` true when left out |
+| `GET /v1/workspaces/{workspace}/sessions/{name}/screen?lines=n` | `{"workspace", "name", "screen"}` |
+| `DELETE /v1/workspaces/{workspace}/sessions/{name}` | ends it |
+
+A call that fails answers `{"error": {"kind", "message"}}`:
+
+| Status | `kind` | Meaning |
+| --- | --- | --- |
+| 400 | `bad-request`, `bad-name` | the body or the session name is not what the call reads |
+| 401 | `unauthorized` | no token, or the wrong one |
+| 403 | `forbidden` | the tailnet login is not one `--allow-login` names |
+| 404 | `not-configured`, `session-not-found` | no such machine, workspace or session |
+| 409 | `session-exists` | the name is already a session |
+| 502 | `machine-error` | the machine could not be reached or refused |
+| 504 | `timeout` | the machine did not answer in 30 seconds |
+
+It reads the configuration again on each call, so a change to it needs no
+restart. It writes one line per call to standard error: the time, the method,
+the path, the status, how long it took and the caller's tailnet login. It
+never writes a body, a query or the token.
+
+It answers nothing that changes how a machine is set up: there is no call for
+`sync`, `expose`, `dns`, `credentials` or `run`.
+
 ## scheduled
 
 ```

@@ -153,6 +153,18 @@ type workspaceRow struct {
 	Credentials map[string]string `json:"credentials"`
 }
 
+func workspaceRows(cfg config.Config) []workspaceRow {
+	rows := make([]workspaceRow, 0, len(cfg.Workspaces))
+	for _, w := range cfg.Workspaces {
+		rows = append(rows, workspaceRow{
+			Name: w.Name, Machine: machineNameOf(cfg, w), User: w.LinuxUser(),
+			Packages: onOrNone(w.Packages), Settings: w.Settings,
+			Credentials: credentialsOrNone(w.Credentials),
+		})
+	}
+	return rows
+}
+
 func newWorkspacesListCmd(opts *options) *cobra.Command {
 	return &cobra.Command{
 		Use:   "list",
@@ -164,14 +176,7 @@ func newWorkspacesListCmd(opts *options) *cobra.Command {
 				return err
 			}
 
-			rows := make([]workspaceRow, 0, len(cfg.Workspaces))
-			for _, w := range cfg.Workspaces {
-				rows = append(rows, workspaceRow{
-					Name: w.Name, Machine: machineNameOf(cfg, w), User: w.LinuxUser(),
-					Packages: onOrNone(w.Packages), Settings: w.Settings,
-					Credentials: credentialsOrNone(w.Credentials),
-				})
-			}
+			rows := workspaceRows(cfg)
 
 			if opts.format == formatJSON {
 				return writeJSON(cmd.OutOrStdout(), struct {

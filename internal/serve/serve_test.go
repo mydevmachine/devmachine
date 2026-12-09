@@ -1,0 +1,326 @@
+package serve
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"net"
+	"net/http"
+	"net/http/httptest"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/mydevmachine/devmachine/internal/sessions"
+)
+
+const token = "0123456789abcdef0123456789abcdef"
+
+type fakeBackend struct {
+	err      error
+	created  sessions.CreateRequest
+	sentText string
+	submit   bool
+	lines    int
+	asked    []string
+	killed   string
+}
+
+func (f *fakeBackend) Machines(context.Context) (any, error)   { return []string{"main"}, f.err }
+func (f *fakeBackend) Workspaces(context.Context) (any, error) { return []string{"alice"}, f.err }
+func (f *fakeBackend) Sessions(_ context.Context, ws []string) (any, error) {
+	f.asked = ws
+	return []string{}, f.err
+}
+func (f *fakeBackend) Stats(_ context.Context, m string) (any, error) {
+	return map[string]any{"machine": m}, f.err
+}
+func (f *fakeBackend) CreateSession(_ context.Context, _ string, r sessions.CreateRequest) error {
+	f.created = r
+	return f.err
+}
+func (f *fakeBackend) Send(_ context.Context, _, _, text string, submit bool) error {
+	f.sentText, f.submit = text, submit
+	return f.err
+}
+func (f *fakeBackend) Screen(_ context.Context, _, _ string, lines int) (string, error) {
+	f.lines = lines
+	return "$ ls", f.err
+}
+func (f *fakeBackend) Kill(_ context.Context, ws, name string) error {
+	f.killed = ws + "/" + name
+	return f.err
+}
+
+func call(t *testing.T, h http.Handler, method, path, body string, headers map[string]string) (int, map[string]any) {
+	t.Helper()
+	req := httptest.NewRequest(method, path, strings.NewReader(body))
+	req.Header.Set("Authorization", "Bearer "+token)
+	for k, v := range headers {
+		req.Header.Set(k, v)
+	}
+	rec := httptest.NewRecorder()
+	h.ServeHTTP(rec, req)
+	var got map[string]any
+	if err := json.Unmarshal(rec.Body.Bytes(), &got); err != nil {
+		t.Fatalf("%s %s answered no JSON: %q", method, path, rec.Body.String())
+	}
+	return rec.Code, got
+}
+
+func kind(body map[string]any) string {
+	e, _ := body["error"].(map[string]any)
+	k, _ := e["kind"].(string)
+	return k
+}
+
+func TestNoTokenOrAWrongOneIsRefused(t *testing.T) {
+	h := Handler(&fakeBackend{}, Options{Token: token})
+	for _, auth := range []string{"", "Bearer nope", token, "Basic " + token} {
+		code, body := call(t, h, "GET", "/v1/machines", "", map[string]string{"Authorization": auth})
+		if code != http.StatusUnauthorized || kind(body) != "unauthorized" {
+			t.Fatalf("%q: got %d %v", auth, code, body)
+		}
+	}
+}
+
+func TestEvenHealthNeedsTheToken(t *testing.T) {
+	h := Handler(&fakeBackend{}, Options{Token: token, Version: "1.2.3"})
+	if code, _ := call(t, h, "GET", "/v1/health", "", map[string]string{"Authorization": ""}); code != http.StatusUnauthorized {
+		t.Fatalf("got %d", code)
+	}
+	code, body := call(t, h, "GET", "/v1/health", "", nil)
+	if code != http.StatusOK || body["version"] != "1.2.3" {
+		t.Fatalf("got %d %v", code, body)
+	}
+}
+
+func TestOnlyTheAllowedTailnetLoginsAreAnswered(t *testing.T) {
+	h := Handler(&fakeBackend{}, Options{Token: token, Logins: []string{"alice@example.com"}})
+	for login, want := range map[string]int{
+		"":                  http.StatusForbidden,
+		"bob@example.com":   http.StatusForbidden,
+		"Alice@Example.com": http.StatusOK,
+	} {
+		code, _ := call(t, h, "GET", "/v1/machines", "", map[string]string{"Tailscale-User-Login": login})
+		if code != want {
+			t.Fatalf("%q: got %d, want %d", login, code, want)
+		}
+	}
+}
+
+func TestTheReadCallsAnswerUnderTheirOwnKey(t *testing.T) {
+	b := &fakeBackend{}
+	h := Handler(b, Options{Token: token})
+	for path, key := range map[string]string{
+		"/v1/machines": "machines", "/v1/workspaces": "workspaces", "/v1/sessions?workspace=alice&workspace=bob": "workspaces",
+	} {
+		code, body := call(t, h, "GET", path, "", nil)
+		if _, ok := body[key]; code != http.StatusOK || !ok {
+			t.Fatalf("%s: got %d %v", path, code, body)
+		}
+	}
+	if fmt.Sprint(b.asked) != "[alice bob]" {
+		t.Fatalf("the workspace filter was lost: %v", b.asked)
+	}
+	code, body := call(t, h, "GET", "/v1/machines/main/stats", "", nil)
+	if code != http.StatusOK || body["machine"] != "main" {
+		t.Fatalf("got %d %v", code, body)
+	}
+}
+
+func TestCreatingASessionPassesTheFolderAndCommand(t *testing.T) {
+	b := &fakeBackend{}
+	h := Handler(b, Options{Token: token})
+	code, body := call(t, h, "POST", "/v1/workspaces/alice/sessions",
+		`{"name":"checkout","directory":"~/dev/acme-web","command":"claude"}`, nil)
+	if code != http.StatusCreated || body["name"] != "checkout" || body["workspace"] != "alice" {
+		t.Fatalf("got %d %v", code, body)
+	}
+	want := sessions.CreateRequest{Name: "checkout", Directory: "~/dev/acme-web", Command: "claude"}
+	if b.created != want {
+		t.Fatalf("got %+v", b.created)
+	}
+}
+
+func TestInputSubmitsUnlessToldNotTo(t *testing.T) {
+	b := &fakeBackend{}
+	h := Handler(b, Options{Token: token})
+	if code, _ := call(t, h, "POST", "/v1/workspaces/alice/sessions/checkout/input", `{"text":"go on"}`, nil); code != http.StatusOK {
+		t.Fatalf("got %d", code)
+	}
+	if b.sentText != "go on" || !b.submit {
+		t.Fatalf("got %q submit=%v", b.sentText, b.submit)
+	}
+	call(t, h, "POST", "/v1/workspaces/alice/sessions/checkout/input", `{"text":"x","submit":false}`, nil)
+	if b.submit {
+		t.Fatal("Return was pressed against the request")
+	}
+}
+
+func TestScreenReadsTheLinesAsked(t *testing.T) {
+	b := &fakeBackend{}
+	h := Handler(b, Options{Token: token})
+	code, body := call(t, h, "GET", "/v1/workspaces/alice/sessions/checkout/screen?lines=40", "", nil)
+	if code != http.StatusOK || body["screen"] != "$ ls" || b.lines != 40 {
+		t.Fatalf("got %d %v lines=%d", code, body, b.lines)
+	}
+	for _, bad := range []string{"0", "-3", "many"} {
+		code, body := call(t, h, "GET", "/v1/workspaces/alice/sessions/checkout/screen?lines="+bad, "", nil)
+		if code != http.StatusBadRequest || kind(body) != "bad-request" {
+			t.Fatalf("%q: got %d %v", bad, code, body)
+		}
+	}
+}
+
+func TestANameThatIsNotPlainNeverReachesTheBackend(t *testing.T) {
+	b := &fakeBackend{}
+	h := Handler(b, Options{Token: token})
+	for _, c := range [][3]string{
+		{"POST", "/v1/workspaces/alice/sessions", `{"name":"a b"}`},
+		{"DELETE", "/v1/workspaces/alice/sessions/a.b", ""},
+		{"GET", "/v1/workspaces/alice/sessions/a%20b/screen", ""},
+		{"POST", "/v1/workspaces/alice/sessions/a;b/input", `{"text":"x"}`},
+	} {
+		code, body := call(t, h, c[0], c[1], c[2], nil)
+		if code != http.StatusBadRequest || kind(body) != "bad-name" {
+			t.Fatalf("%s %s: got %d %v", c[0], c[1], code, body)
+		}
+	}
+	if b.killed != "" || b.sentText != "" || b.created.Name != "" {
+		t.Fatalf("the backend was reached: %+v", b)
+	}
+}
+
+func TestDeleteEndsTheSession(t *testing.T) {
+	b := &fakeBackend{}
+	h := Handler(b, Options{Token: token})
+	if code, _ := call(t, h, "DELETE", "/v1/workspaces/alice/sessions/checkout", "", nil); code != http.StatusOK {
+		t.Fatalf("got %d", code)
+	}
+	if b.killed != "alice/checkout" {
+		t.Fatalf("got %q", b.killed)
+	}
+}
+
+func TestABodyThatIsNotTheCallsJSONIsRefused(t *testing.T) {
+	h := Handler(&fakeBackend{}, Options{Token: token})
+	for _, body := range []string{"", "{", `{"name":"a","sudo":true}`} {
+		code, got := call(t, h, "POST", "/v1/workspaces/alice/sessions", body, nil)
+		if code != http.StatusBadRequest || kind(got) != "bad-request" {
+			t.Fatalf("%q: got %d %v", body, code, got)
+		}
+	}
+	big := `{"text":"` + strings.Repeat("a", maxBody+1) + `"}`
+	if code, _ := call(t, h, "POST", "/v1/workspaces/alice/sessions/checkout/input", big, nil); code != http.StatusBadRequest {
+		t.Fatalf("a body over the limit got %d", code)
+	}
+}
+
+func TestEachFailureHasItsOwnStatusAndKind(t *testing.T) {
+	cases := []struct {
+		err  error
+		code int
+		kind string
+	}{
+		{fmt.Errorf("workspace %q: %w", "carol", ErrUnknown), http.StatusNotFound, "not-configured"},
+		{sessions.ErrNotFound, http.StatusNotFound, "session-not-found"},
+		{sessions.ErrExists, http.StatusConflict, "session-exists"},
+		{sessions.ErrBadName, http.StatusBadRequest, "bad-name"},
+		{context.DeadlineExceeded, http.StatusGatewayTimeout, "timeout"},
+		{errors.New("no address answered"), http.StatusBadGateway, "machine-error"},
+	}
+	for _, c := range cases {
+		h := Handler(&fakeBackend{err: c.err}, Options{Token: token})
+		code, body := call(t, h, "DELETE", "/v1/workspaces/alice/sessions/checkout", "", nil)
+		if code != c.code || kind(body) != c.kind {
+			t.Fatalf("%v: got %d %v", c.err, code, body)
+		}
+	}
+}
+
+func TestAnUnknownPathOrMethodIsNotAnswered(t *testing.T) {
+	h := Handler(&fakeBackend{}, Options{Token: token})
+	for _, c := range [][2]string{{"GET", "/v1/sync"}, {"POST", "/v1/machines"}, {"GET", "/"}} {
+		req := httptest.NewRequest(c[0], c[1], nil)
+		req.Header.Set("Authorization", "Bearer "+token)
+		rec := httptest.NewRecorder()
+		h.ServeHTTP(rec, req)
+		if rec.Code != http.StatusNotFound && rec.Code != http.StatusMethodNotAllowed {
+			t.Fatalf("%s %s: got %d", c[0], c[1], rec.Code)
+		}
+	}
+}
+
+func TestTheLogNamesTheCallAndTheCallerButNeverTheTokenOrBody(t *testing.T) {
+	var log bytes.Buffer
+	h := Handler(&fakeBackend{}, Options{Token: token, Log: &log})
+	call(t, h, "POST", "/v1/workspaces/alice/sessions/checkout/input?x=secretquery", `{"text":"secretbody"}`,
+		map[string]string{"Tailscale-User-Login": "alice@example.com"})
+	call(t, h, "GET", "/v1/machines", "", map[string]string{"Authorization": "Bearer wrong"})
+	got := log.String()
+	for _, want := range []string{`POST "/v1/workspaces/alice/sessions/checkout/input" 200`, `"alice@example.com"`, `GET "/v1/machines" 401`} {
+		if !strings.Contains(got, want) {
+			t.Fatalf("log lacks %q:\n%s", want, got)
+		}
+	}
+	for _, never := range []string{token, "secretbody", "secretquery", "wrong"} {
+		if strings.Contains(got, never) {
+			t.Fatalf("log holds %q:\n%s", never, got)
+		}
+	}
+}
+
+func TestOnlyALoopbackAddressIsAccepted(t *testing.T) {
+	for _, ok := range []string{"127.0.0.1:7433", "localhost:7433", "[::1]:7433"} {
+		if err := CheckLoopback(ok); err != nil {
+			t.Fatalf("%s: %v", ok, err)
+		}
+	}
+	for _, bad := range []string{"0.0.0.0:7433", ":7433", "100.64.0.5:7433", "203.0.113.10:80", "nonsense"} {
+		if err := CheckLoopback(bad); err == nil {
+			t.Fatalf("%s was accepted", bad)
+		}
+	}
+}
+
+func TestAShortTokenIsRefused(t *testing.T) {
+	if err := CheckToken("short"); err == nil {
+		t.Fatal("a short token was accepted")
+	}
+	if err := CheckToken(token); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestRunServesUntilTheContextEnds(t *testing.T) {
+	l, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	done := make(chan error, 1)
+	go func() { done <- Run(ctx, l, Handler(&fakeBackend{}, Options{Token: token})) }()
+
+	req, _ := http.NewRequest("GET", "http://"+l.Addr().String()+"/v1/health", nil)
+	req.Header.Set("Authorization", "Bearer "+token)
+	res, err := http.DefaultClient.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_ = res.Body.Close()
+	if res.StatusCode != http.StatusOK {
+		t.Fatalf("got %d", res.StatusCode)
+	}
+	cancel()
+	select {
+	case err := <-done:
+		if err != nil {
+			t.Fatal(err)
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("the server did not stop")
+	}
+}
