@@ -270,3 +270,51 @@ func TestServeWithAGateAsksOnlyForTheGatesCommandsWithItsOwnKey(t *testing.T) {
 		t.Fatalf("a folder with a line break: %d %v", code, body)
 	}
 }
+
+func TestRemoteTokenMakesShowsOnceListsAndTakesAway(t *testing.T) {
+	file := filepath.Join(t.TempDir(), "sub", "tokens")
+	out, err := execute(t, "--format", "json", "remote", "token", "add", "phone", "--token-file", file)
+	if err != nil {
+		t.Fatal(err, out)
+	}
+	var made struct{ Name, Token string }
+	if err := json.Unmarshal([]byte(out), &made); err != nil || made.Name != "phone" || len(made.Token) != 64 {
+		t.Fatalf("got %q (%v)", out, err)
+	}
+	if raw, _ := os.ReadFile(file); strings.Contains(string(raw), made.Token) {
+		t.Fatal("the file keeps the token in the clear")
+	}
+	if _, err := execute(t, "remote", "token", "add", "phone", "--token-file", file); err == nil ||
+		!strings.Contains(err.Error(), "already has a token") {
+		t.Fatalf("got %v", err)
+	}
+	if out, err := execute(t, "remote", "token", "add", "agent", "--token-file", file); err != nil ||
+		!strings.Contains(out, "only time the token for agent is shown") {
+		t.Fatalf("got %q (%v)", out, err)
+	}
+	out, err = execute(t, "remote", "token", "list", "--token-file", file)
+	if err != nil || out != "phone\nagent\n" {
+		t.Fatalf("list: %q (%v)", out, err)
+	}
+	if out, err := execute(t, "remote", "token", "rm", "phone", "--token-file", file); err != nil ||
+		!strings.Contains(out, "phone can no longer call") {
+		t.Fatalf("rm: %q (%v)", out, err)
+	}
+	if _, err := execute(t, "remote", "token", "rm", "phone", "--token-file", file); err == nil {
+		t.Fatal("a client was taken away twice")
+	}
+	if _, err := execute(t, "remote", "token", "list"); err == nil {
+		t.Fatal("the token file was not asked for")
+	}
+}
+
+func TestServeStartsWithNoConfigurationAndSaysSoOnEachCall(t *testing.T) {
+	call := serving(t, t.TempDir())
+	code, body := call("GET", "/v1/workspaces", "")
+	if e, _ := body["error"].(map[string]any); code != 503 || e["kind"] != "no-configuration" {
+		t.Fatalf("got %d %v", code, body)
+	}
+	if code, _ := call("GET", "/v1/health", ""); code != 200 {
+		t.Fatalf("health: %d", code)
+	}
+}

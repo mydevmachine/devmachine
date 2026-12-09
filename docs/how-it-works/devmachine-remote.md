@@ -42,7 +42,9 @@ There are four layers, and each one alone would stop a stranger.
    `403`. This is safe because of the first layer: only a program on the same
    computer could forge that header.
 4. **Every call carries a token.** Without it the answer is `401`, including
-   for `/v1/health`.
+   for `/v1/health`. Each client has a token of its own, so a lost phone is
+   one `remote token rm` and the others keep working. The Remote keeps only a
+   hash of each token, so reading its disk does not give a token back.
 
 The transport is HTTP because the callers are a phone app and agents, which
 speak it natively. Another protocol would not be safer: the tailnet already

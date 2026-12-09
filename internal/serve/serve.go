@@ -4,7 +4,6 @@ package serve
 
 import (
 	"context"
-	"crypto/subtle"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -33,6 +32,9 @@ const (
 // configuration does not have.
 var ErrUnknown = errors.New("not in the configuration")
 
+// ErrNoConfiguration means the server has no configuration it can read yet.
+var ErrNoConfiguration = errors.New("the server has no usable configuration")
+
 // ErrUnavailable means the server is run in a way that leaves this call out.
 var ErrUnavailable = errors.New("not available here")
 
@@ -53,7 +55,9 @@ type Backend interface {
 
 // Options is how a server is guarded.
 type Options struct {
-	Token string
+	// Clients are the programs allowed to call. It is asked on every
+	// request, so a token made or taken away needs no restart.
+	Clients func() ([]Client, error)
 	// Logins, when not empty, are the only tailnet logins answered.
 	Logins []string
 	// Timeout bounds one request's work on a machine.
@@ -220,18 +224,36 @@ func named(next http.Handler) http.Handler {
 
 func guarded(o Options, next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		clients, err := o.Clients()
+		if err != nil {
+			// What is wrong with the token file is for the log, not the caller.
+			note(r, "token file: "+err.Error())
+			problem(w, http.StatusServiceUnavailable, "unavailable", "the server cannot read its tokens")
+			return
+		}
 		given, ok := strings.CutPrefix(r.Header.Get("Authorization"), "Bearer ")
-		if !ok || subtle.ConstantTimeCompare([]byte(given), []byte(o.Token)) != 1 {
+		name, known := who(clients, given)
+		if !ok || !known {
 			w.Header().Set("WWW-Authenticate", "Bearer")
 			problem(w, http.StatusUnauthorized, "unauthorized", "send the token as `Authorization: Bearer <token>`")
 			return
 		}
+		note(r, name)
 		if len(o.Logins) > 0 && !allowed(o.Logins, r.Header.Get(identityHeader)) {
 			problem(w, http.StatusForbidden, "forbidden", "this tailnet login is not allowed here")
 			return
 		}
 		next.ServeHTTP(w, r)
 	})
+}
+
+type clientKey struct{}
+
+// note leaves, for the log line, which client called.
+func note(r *http.Request, client string) {
+	if p, ok := r.Context().Value(clientKey{}).(*string); ok {
+		*p = client
+	}
 }
 
 func allowed(logins []string, login string) bool {
@@ -273,15 +295,17 @@ func logged(o Options, next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		start := time.Now()
 		sw := &statusWriter{ResponseWriter: w, status: http.StatusOK}
-		next.ServeHTTP(sw, r)
-		who := r.Header.Get(identityHeader)
-		if who == "" {
-			who = "-"
+		client := "-"
+		next.ServeHTTP(sw, r.WithContext(context.WithValue(r.Context(), clientKey{}, &client)))
+		login := r.Header.Get(identityHeader)
+		if login == "" {
+			login = "-"
 		}
 		// The path names machines, workspaces and sessions; the query is left
 		// out and a body is never read here.
-		fmt.Fprintf(o.Log, "%s %s %s %d %s %s\n", start.UTC().Format(time.RFC3339), r.Method,
-			strconv.Quote(r.URL.Path), sw.status, time.Since(start).Round(time.Millisecond), strconv.Quote(who))
+		fmt.Fprintf(o.Log, "%s %s %s %d %s %s %s\n", start.UTC().Format(time.RFC3339), r.Method,
+			strconv.Quote(r.URL.Path), sw.status, time.Since(start).Round(time.Millisecond),
+			strconv.Quote(client), strconv.Quote(login))
 	})
 }
 
@@ -307,6 +331,8 @@ func fail(w http.ResponseWriter, err error) {
 	switch {
 	case errors.Is(err, ErrUnknown):
 		problem(w, http.StatusNotFound, "not-configured", err.Error())
+	case errors.Is(err, ErrNoConfiguration):
+		problem(w, http.StatusServiceUnavailable, "no-configuration", err.Error())
 	case errors.Is(err, ErrUnavailable):
 		problem(w, http.StatusNotImplemented, "unavailable", err.Error())
 	case errors.Is(err, sessions.ErrBadKey):

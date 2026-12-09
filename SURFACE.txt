@@ -65,6 +65,10 @@ devmachine packages update
 devmachine packages validate
 devmachine remote
 devmachine remote serve
+devmachine remote token
+devmachine remote token add
+devmachine remote token list
+devmachine remote token rm
 devmachine resolve
 devmachine run
 devmachine scheduled

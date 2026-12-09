@@ -9,6 +9,7 @@ import (
 	"net"
 	"net/http"
 	"net/http/httptest"
+	"os"
 	"strings"
 	"testing"
 	"time"
@@ -89,7 +90,7 @@ func kind(body map[string]any) string {
 }
 
 func TestNoTokenOrAWrongOneIsRefused(t *testing.T) {
-	h := Handler(&fakeBackend{}, Options{Token: token})
+	h := Handler(&fakeBackend{}, Options{Clients: OneToken(token)})
 	for _, auth := range []string{"", "Bearer nope", token, "Basic " + token} {
 		code, body := call(t, h, "GET", "/v1/machines", "", map[string]string{"Authorization": auth})
 		if code != http.StatusUnauthorized || kind(body) != "unauthorized" {
@@ -99,7 +100,7 @@ func TestNoTokenOrAWrongOneIsRefused(t *testing.T) {
 }
 
 func TestEvenHealthNeedsTheToken(t *testing.T) {
-	h := Handler(&fakeBackend{}, Options{Token: token, Version: "1.2.3"})
+	h := Handler(&fakeBackend{}, Options{Clients: OneToken(token), Version: "1.2.3"})
 	if code, _ := call(t, h, "GET", "/v1/health", "", map[string]string{"Authorization": ""}); code != http.StatusUnauthorized {
 		t.Fatalf("got %d", code)
 	}
@@ -110,7 +111,7 @@ func TestEvenHealthNeedsTheToken(t *testing.T) {
 }
 
 func TestOnlyTheAllowedTailnetLoginsAreAnswered(t *testing.T) {
-	h := Handler(&fakeBackend{}, Options{Token: token, Logins: []string{"alice@example.com"}})
+	h := Handler(&fakeBackend{}, Options{Clients: OneToken(token), Logins: []string{"alice@example.com"}})
 	for login, want := range map[string]int{
 		"":                  http.StatusForbidden,
 		"bob@example.com":   http.StatusForbidden,
@@ -125,7 +126,7 @@ func TestOnlyTheAllowedTailnetLoginsAreAnswered(t *testing.T) {
 
 func TestTheReadCallsAnswerUnderTheirOwnKey(t *testing.T) {
 	b := &fakeBackend{}
-	h := Handler(b, Options{Token: token})
+	h := Handler(b, Options{Clients: OneToken(token)})
 	for path, key := range map[string]string{
 		"/v1/machines": "machines", "/v1/workspaces": "workspaces", "/v1/sessions?workspace=alice&workspace=bob": "workspaces",
 	} {
@@ -145,7 +146,7 @@ func TestTheReadCallsAnswerUnderTheirOwnKey(t *testing.T) {
 
 func TestCreatingASessionPassesTheFolderAndCommand(t *testing.T) {
 	b := &fakeBackend{}
-	h := Handler(b, Options{Token: token})
+	h := Handler(b, Options{Clients: OneToken(token)})
 	code, body := call(t, h, "POST", "/v1/workspaces/alice/sessions",
 		`{"name":"checkout","directory":"~/dev/acme-web","command":"claude"}`, nil)
 	if code != http.StatusCreated || body["name"] != "checkout" || body["workspace"] != "alice" {
@@ -159,7 +160,7 @@ func TestCreatingASessionPassesTheFolderAndCommand(t *testing.T) {
 
 func TestInputSubmitsUnlessToldNotTo(t *testing.T) {
 	b := &fakeBackend{}
-	h := Handler(b, Options{Token: token})
+	h := Handler(b, Options{Clients: OneToken(token)})
 	if code, _ := call(t, h, "POST", "/v1/workspaces/alice/sessions/checkout/input", `{"text":"go on"}`, nil); code != http.StatusOK {
 		t.Fatalf("got %d", code)
 	}
@@ -174,7 +175,7 @@ func TestInputSubmitsUnlessToldNotTo(t *testing.T) {
 
 func TestScreenReadsTheLinesAsked(t *testing.T) {
 	b := &fakeBackend{}
-	h := Handler(b, Options{Token: token})
+	h := Handler(b, Options{Clients: OneToken(token)})
 	code, body := call(t, h, "GET", "/v1/workspaces/alice/sessions/checkout/screen?lines=40", "", nil)
 	if code != http.StatusOK || body["screen"] != "$ ls" || b.lines != 40 {
 		t.Fatalf("got %d %v lines=%d", code, body, b.lines)
@@ -189,7 +190,7 @@ func TestScreenReadsTheLinesAsked(t *testing.T) {
 
 func TestANameThatIsNotPlainNeverReachesTheBackend(t *testing.T) {
 	b := &fakeBackend{}
-	h := Handler(b, Options{Token: token})
+	h := Handler(b, Options{Clients: OneToken(token)})
 	for _, c := range [][3]string{
 		{"POST", "/v1/workspaces/alice/sessions", `{"name":"a b"}`},
 		{"DELETE", "/v1/workspaces/alice/sessions/a.b", ""},
@@ -208,7 +209,7 @@ func TestANameThatIsNotPlainNeverReachesTheBackend(t *testing.T) {
 
 func TestDeleteEndsTheSession(t *testing.T) {
 	b := &fakeBackend{}
-	h := Handler(b, Options{Token: token})
+	h := Handler(b, Options{Clients: OneToken(token)})
 	if code, _ := call(t, h, "DELETE", "/v1/workspaces/alice/sessions/checkout", "", nil); code != http.StatusOK {
 		t.Fatalf("got %d", code)
 	}
@@ -218,7 +219,7 @@ func TestDeleteEndsTheSession(t *testing.T) {
 }
 
 func TestABodyThatIsNotTheCallsJSONIsRefused(t *testing.T) {
-	h := Handler(&fakeBackend{}, Options{Token: token})
+	h := Handler(&fakeBackend{}, Options{Clients: OneToken(token)})
 	for _, body := range []string{"", "{", `{"name":"a","sudo":true}`} {
 		code, got := call(t, h, "POST", "/v1/workspaces/alice/sessions", body, nil)
 		if code != http.StatusBadRequest || kind(got) != "bad-request" {
@@ -245,7 +246,7 @@ func TestEachFailureHasItsOwnStatusAndKind(t *testing.T) {
 		{errors.New("no address answered"), http.StatusBadGateway, "machine-error"},
 	}
 	for _, c := range cases {
-		h := Handler(&fakeBackend{err: c.err}, Options{Token: token})
+		h := Handler(&fakeBackend{err: c.err}, Options{Clients: OneToken(token)})
 		code, body := call(t, h, "DELETE", "/v1/workspaces/alice/sessions/checkout", "", nil)
 		if code != c.code || kind(body) != c.kind {
 			t.Fatalf("%v: got %d %v", c.err, code, body)
@@ -254,7 +255,7 @@ func TestEachFailureHasItsOwnStatusAndKind(t *testing.T) {
 }
 
 func TestAnUnknownPathOrMethodIsNotAnswered(t *testing.T) {
-	h := Handler(&fakeBackend{}, Options{Token: token})
+	h := Handler(&fakeBackend{}, Options{Clients: OneToken(token)})
 	for _, c := range [][2]string{{"GET", "/v1/sync"}, {"POST", "/v1/machines"}, {"GET", "/"}} {
 		req := httptest.NewRequest(c[0], c[1], nil)
 		req.Header.Set("Authorization", "Bearer "+token)
@@ -268,7 +269,7 @@ func TestAnUnknownPathOrMethodIsNotAnswered(t *testing.T) {
 
 func TestTheLogNamesTheCallAndTheCallerButNeverTheTokenOrBody(t *testing.T) {
 	var log bytes.Buffer
-	h := Handler(&fakeBackend{}, Options{Token: token, Log: &log})
+	h := Handler(&fakeBackend{}, Options{Clients: OneToken(token), Log: &log})
 	call(t, h, "POST", "/v1/workspaces/alice/sessions/checkout/input?x=secretquery", `{"text":"secretbody"}`,
 		map[string]string{"Tailscale-User-Login": "alice@example.com"})
 	call(t, h, "GET", "/v1/machines", "", map[string]string{"Authorization": "Bearer wrong"})
@@ -314,7 +315,7 @@ func TestRunServesUntilTheContextEnds(t *testing.T) {
 	}
 	ctx, cancel := context.WithCancel(context.Background())
 	done := make(chan error, 1)
-	go func() { done <- Run(ctx, l, Handler(&fakeBackend{}, Options{Token: token})) }()
+	go func() { done <- Run(ctx, l, Handler(&fakeBackend{}, Options{Clients: OneToken(token)})) }()
 
 	req, _ := http.NewRequest("GET", "http://"+l.Addr().String()+"/v1/health", nil)
 	req.Header.Set("Authorization", "Bearer "+token)
@@ -339,7 +340,7 @@ func TestRunServesUntilTheContextEnds(t *testing.T) {
 
 func TestInputPressesKeysInPlaceOfText(t *testing.T) {
 	b := &fakeBackend{}
-	h := Handler(b, Options{Token: token})
+	h := Handler(b, Options{Clients: OneToken(token)})
 	if code, _ := call(t, h, "POST", "/v1/workspaces/alice/sessions/checkout/input", `{"keys":["Escape","C-c"]}`, nil); code != http.StatusOK {
 		t.Fatalf("got %d", code)
 	}
@@ -356,7 +357,7 @@ func TestInputPressesKeysInPlaceOfText(t *testing.T) {
 	if code, _ := call(t, h, "POST", "/v1/workspaces/alice/sessions/checkout/input", `{"text":""}`, nil); code != http.StatusOK {
 		t.Fatalf("got %d", code)
 	}
-	h = Handler(&fakeBackend{err: sessions.ErrBadKey}, Options{Token: token})
+	h = Handler(&fakeBackend{err: sessions.ErrBadKey}, Options{Clients: OneToken(token)})
 	code, got := call(t, h, "POST", "/v1/workspaces/alice/sessions/checkout/input", `{"keys":["x"]}`, nil)
 	if code != http.StatusBadRequest || kind(got) != "bad-key" {
 		t.Fatalf("got %d %v", code, got)
@@ -365,7 +366,7 @@ func TestInputPressesKeysInPlaceOfText(t *testing.T) {
 
 func TestRunGivesTheOutputAndExitCodeAndTakesItsOwnTimeLimit(t *testing.T) {
 	b := &fakeBackend{}
-	h := Handler(b, Options{Token: token, Timeout: 30 * time.Second})
+	h := Handler(b, Options{Clients: OneToken(token), Timeout: 30 * time.Second})
 	code, body := call(t, h, "POST", "/v1/workspaces/alice/run", `{"command":"make test","timeout_seconds":300}`, nil)
 	if code != http.StatusOK || body["output"] != "ok\n" || body["exit_code"] != float64(2) || body["truncated"] != false {
 		t.Fatalf("got %d %v", code, body)
@@ -385,5 +386,92 @@ func TestRunGivesTheOutputAndExitCodeAndTakesItsOwnTimeLimit(t *testing.T) {
 		if code != http.StatusBadRequest || kind(got) != "bad-request" {
 			t.Fatalf("%s: got %d %v", bad, code, got)
 		}
+	}
+}
+
+func TestEachClientHasItsOwnTokenAndLosesItAlone(t *testing.T) {
+	file := t.TempDir() + "/tokens"
+	phone, err := AddToken(file, "phone")
+	if err != nil {
+		t.Fatal(err)
+	}
+	agent, err := AddToken(file, "agent")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := AddToken(file, "phone"); !errors.Is(err, ErrClientExists) {
+		t.Fatalf("a second token for the same name: %v", err)
+	}
+	if _, err := AddToken(file, "bad name"); err == nil {
+		t.Fatal("a name with a space was accepted")
+	}
+	raw, _ := os.ReadFile(file)
+	if strings.Contains(string(raw), phone) || strings.Contains(string(raw), agent) {
+		t.Fatalf("the file keeps a token in the clear:\n%s", raw)
+	}
+	if info, _ := os.Stat(file); info.Mode().Perm() != 0o600 {
+		t.Fatalf("the file is %v", info.Mode().Perm())
+	}
+
+	var log bytes.Buffer
+	h := Handler(&fakeBackend{}, Options{Clients: FromFile(file), Log: &log})
+	as := func(tok string) int {
+		code, _ := call(t, h, "GET", "/v1/machines", "", map[string]string{"Authorization": "Bearer " + tok})
+		return code
+	}
+	if as(phone) != 200 || as(agent) != 200 || as(token) != 401 {
+		t.Fatal("the tokens made were not the ones accepted")
+	}
+	if !strings.Contains(log.String(), `"phone"`) || !strings.Contains(log.String(), `"agent"`) {
+		t.Fatalf("the log does not say which client called:\n%s", log.String())
+	}
+
+	// No restart: the same handler sees the file change.
+	if found, err := RemoveToken(file, "phone"); err != nil || !found {
+		t.Fatalf("rm: %v %v", found, err)
+	}
+	if as(phone) != 401 || as(agent) != 200 {
+		t.Fatal("taking one client away touched the wrong one")
+	}
+	if found, _ := RemoveToken(file, "phone"); found {
+		t.Fatal("a client was taken away twice")
+	}
+}
+
+func TestATokenFileOthersCanReadOrThatIsBrokenAnswersNoOne(t *testing.T) {
+	file := t.TempDir() + "/tokens"
+	if err := os.WriteFile(file, []byte(token+"\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	h := Handler(&fakeBackend{}, Options{Clients: FromFile(file)})
+	if code, _ := call(t, h, "GET", "/v1/machines", "", nil); code != 200 {
+		t.Fatalf("a bare token in the file is the client default: got %d", code)
+	}
+	if err := os.Chmod(file, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	code, body := call(t, h, "GET", "/v1/machines", "", nil)
+	if code != http.StatusServiceUnavailable || kind(body) != "unavailable" {
+		t.Fatalf("got %d %v", code, body)
+	}
+	if strings.Contains(fmt.Sprint(body), file) {
+		t.Fatalf("the caller was told where the file is: %v", body)
+	}
+	for _, bad := range []string{"short\n", "phone sha256:zz\n", "phone md5:abc\n", "a b c\n"} {
+		if err := os.WriteFile(file, []byte(bad), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		_ = os.Chmod(file, 0o600)
+		if _, err := ReadTokens(file); err == nil {
+			t.Fatalf("%q was read as a token file", bad)
+		}
+	}
+}
+
+func TestNoConfigurationIsItsOwnAnswer(t *testing.T) {
+	h := Handler(&fakeBackend{err: fmt.Errorf("%w: no config.yml", ErrNoConfiguration)}, Options{Clients: OneToken(token)})
+	code, body := call(t, h, "GET", "/v1/machines", "", nil)
+	if code != http.StatusServiceUnavailable || kind(body) != "no-configuration" {
+		t.Fatalf("got %d %v", code, body)
 	}
 }

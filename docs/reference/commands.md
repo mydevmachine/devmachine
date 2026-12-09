@@ -1253,6 +1253,9 @@ runs as a command in that workspace, so `send` can do there what `run
 ```
 devmachine remote serve [--listen 127.0.0.1:7433] [--token-file path] [--allow-login login]...
                         [--identity key] [--gate]
+devmachine remote token add <name> --token-file path
+devmachine remote token rm <name> --token-file path
+devmachine remote token list --token-file path
 ```
 
 Answers the read and session commands over HTTP, as JSON. It runs on a
@@ -1266,9 +1269,16 @@ It refuses to start unless all of this holds:
 - The address is a loopback one. Publish the port inside your tailnet with
   `tailscale serve`; `remote serve` itself never listens where another computer can
   reach it.
-- There is a token of at least 32 characters, in `--token-file` or in
-  `DEVMACHINE_REMOTE_TOKEN`. The file must be readable only by its owner.
-  `openssl rand -hex 32` makes one.
+- There is a token file, readable only by its owner, or a token of at least
+  32 characters in `DEVMACHINE_REMOTE_TOKEN`.
+
+Each client that calls has a token of its own, so one can be taken away
+without the others noticing. `remote token add <name>` makes one and prints
+it, once: the file keeps only its SHA-256, as a line `name sha256:<hex>`.
+`remote token rm <name>` takes it away and `remote token list` names the
+clients. They work on the file on the computer `remote serve` runs on, and
+take effect on the next call, with no restart. A file may also hold one bare
+token of 32 characters or more, which is the client `default`.
 
 Every call carries `Authorization: Bearer <token>`. `--allow-login` limits
 the answer to the tailnet logins you name, as `tailscale serve` reports the
@@ -1307,12 +1317,15 @@ A call that fails answers `{"error": {"kind", "message"}}`:
 | 409 | `session-exists` | the name is already a session |
 | 501 | `unavailable` | the call is left out by how `remote serve` was started |
 | 502 | `machine-error` | the machine could not be reached or refused |
+| 503 | `no-configuration`, `unavailable` | the server has no configuration it can read, or cannot read its tokens |
 | 504 | `timeout` | the machine did not answer in 30 seconds |
 
 It reads the configuration again on each call, so a change to it needs no
-restart. It writes one line per call to standard error: the time, the method,
-the path, the status, how long it took and the caller's tailnet login. It
-never writes a body, a query or the token.
+restart; until there is one it can read, a call answers `503` with
+`no-configuration`. It writes one line per call to standard error: the time,
+the method, the path, the status, how long it took, the client the token
+belongs to and the caller's tailnet login. It never writes a body, a query or
+a token.
 
 It answers nothing that changes how a machine is set up: there is no call for
 `sync`, `expose`, `dns` or `credentials`, and nothing runs as the

@@ -15,7 +15,8 @@ run it and what protects it.
   `https://remote.example.ts.net:7433`. The examples below use
   `$REMOTE` for it.
 - **Token.** Every call carries `Authorization: Bearer <token>`, including
-  `/v1/health`. The examples use `$TOKEN`.
+  `/v1/health`. Each client has its own, made with
+  [`remote token add`](commands.md#remote). The examples use `$TOKEN`.
 - **JSON.** Every answer is JSON. A body you send is JSON too. A field the
   call does not know is refused, so a typo never passes in silence.
 - **Size.** A body is at most 1 MiB.
@@ -262,7 +263,9 @@ A call that fails answers its status and one object:
 | 409 | `session-exists` | The name is already a session. |
 | 501 | `unavailable` | The call is left out by how `remote serve` was started, such as stats behind `--gate`. |
 | 502 | `machine-error` | The machine could not be reached, or refused the login. `message` says which. |
-| 504 | `timeout` | The machine did not answer in 30 seconds. |
+| 503 | `no-configuration` | The server has no configuration it can read yet. |
+| 503 | `unavailable` | The server cannot read its token file. |
+| 504 | `timeout` | The machine did not answer in time: 30 seconds, or what `run` was given. |
 
 Branch on `kind`. `message` is for a person to read and can change.
 

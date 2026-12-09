@@ -32,7 +32,7 @@ func newRemoteCmd(opts *options) *cobra.Command {
 			"for you: it reads the machines, the workspaces and their sessions, and starts, types " +
 			"into, reads and ends a session. `remote serve` is the program that answers.",
 	}
-	c.AddCommand(newRemoteServeCmd(opts))
+	c.AddCommand(newRemoteServeCmd(opts), newRemoteTokenCmd(opts))
 	return c
 }
 
@@ -60,11 +60,8 @@ func newRemoteServeCmd(opts *options) *cobra.Command {
 			if err := serve.CheckLoopback(address); err != nil {
 				return err
 			}
-			token, err := serveToken(tokenFile)
+			clients, err := serveClients(tokenFile)
 			if err != nil {
-				return err
-			}
-			if _, err := loadConfig(opts); err != nil {
 				return err
 			}
 			l, err := listen("tcp", address)
@@ -75,7 +72,7 @@ func newRemoteServeCmd(opts *options) *cobra.Command {
 			defer stop()
 			cmd.PrintErrf("Serving on http://%s. Stop with Ctrl-C.\n", l.Addr())
 			return serve.Run(ctx, l, serve.Handler(serveBackend{opts, via}, serve.Options{
-				Token: token, Logins: logins, Timeout: sessionsTimeout, Log: cmd.ErrOrStderr(), Version: version,
+				Clients: clients, Logins: logins, Timeout: sessionsTimeout, Log: cmd.ErrOrStderr(), Version: version,
 			}))
 		},
 	}
@@ -91,29 +88,22 @@ func newRemoteServeCmd(opts *options) *cobra.Command {
 	return c
 }
 
-// serveToken reads the token and refuses one that others on the computer
-// could read or that is short enough to guess.
-func serveToken(file string) (string, error) {
+// serveClients says who may call: the clients of the token file, read again
+// on every request, or the one token of the environment.
+func serveClients(file string) (func() ([]serve.Client, error), error) {
 	if file == "" {
 		token := strings.TrimSpace(os.Getenv(serveTokenEnv))
 		if token == "" {
-			return "", fmt.Errorf("no token: give --token-file, or set %s. `openssl rand -hex 32` makes one", serveTokenEnv)
+			return nil, fmt.Errorf("no token: give --token-file, or set %s. `devmachine remote token add <name> --token-file <file>` makes one", serveTokenEnv)
 		}
-		return token, serve.CheckToken(token)
+		return serve.OneToken(token), serve.CheckToken(token)
 	}
-	info, err := os.Stat(file)
-	if err != nil {
-		return "", fmt.Errorf("reading the token file: %w", err)
+	// Read once now, so a file that is missing or open to others stops the
+	// start rather than every call.
+	if _, err := serve.ReadTokens(file); err != nil {
+		return nil, err
 	}
-	if info.Mode().Perm()&0o077 != 0 {
-		return "", fmt.Errorf("%s can be read by other accounts: run `chmod 600 %s`", file, file)
-	}
-	b, err := os.ReadFile(file)
-	if err != nil {
-		return "", fmt.Errorf("reading the token file: %w", err)
-	}
-	token := strings.TrimSpace(string(b))
-	return token, serve.CheckToken(token)
+	return serve.FromFile(file), nil
 }
 
 // serveBackend answers each call from the configuration as it is on disk at
@@ -126,11 +116,11 @@ type serveBackend struct {
 func (b serveBackend) config() (config.Config, string, error) {
 	cfg, err := loadConfig(b.opts)
 	if err != nil {
-		return config.Config{}, "", err
+		return config.Config{}, "", fmt.Errorf("%w: %w", serve.ErrNoConfiguration, err)
 	}
 	dir, _, err := config.Dir(b.opts.configDir)
 	if err != nil {
-		return config.Config{}, "", err
+		return config.Config{}, "", fmt.Errorf("%w: %w", serve.ErrNoConfiguration, err)
 	}
 	return cfg, dir, nil
 }
@@ -246,4 +236,78 @@ func knownMachine(cfg config.Config, name string) (config.Machine, error) {
 		}
 	}
 	return config.Machine{}, fmt.Errorf("%w: %w", serve.ErrUnknown, errors.New("no machine named "+name))
+}
+
+func newRemoteTokenCmd(opts *options) *cobra.Command {
+	var file string
+	c := &cobra.Command{
+		Use:   "token",
+		Short: "The clients that may call `remote serve`, one token each",
+		Long: "Each client that calls `remote serve` has a token of its own, so one can be taken " +
+			"away without the others noticing. The file keeps only a hash of each token: a token is " +
+			"shown once, when `add` makes it. These commands work on the file on this computer, " +
+			"which is the one `remote serve` runs on, and take effect on the next call.",
+	}
+	c.PersistentFlags().StringVar(&file, "token-file", "", "the token file `remote serve` reads")
+	_ = c.MarkPersistentFlagRequired("token-file")
+
+	add := &cobra.Command{
+		Use:   "add <name>",
+		Short: "Make a token for a new client and show it, once",
+		Args:  cobra.ExactArgs(1),
+		RunE: func(cmd *cobra.Command, args []string) error {
+			token, err := serve.AddToken(file, args[0])
+			if err != nil {
+				return err
+			}
+			if opts.format == formatJSON {
+				return writeJSON(cmd.OutOrStdout(), map[string]string{"name": args[0], "token": token})
+			}
+			cmd.Println(token)
+			cmd.PrintErrf("This is the only time the token for %s is shown.\n", args[0])
+			return nil
+		},
+	}
+	rm := &cobra.Command{
+		Use:   "rm <name>",
+		Short: "Take a client's token away",
+		Args:  cobra.ExactArgs(1),
+		RunE: func(cmd *cobra.Command, args []string) error {
+			found, err := serve.RemoveToken(file, args[0])
+			if err != nil {
+				return err
+			}
+			if !found {
+				return fmt.Errorf("no client named %q has a token", args[0])
+			}
+			if opts.format != formatJSON {
+				cmd.Printf("%s can no longer call.\n", args[0])
+			}
+			return nil
+		},
+	}
+	list := &cobra.Command{
+		Use:   "list",
+		Short: "The clients that have a token",
+		Args:  cobra.NoArgs,
+		RunE: func(cmd *cobra.Command, args []string) error {
+			clients, err := serve.ReadTokens(file)
+			if err != nil {
+				return err
+			}
+			names := make([]string, 0, len(clients))
+			for _, c := range clients {
+				names = append(names, c.Name)
+			}
+			if opts.format == formatJSON {
+				return writeJSON(cmd.OutOrStdout(), map[string][]string{"clients": names})
+			}
+			for _, name := range names {
+				cmd.Println(name)
+			}
+			return nil
+		},
+	}
+	c.AddCommand(add, rm, list)
+	return c
 }
