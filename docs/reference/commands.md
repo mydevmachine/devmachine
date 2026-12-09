@@ -1251,6 +1251,12 @@ runs as a command in that workspace, so `send` can do there what `run
 ## remote
 
 ```
+devmachine remote status [--remote name]
+devmachine remote allow <workspace>... [--from address] [--remote name]
+devmachine remote deny <workspace>... [--remote name]
+devmachine remote push [--remote name]
+devmachine remote pair <client> [--remote name]
+devmachine remote revoke <client> [--remote name]
 devmachine remote serve [--listen 127.0.0.1:7433] [--token-file path] [--allow-login login]...
                         [--identity key] [--gate]
 devmachine remote token add <name> --token-file path
@@ -1258,11 +1264,37 @@ devmachine remote token rm <name> --token-file path
 devmachine remote token list --token-file path
 ```
 
-Answers the read and session commands over HTTP, as JSON. It runs on a
-computer that holds your configuration and can log in to the machines, so a
-phone or another program can reach them while your own computer is off. See
-[Devmachine Remote](../how-it-works/devmachine-remote.md) for where to
-run it and what protects it.
+Devmachine Remote is a second computer that answers for you while yours is
+off. The `devmachine-remote` package sets one up on a workspace of its own;
+[the guide](../guides/devmachine-remote.md) walks through it, and
+[Devmachine Remote](../how-it-works/devmachine-remote.md) says what protects
+it.
+
+The first six commands run on your own computer and manage a Remote:
+
+- `status` says whether it is up, the address clients call, the workspaces it
+  reaches and the clients that have a token.
+- `allow` lets it reach workspaces. It adds the `devmachine-remote-gate`
+  package to each, with the Remote's public key and the only address that key
+  is accepted from, and sends the Remote its new list. The machine changes on
+  its next sync. `--from` is that address, when it is not the Remote's own in
+  your tailnet.
+- `deny` takes it out of a workspace's list and tells the Remote, which stops
+  asking at once. The key leaves the workspace on the next sync.
+- `push` sends the Remote its list again: the workspaces that let it in, the
+  machines they are on, and the host key you trusted for each. It is never
+  told about anything else in your configuration. `allow` and `deny` push for
+  you.
+- `pair` makes a token for a new client and prints it, once, with the
+  address. `revoke` takes a client's token away.
+
+`--remote` names the Remote by its workspace, when there is more than one.
+
+### remote serve, remote token
+
+These run on the Remote itself, and the package starts them for you.
+
+`remote serve` answers the read and session commands over HTTP, as JSON.
 
 It refuses to start unless all of this holds:
 

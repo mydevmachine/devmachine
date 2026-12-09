@@ -203,18 +203,18 @@ func TestServeAnswersOnlyTheAllowedLogin(t *testing.T) {
 	}
 }
 
-// gateRemote records the command a gated key asked for.
-type gateRemote struct {
+// gateFake records the command a gated key asked for.
+type gateFake struct {
 	fakeRemote
 	asked *[]string
 }
 
-func (g gateRemote) Run(_ context.Context, command string) (string, error) {
+func (g gateFake) Run(_ context.Context, command string) (string, error) {
 	*g.asked = append(*g.asked, command)
 	return g.out, g.err
 }
 
-func (g gateRemote) RunInput(_ context.Context, command string, stdin io.Reader) (string, error) {
+func (g gateFake) RunInput(_ context.Context, command string, stdin io.Reader) (string, error) {
 	b, _ := io.ReadAll(stdin)
 	*g.asked = append(*g.asked, command+" <"+string(b)+">")
 	return "", g.err
@@ -227,7 +227,7 @@ func TestServeWithAGateAsksOnlyForTheGatesCommandsWithItsOwnKey(t *testing.T) {
 	var keys []string
 	stub := func(_ context.Context, m config.Machine, _ string) (remote.Client, string, error) {
 		keys = append(keys, m.Key+"|"+m.AgentKey+"|"+m.AgentKeyFile)
-		return gateRemote{fakeRemote{out: "@@NOW@@\n1000000\n"}, asked}, "203.0.113.10", nil
+		return gateFake{fakeRemote{out: "@@NOW@@\n1000000\n"}, asked}, "203.0.113.10", nil
 	}
 	t.Cleanup(swap(&dial, stub))
 	t.Cleanup(swap(&dialMux, stub))

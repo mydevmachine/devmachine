@@ -24,6 +24,9 @@ session. Only a reboot stops it.
 
 - [Keep your sessions running](keep-sessions-running.md) — close the laptop,
   and Claude Code keeps working on the server.
+- [Reach your workspaces while your computer is off](devmachine-remote.md) —
+  a phone or an agent starts and drives sessions through a second computer
+  that stays on.
 - [Share a session](share-a-session.md) — let someone watch, or type into,
   one of your tmux sessions for an hour, then they are out.
 - [One consultant, three startups](one-consultant-three-startups.md) — a

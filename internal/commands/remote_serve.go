@@ -28,11 +28,17 @@ func newRemoteCmd(opts *options) *cobra.Command {
 	c := &cobra.Command{
 		Use:   "remote",
 		Short: "Reach your workspaces from a phone or another program while your computer is off",
-		Long: "Devmachine Remote is a second computer that holds your configuration and answers " +
-			"for you: it reads the machines, the workspaces and their sessions, and starts, types " +
-			"into, reads and ends a session. `remote serve` is the program that answers.",
+		Long: "Devmachine Remote is a second computer that answers for you: it reads the " +
+			"workspaces you let it reach and their sessions, and starts, types into, reads and ends " +
+			"a session. The " + remotePackage + " package sets it up on a workspace of its own; " +
+			"`allow` and `deny` choose what it reaches, `pair` and `revoke` choose who may call it. " +
+			"`serve` and `token` are what runs on the Remote itself.",
 	}
-	c.AddCommand(newRemoteServeCmd(opts), newRemoteTokenCmd(opts))
+	var name string
+	c.PersistentFlags().StringVar(&name, "remote", "", "which Remote, by its workspace's name (default: the only one)")
+	c.AddCommand(newRemoteServeCmd(opts), newRemoteTokenCmd(opts),
+		newRemoteStatusCmd(opts, &name), newRemoteAllowCmd(opts, &name), newRemoteDenyCmd(opts, &name),
+		newRemotePushCmd(opts, &name), newRemotePairCmd(opts, &name), newRemoteRevokeCmd(opts, &name))
 	return c
 }
 

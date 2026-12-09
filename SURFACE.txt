@@ -64,7 +64,13 @@ devmachine packages schema
 devmachine packages update
 devmachine packages validate
 devmachine remote
+devmachine remote allow
+devmachine remote deny
+devmachine remote pair
+devmachine remote push
+devmachine remote revoke
 devmachine remote serve
+devmachine remote status
 devmachine remote token
 devmachine remote token add
 devmachine remote token list
