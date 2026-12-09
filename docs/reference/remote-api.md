@@ -1,5 +1,10 @@
 # Remote API
 
+> **Warning:** this API reaches your workspaces and can run commands in
+> them. Run it only on a machine the internet cannot reach, and at your own
+> risk. Read [the warning in the guide](../guides/devmachine-remote.md) before
+> you install it.
+
 The HTTP calls `devmachine remote serve` answers. Use it to read your machines,
 workspaces and sessions, and to start, type into, read and end a session,
 from a program that is not at your computer.

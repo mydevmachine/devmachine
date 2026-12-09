@@ -12,6 +12,21 @@ related:
 ---
 # Reach your workspaces while your computer is off
 
+> **Warning: install this only on a machine the internet cannot reach, and
+> at your own risk.**
+>
+> A Remote holds a key that your workspaces accept. Put it on a computer at
+> home or at the office, behind a router, reachable only through your private
+> network. **Never install it on a server with a public address**, such as a
+> VPS: whoever breaks into that server reaches every workspace you allowed,
+> and can run commands in them.
+>
+> Devmachine Remote is something you choose to run. It widens how your
+> workspaces can be reached, and no setting makes that risk zero. You are
+> responsible for where you install it, who you pair with it, and which
+> workspaces you let it reach. If you are not sure the machine is private,
+> do not install it.
+
 Devmachine Remote is a second computer that answers for you. A phone app, a
 script or an agent calls it over HTTP inside your tailnet, and it starts,
 types into and reads tmux sessions in the workspaces you let it reach. Your

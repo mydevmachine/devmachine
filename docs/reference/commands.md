@@ -1264,6 +1264,10 @@ devmachine remote token rm <name> --token-file path
 devmachine remote token list --token-file path
 ```
 
+> **Warning:** install a Remote only on a machine the internet cannot reach,
+> never on a server with a public address, and at your own risk. See
+> [the guide](../guides/devmachine-remote.md).
+
 Devmachine Remote is a second computer that answers for you while yours is
 off. The `devmachine-remote` package sets one up on a workspace of its own;
 [the guide](../guides/devmachine-remote.md) walks through it, and
