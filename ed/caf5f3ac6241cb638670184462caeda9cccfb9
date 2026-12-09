@@ -1,0 +1,29 @@
+docs/reference/remote-api.md
+  s_18f1c106805a76::t_6df816fd2d69c9 178-182
+internal/commands/remote_serve_test.go
+  s_18f1c106805a76::t_d356d34f572959 155
+internal/commands/session_control_test.go
+  s_18f1c106805a76::t_80425c468e7875 48,78
+internal/sessions/control.go
+  s_18f1c106805a76::t_83106517284839 156-160,163-166
+internal/sessions/control_test.go
+  s_18f1c106805a76::t_00210a2d512fd9 37,51,96
+internal/sessions/control_tmux_test.go
+  s_18f1c106805a76::t_627d8a951e4561 166-204
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "edcaf5f3ac6241cb638670184462caeda9cccfb9",
+  "prompts": {},
+  "sessions": {
+    "s_18f1c106805a76": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "87e4db45-66e0-4b27-8e39-a5dbbe1efb9d",
+        "model": "claude-fable-5-2"
+      },
+      "human_author": "Djalma Araujo <djalma@nossomos.cc>"
+    }
+  }
+}
