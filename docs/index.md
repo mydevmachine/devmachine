@@ -217,6 +217,8 @@ these when something behaves in a way that surprises you.
 
 - [Commands](reference/commands.md) — every command, its flags and its
   output.
+- [Operator API](reference/operator-api.md) — every HTTP call `serve`
+  answers, with its body, its answer and its errors.
 - [The package format](reference/package-format.md) — how to write a
   `package.yml`.
 - [The DNS provider contract](reference/dns-provider-contract.md) — how to

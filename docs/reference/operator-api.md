@@ -1,0 +1,222 @@
+# Operator API
+
+The HTTP calls `devmachine serve` answers. Use it to read your machines,
+workspaces and sessions, and to start, type into, read and end a session,
+from a program that is not at your computer.
+
+[`serve`](commands.md#serve) says how to start it, and
+[serving an operator](../how-it-works/serving-an-operator.md) says where to
+run it and what protects it.
+
+## Before the first call
+
+- **Address.** `serve` listens on `127.0.0.1:7433`. From another device you
+  call the address `tailscale serve` publishes, such as
+  `https://operator.example.ts.net:7433`. The examples below use
+  `$OPERATOR` for it.
+- **Token.** Every call carries `Authorization: Bearer <token>`, including
+  `/v1/health`. The examples use `$TOKEN`.
+- **JSON.** Every answer is JSON. A body you send is JSON too. A field the
+  call does not know is refused, so a typo never passes in silence.
+- **Size.** A body is at most 1 MiB.
+
+```sh
+curl -H "Authorization: Bearer $TOKEN" "$OPERATOR/v1/health"
+```
+
+```json
+{"ok": true, "version": "1.2.3"}
+```
+
+## Read
+
+### `GET /v1/machines`
+
+The configured machines. Reads the configuration only; no machine is reached.
+
+```json
+{
+  "machines": [
+    {
+      "name": "main",
+      "hosts": ["203.0.113.10"],
+      "admin_user": "root",
+      "port": 22,
+      "workspaces": ["alice", "bob"],
+      "packages": ["base"],
+      "location": "external"
+    }
+  ]
+}
+```
+
+### `GET /v1/workspaces`
+
+The configured workspaces. Reads the configuration only.
+
+```json
+{
+  "workspaces": [
+    {"name": "alice", "machine": "main", "user": "alice", "packages": ["dev"], "credentials": {}}
+  ]
+}
+```
+
+### `GET /v1/sessions`
+
+The tmux sessions of every workspace, asked all at once. Add
+`?workspace=alice` to ask one, and repeat it to ask several.
+
+```json
+{
+  "workspaces": [
+    {
+      "name": "alice",
+      "machine": "main",
+      "sessions": [
+        {
+          "name": "checkout-flow",
+          "windows": 2,
+          "path": "/home/alice/acme-web",
+          "branch": "feature/checkout-flow",
+          "created_at": "2026-10-08T12:00:00Z",
+          "age_seconds": 10800,
+          "last_activity_at": "2026-10-08T14:59:58Z",
+          "harnesses": ["claude"],
+          "busy": true,
+          "attention": false
+        }
+      ]
+    },
+    {
+      "name": "bob",
+      "machine": "main",
+      "sessions": [],
+      "error": {"kind": "unreachable", "message": "machine \"main\": no address answered"}
+    }
+  ]
+}
+```
+
+The call answers `200` even when a workspace could not answer: that
+workspace carries its own `error`, and the others still answer. The fields
+and the kinds of `error` are those of
+[`sessions --json`](commands.md#sessions).
+
+### `GET /v1/machines/{machine}/stats`
+
+What one machine is spending. The machine is named in full; there is no
+default one.
+
+```json
+{
+  "mem_total_bytes": 8323072000,
+  "mem_used_bytes": 3121152000,
+  "mem_available_bytes": 5201920000,
+  "swap_total_bytes": 0,
+  "swap_used_bytes": 0,
+  "disk_total_bytes": 103079215104,
+  "disk_used_bytes": 41231686041,
+  "disk_available_bytes": 61847529063,
+  "load_1": 0.42,
+  "load_5": 0.31,
+  "load_15": 0.27,
+  "cpus": 4
+}
+```
+
+## Sessions
+
+A session name holds only letters, digits, `_` and `-`, and is matched whole:
+`web` never reaches `web-2`.
+
+### `POST /v1/workspaces/{workspace}/sessions`
+
+Starts a detached session.
+
+| Field | Meaning |
+| --- | --- |
+| `name` | The session's name. Required. |
+| `directory` | The folder it starts in. Left out, the account's home. `~` is the workspace's home. |
+| `command` | Text typed into the new session and sent, such as `claude`. Left out, the session holds a shell. |
+
+```sh
+curl -X POST -H "Authorization: Bearer $TOKEN" \
+  -d '{"name": "checkout", "directory": "~/dev/acme-web", "command": "claude"}' \
+  "$OPERATOR/v1/workspaces/alice/sessions"
+```
+
+Answers `201`:
+
+```json
+{"workspace": "alice", "name": "checkout"}
+```
+
+### `POST /v1/workspaces/{workspace}/sessions/{name}/input`
+
+Types text into the session, as if at its keyboard.
+
+| Field | Meaning |
+| --- | --- |
+| `text` | What to type. |
+| `submit` | Press Return after it. `true` when left out. |
+
+```sh
+curl -X POST -H "Authorization: Bearer $TOKEN" \
+  -d '{"text": "run the tests and fix what fails"}' \
+  "$OPERATOR/v1/workspaces/alice/sessions/checkout/input"
+```
+
+```json
+{"ok": true}
+```
+
+What you send is typed into whatever the session is running. In a shell it
+runs as a command in that workspace.
+
+### `GET /v1/workspaces/{workspace}/sessions/{name}/screen`
+
+What the session shows, reaching 300 lines back. `?lines=n` changes how far,
+up to 5000.
+
+```json
+{"workspace": "alice", "name": "checkout", "screen": "$ make test\nok"}
+```
+
+The screen is plain text, without colours.
+
+### `DELETE /v1/workspaces/{workspace}/sessions/{name}`
+
+Ends the session and every program in it.
+
+```json
+{"ok": true}
+```
+
+## Errors
+
+A call that fails answers its status and one object:
+
+```json
+{"error": {"kind": "session-not-found", "message": "no session with that name"}}
+```
+
+| Status | `kind` | Meaning |
+| --- | --- | --- |
+| 400 | `bad-request` | The body is not the JSON the call reads, or `lines` is not a number above zero. |
+| 400 | `bad-name` | The session name holds a character that is not allowed. |
+| 401 | `unauthorized` | No token, or the wrong one. |
+| 403 | `forbidden` | The caller's tailnet login is not one `--allow-login` names. |
+| 404 | `not-configured` | No machine or workspace of that name in the configuration. |
+| 404 | `session-not-found` | The workspace has no session of that name. |
+| 409 | `session-exists` | The name is already a session. |
+| 502 | `machine-error` | The machine could not be reached, or refused the login. `message` says which. |
+| 504 | `timeout` | The machine did not answer in 30 seconds. |
+
+Branch on `kind`. `message` is for a person to read and can change.
+
+## What it does not do
+
+There is no call for `sync`, `expose`, `dns`, `credentials` or `run`. Those
+change how a machine is set up, and stay on the computer that holds your
+keychain.
