@@ -64,6 +64,7 @@ func DialMux(ctx context.Context, m config.Machine, user string) (Client, string
 		user:       user,
 		machine:    m.Name,
 		known:      knownHostKey(m),
+		keyOnDisk:  m.Key != "",
 	}
 	return client, addresses[0], nil
 }
@@ -122,6 +123,9 @@ type muxClient struct {
 	// known says the machine's host key is trusted, so it answered SSH
 	// before.
 	known bool
+	// keyOnDisk says the login uses a private key file and no agent, so
+	// nothing is ever waiting for someone to approve it.
+	keyOnDisk bool
 }
 
 func (c *muxClient) Run(ctx context.Context, command string) (string, error) {

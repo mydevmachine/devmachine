@@ -34,6 +34,9 @@ func fakeLoginSSH(t *testing.T, checkExit int, loginBody string) (*muxClient, st
 	}
 	mux := client.(*muxClient)
 	mux.sshPath = fakeSSH
+	// These logins stand for a key the agent holds, whatever the test
+	// machine's entry names.
+	mux.keyOnDisk = false
 	t.Cleanup(func() { killPendingLogins(t, mux) })
 	return mux, logins
 }
@@ -119,6 +122,17 @@ func TestLoginSaysTheAgentIsWaitingAndKeepsTheLoginOpen(t *testing.T) {
 	}
 	if err := syscall.Kill(pid, 0); err != nil {
 		t.Fatalf("the waiting login is not running: %v", err)
+	}
+	if n := loginCount(t, logins); n != 1 {
+		t.Fatalf("logins = %d, want 1", n)
+	}
+}
+
+func TestLoginWithAKeyOnDiskWaitsForTheConnectionNotForAnAgent(t *testing.T) {
+	c, logins := fakeLoginSSH(t, 1, "echo 'debug1: Server accepts key: alice ED25519 SHA256:abc explicit' >&2\nsleep 1\n")
+	c.keyOnDisk = true
+	if err := c.Login(context.Background()); err != nil {
+		t.Fatalf("Login returned %v; a key on disk has no agent to wait for", err)
 	}
 	if n := loginCount(t, logins); n != 1 {
 		t.Fatalf("logins = %d, want 1", n)

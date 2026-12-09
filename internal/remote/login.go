@@ -190,6 +190,11 @@ func (c *muxClient) startLogin(ctx context.Context, address string) (string, err
 			}
 			return waitErr.Error(), nil
 		case <-tick.C:
+			// A key on disk signs at once: the time after the machine accepts
+			// it is the session starting, and it ends on its own.
+			if c.keyOnDisk {
+				continue
+			}
 			log, _ := os.ReadFile(loginLogPath(state))
 			if strings.Contains(string(log), acceptedKey) {
 				return "", c.waitingError(address)
