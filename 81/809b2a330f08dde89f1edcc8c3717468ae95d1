@@ -1,0 +1,43 @@
+SURFACE.txt
+  s_9fb79f8c8cfc30::t_dc6cf040c5e24b 68-71
+docs/how-it-works/devmachine-remote.md
+  s_9fb79f8c8cfc30::t_e54cac01441415 45-47
+docs/reference/commands.md
+  s_9fb79f8c8cfc30::t_06c6e881e25f76 1256-1258,1272-1281,1320,1324-1328
+docs/reference/remote-api.md
+  s_9fb79f8c8cfc30::t_5f21000c680144 18-19,266-268
+internal/commands/remote_serve.go
+  s_18f1c106805a76::t_799d2940e112b8 35,63,75,91-93,97,99,101-104,106,119,123,240-313
+internal/commands/remote_serve_test.go
+  s_18f1c106805a76::t_da963f605ee8a4 273-320
+internal/serve/serve.go
+  s_18f1c106805a76::t_359d87bb5b85b2 35-37,58-60,227-233,235-236,241,250-258,298-302,306-308,334-335
+internal/serve/serve_test.go
+  s_18f1c106805a76::t_2a424d88711cf2 12,93,103,114,129,149,163,178,193,212,222,249,258,272,318,343,360,369,391-477
+internal/serve/tokens.go
+  s_18f1c106805a76::t_3f542bf231f970 1-179
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "81809b2a330f08dde89f1edcc8c3717468ae95d1",
+  "prompts": {},
+  "sessions": {
+    "s_18f1c106805a76": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "87e4db45-66e0-4b27-8e39-a5dbbe1efb9d",
+        "model": "claude-fable-5-2"
+      },
+      "human_author": "Djalma Araujo <djalma@nossomos.cc>"
+    },
+    "s_9fb79f8c8cfc30": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "b905cded-6a3d-4be6-8a4e-3a33ab8b9ca4",
+        "model": "claude-fable-5-2"
+      },
+      "human_author": "Djalma Araujo <djalma@nossomos.cc>"
+    }
+  }
+}
