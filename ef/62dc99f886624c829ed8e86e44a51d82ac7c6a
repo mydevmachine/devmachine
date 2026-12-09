@@ -1,0 +1,25 @@
+docs/guides/devmachine-remote.md
+  s_18f1c106805a76::t_54c97c367082d6 15-29
+docs/how-it-works/devmachine-remote.md
+  s_18f1c106805a76::t_78c6e68343d542 3-17
+docs/reference/commands.md
+  s_18f1c106805a76::t_c128f2d6d2d98f 1267-1270
+docs/reference/remote-api.md
+  s_18f1c106805a76::t_fd1a7bd517e315 3-7
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "ef62dc99f886624c829ed8e86e44a51d82ac7c6a",
+  "prompts": {},
+  "sessions": {
+    "s_18f1c106805a76": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "87e4db45-66e0-4b27-8e39-a5dbbe1efb9d",
+        "model": "claude-fable-5-2"
+      },
+      "human_author": "Djalma Araujo <djalma@nossomos.cc>"
+    }
+  }
+}
