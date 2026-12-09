@@ -74,7 +74,7 @@ A new Remote reaches nothing. Say which workspaces it may use:
 
 ```
 devmachine remote allow acme
-devmachine sync --machine main
+devmachine sync --workspace acme
 ```
 
 `allow` writes the Remote's public key into the workspace's settings and
@@ -131,8 +131,8 @@ later.
 | To | Run |
 | --- | --- |
 | See whether it is up, where it answers and what it reaches | `devmachine remote status` |
-| Let it reach one more workspace | `devmachine remote allow <workspace>`, then sync that machine |
-| Stop it reaching a workspace | `devmachine remote deny <workspace>`, then sync that machine |
+| Let it reach one more workspace | `devmachine remote allow <workspace>`, then `devmachine sync --workspace <workspace>` |
+| Stop it reaching a workspace | `devmachine remote deny <workspace>`, then `devmachine sync --workspace <workspace>` |
 | Add a client | `devmachine remote pair <name>` |
 | Cut a client off, such as a lost phone | `devmachine remote revoke <name>` |
 | Tell it about a change, such as a machine's new address | `devmachine remote push` |

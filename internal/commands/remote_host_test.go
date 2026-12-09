@@ -161,7 +161,7 @@ func TestRemoteAllowWritesTheGateAndSendsTheRemoteOnlyWhatItMayUse(t *testing.T)
 	if !strings.Contains(known, hostkeys.Lookup("main", 2222)) || strings.Contains(known, hostkeys.Lookup("other", 22)) {
 		t.Fatalf("the host keys sent are not those of the machines it reaches:\n%s", known)
 	}
-	if !strings.Contains(out, "devmachine-remote now knows alice.") || !strings.Contains(out, "devmachine sync --machine main") {
+	if !strings.Contains(out, "devmachine-remote now knows alice.") || !strings.Contains(out, "devmachine sync --workspace alice") {
 		t.Fatalf("got %q", out)
 	}
 }
@@ -209,7 +209,7 @@ func TestRemoteDenyTakesTheRemoteOutAndTellsItAtOnce(t *testing.T) {
 	if _, err := execute(t, "--config", dir, "remote", "deny", "bob"); err == nil || !strings.Contains(err.Error(), "does not let") {
 		t.Fatalf("got %v", err)
 	}
-	if !strings.Contains(out, "devmachine sync --machine main") {
+	if !strings.Contains(out, "devmachine sync --workspace alice") {
 		t.Fatalf("got %q", out)
 	}
 }

@@ -603,24 +603,14 @@ func setGateRemotes(cmd *cobra.Command, opts *options, name string, change func(
 	return runWorkspaceEdit(cmd, opts, name, edit)
 }
 
+// syncHint names the sync that carries the change to each workspace, and no
+// wider: the rest of the machine has nothing new to apply.
 func syncHint(cmd *cobra.Command, opts *options, workspaces []string) error {
 	if opts.format == formatJSON {
 		return nil
 	}
-	cfg, err := loadConfig(opts)
-	if err != nil {
-		return err
-	}
-	var machines []string
 	for _, name := range workspaces {
-		if w, err := cfg.Workspace(name); err == nil {
-			if m := machineNameOf(cfg, w); !slices.Contains(machines, m) {
-				machines = append(machines, m)
-			}
-		}
-	}
-	for _, m := range machines {
-		cmd.Printf("Next: `devmachine sync --machine %s`.\n", m)
+		cmd.Printf("Next: `devmachine sync --workspace %s`.\n", name)
 	}
 	return nil
 }

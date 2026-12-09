@@ -8,6 +8,39 @@ page](https://github.com/mydevmachine/devmachine/releases).
 
 To get the latest version, see [Upgrade](upgrade.md).
 
+## v0.20.0 — 2026-12-09
+
+### Added
+
+- **Devmachine Remote.** A second computer that stays on answers for you, so
+  a phone app, a script or an agent can start, type into and read sessions
+  in your workspaces while your own computer is off. It is reached over HTTP
+  inside your tailnet, with a token for each client. Install it only on a
+  machine the internet cannot reach, and at your own risk. See
+  [the guide](guides/devmachine-remote.md) and the
+  [Remote API](reference/remote-api.md).
+  - `devmachine remote allow` and `deny` choose which workspaces a Remote
+    reaches. A workspace you never allowed cannot be reached, and the Remote
+    is not told it exists.
+  - `devmachine remote pair` and `revoke` give a client its own token and
+    take it away. The Remote keeps only a hash of each token.
+  - `devmachine remote status` says whether it is up, where it answers, and
+    what it reaches.
+  - It needs two packages: `devmachine-remote` on a workspace of its own,
+    and `devmachine-remote-gate` on each workspace it reaches, which `allow`
+    adds for you. On the workspace, the Remote's key opens only the gate's
+    commands, never a shell, and only from the Remote's own address.
+- `devmachine sessions new`, `send`, `screen`, `keys` and `kill` drive a
+  session without opening it: start one, type into it, read what it shows,
+  press keys such as `C-c` or `Escape`, and end it. See
+  [sessions](reference/commands.md#sessions).
+
+### Fixed
+
+- A login with a private key file no longer answers that the SSH agent has
+  not approved the key. There is no agent to wait for, and the first command
+  after a pause failed for it.
+
 ## App v0.15.0 — 2026-12-07
 
 ### Added
