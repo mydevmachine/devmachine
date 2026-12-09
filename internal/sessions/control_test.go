@@ -34,7 +34,7 @@ func TestCreateStartsADetachedSessionInTheFolderAndTypesTheCommand(t *testing.T)
 	}
 	for _, want := range []string{
 		`tmux new-session -d -s 'checkout' -c "$HOME"/'dev/acme web'`,
-		`tmux send-keys -t '=checkout': -l -- 'claude'`,
+		`printf %s 'claude' | tmux load-buffer`,
 		`tmux send-keys -t '=checkout': Enter`,
 	} {
 		if !strings.Contains(c.script, want) {
@@ -48,7 +48,7 @@ func TestCreateWithoutACommandLeavesAShell(t *testing.T) {
 	if err := Create(context.Background(), c, CreateRequest{Name: "checkout"}); err != nil {
 		t.Fatal(err)
 	}
-	if strings.Contains(c.script, "send-keys") {
+	if strings.Contains(c.script, "paste-buffer") {
 		t.Fatalf("nothing was to be typed:\n%s", c.script)
 	}
 }
@@ -93,7 +93,7 @@ func TestSendQuotesTheTextAndOnlySubmitsWhenAsked(t *testing.T) {
 	if err := Send(context.Background(), c, "checkout", "it's `done`; rm -rf $HOME", false); err != nil {
 		t.Fatal(err)
 	}
-	if !strings.Contains(c.script, `-l -- 'it'\''s `+"`done`"+`; rm -rf $HOME'`) {
+	if !strings.Contains(c.script, `printf %s 'it'\''s `+"`done`"+`; rm -rf $HOME' |`) {
 		t.Fatalf("the text was not quoted whole:\n%s", c.script)
 	}
 	if strings.Contains(c.script, "Enter") {

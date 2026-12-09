@@ -163,3 +163,42 @@ func driveASession(t *testing.T, c remote.Client) {
 		t.Fatalf("ending web took web-2 with it: %v", err)
 	}
 }
+
+// A long prompt is the ordinary case for a coding agent, and tmux refuses
+// one typed as an argument once it passes about 16 thousand characters.
+func TestAgainstARealTmuxALongTextArrivesWhole(t *testing.T) {
+	typeALongText(t, realTmux(t))
+}
+
+func TestThroughTheRealGateALongTextArrivesWhole(t *testing.T) {
+	gate := os.Getenv("DEVMACHINE_REMOTE_GATE")
+	if gate == "" {
+		t.Skip("DEVMACHINE_REMOTE_GATE names no gate script")
+	}
+	typeALongText(t, Gated(&gateClient{shClient: *realTmux(t), gate: gate}))
+}
+
+func typeALongText(t *testing.T, c remote.Client) {
+	t.Helper()
+	ctx := context.Background()
+	out := t.TempDir() + "/got"
+	// Raw, so the reader takes the text as a program with its own screen does
+	// and not a line at a time.
+	if err := Create(ctx, c, CreateRequest{Name: "long", Command: "stty -icanon -echo; cat > " + out}); err != nil {
+		t.Fatal(err)
+	}
+	time.Sleep(500 * time.Millisecond)
+	text := strings.Repeat("0123456789", 20000)
+	if err := Send(ctx, c, "long", text, false); err != nil {
+		t.Fatal(err)
+	}
+	deadline := time.Now().Add(10 * time.Second)
+	for time.Now().Before(deadline) {
+		if got, _ := os.ReadFile(out); string(got) == text {
+			return
+		}
+		time.Sleep(200 * time.Millisecond)
+	}
+	got, _ := os.ReadFile(out)
+	t.Fatalf("%d of %d characters arrived", len(got), len(text))
+}

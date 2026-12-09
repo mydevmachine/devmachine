@@ -153,11 +153,17 @@ func missing(name string) string {
 	return "tmux has-session -t " + exact(name) + " 2>/dev/null || { echo " + notFoundSentinel + "; exit 0; }"
 }
 
-// typeLines uses -l so tmux does not read typed text such as Up or C-c as a
-// key name; Return goes in a second, non-literal send-keys.
+// typeLines pastes the text through a tmux buffer filled from a pipe: typed
+// as an argument, tmux refuses anything over about 16 thousand characters.
+// printf is the shell's own, so the text is never an argument of a program.
+// -p pastes it bracketed when the program asked for that, so a coding agent
+// takes several lines as one message. Return waits for the paste to settle.
 func typeLines(name, text string, submit bool) []string {
 	target := exact(name) + ":"
-	lines := []string{"tmux send-keys -t " + target + " -l -- " + quote(text)}
+	lines := []string{
+		"printf %s " + quote(text) + " | tmux load-buffer -b devmachine-remote-$$ - || exit 1",
+		"tmux paste-buffer -p -d -b devmachine-remote-$$ -t " + target + " || exit 1",
+	}
 	if submit {
 		lines = append(lines, "sleep "+submitSettle, "tmux send-keys -t "+target+" Enter")
 	}

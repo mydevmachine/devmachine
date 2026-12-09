@@ -175,6 +175,11 @@ curl -X POST -H "Authorization: Bearer $TOKEN" \
 What you send is typed into whatever the session is running. In a shell it
 runs as a command in that workspace.
 
+The text goes in as one paste, so it can be long: the limit is the 1 MiB a
+body can be. A program that reads a paste as a paste, as coding agents do,
+takes several lines as one message. A program that does not, reads each line
+break as Return.
+
 ### `GET /v1/workspaces/{workspace}/sessions/{name}/screen`
 
 What the session shows, reaching 300 lines back. `?lines=n` changes how far,

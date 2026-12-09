@@ -152,7 +152,7 @@ func TestServeDrivesASessionInAWorkspace(t *testing.T) {
 		t.Fatalf("kill: %d %v", code, body)
 	}
 	all := strings.Join(*scripts, "\n---\n")
-	for _, want := range []string{"new-session -d -s 'checkout'", "-l -- 'fix the test'", "capture-pane", "kill-session -t '=checkout'"} {
+	for _, want := range []string{"new-session -d -s 'checkout'", "printf %s 'fix the test' |", "capture-pane", "kill-session -t '=checkout'"} {
 		if !strings.Contains(all, want) {
 			t.Fatalf("no %q in:\n%s", want, all)
 		}

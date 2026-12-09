@@ -45,7 +45,7 @@ func TestSessionsNewStartsTheSessionInTheWorkspace(t *testing.T) {
 		t.Fatalf("got %q", out)
 	}
 	if len(*scripts) != 1 || !strings.Contains((*scripts)[0], `tmux new-session -d -s 'checkout' -c "$HOME"/'dev'`) ||
-		!strings.Contains((*scripts)[0], "-l -- 'claude'") {
+		!strings.Contains((*scripts)[0], "printf %s 'claude' |") {
 		t.Fatalf("scripts: %v", *scripts)
 	}
 }
@@ -75,7 +75,7 @@ func TestSessionsSendTypesAndSubmits(t *testing.T) {
 	if out, err := execute(t, "--config", sessionsDir(t), "sessions", "send", "alice", "checkout", "run the tests"); err != nil {
 		t.Fatal(err, out)
 	}
-	if !strings.Contains((*scripts)[0], "-l -- 'run the tests'") || !strings.Contains((*scripts)[0], "Enter") {
+	if !strings.Contains((*scripts)[0], "printf %s 'run the tests' |") || !strings.Contains((*scripts)[0], "Enter") {
 		t.Fatalf("script: %s", (*scripts)[0])
 	}
 	if out, err := execute(t, "--config", sessionsDir(t), "sessions", "send", "alice", "checkout", "draft", "--no-enter"); err != nil {
