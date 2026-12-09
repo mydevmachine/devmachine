@@ -1,0 +1,41 @@
+SURFACE.txt
+  s_18f1c106805a76::t_ca2b870d818837 87
+docs/how-it-works/devmachine-remote.md
+  s_18f1c106805a76::t_7cae40fd96678a 59-61,63,86-87
+docs/reference/commands.md
+  s_18f1c106805a76::t_1ff89a9a3205ad 1215,1221,1238-1241,1283,1294-1295,1303,1318-1319
+docs/reference/remote-api.md
+  s_18f1c106805a76::t_1cf46094b44676 158-159,164-165,185-193,213-244,257,271-273
+internal/commands/remote_serve.go
+  s_18f1c106805a76::t_b5571ec482e09d 224-239
+internal/commands/session_control.go
+  s_18f1c106805a76::t_2bc0cb12d4764f 164-183
+internal/commands/sessions.go
+  s_18f1c106805a76::t_a424a579834b61 82
+internal/serve/serve.go
+  s_18f1c106805a76::t_8057c13848fae3 25-26,50-51,138-140,145-154,170-199,249-250,312-313
+internal/serve/serve_test.go
+  s_18f1c106805a76::t_b87387c31fac70 29-31,55-63,339-389
+internal/sessions/control_tmux_test.go
+  s_18f1c106805a76::t_1402c36bfae4ed 205-271
+internal/sessions/exec.go
+  s_18f1c106805a76::t_5adb681a1d1693 1-113
+internal/sessions/exec_test.go
+  s_18f1c106805a76::t_5e8cbb7b9d22dc 1-85
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "decc095f8a3619c293ef9d5e71fe7e707b3df474",
+  "prompts": {},
+  "sessions": {
+    "s_18f1c106805a76": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "87e4db45-66e0-4b27-8e39-a5dbbe1efb9d",
+        "model": "claude-fable-5-2"
+      },
+      "human_author": "Djalma Araujo <djalma@nossomos.cc>"
+    }
+  }
+}
