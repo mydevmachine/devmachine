@@ -27,7 +27,7 @@ func tokenFile(t *testing.T, body string, mode os.FileMode) string {
 }
 
 func TestServeRefusesAnAddressOtherComputersReach(t *testing.T) {
-	_, err := execute(t, "--config", configWith(t, sessionsConfig), "serve", "--listen", "0.0.0.0:7433",
+	_, err := execute(t, "--config", configWith(t, sessionsConfig), "remote", "serve", "--listen", "0.0.0.0:7433",
 		"--token-file", tokenFile(t, serveTestToken, 0o600))
 	if err == nil || !strings.Contains(err.Error(), "not a loopback address") {
 		t.Fatalf("got %v", err)
@@ -38,10 +38,10 @@ func TestServeRefusesToStartWithoutAGoodToken(t *testing.T) {
 	dir := configWith(t, sessionsConfig)
 	t.Setenv(serveTokenEnv, "")
 	cases := map[string][]string{
-		"no token":        {"serve"},
-		"at least 32":     {"serve", "--token-file", tokenFile(t, "short", 0o600)},
-		"chmod 600":       {"serve", "--token-file", tokenFile(t, serveTestToken, 0o644)},
-		"the token file:": {"serve", "--token-file", filepath.Join(t.TempDir(), "missing")},
+		"no token":        {"remote", "serve"},
+		"at least 32":     {"remote", "serve", "--token-file", tokenFile(t, "short", 0o600)},
+		"chmod 600":       {"remote", "serve", "--token-file", tokenFile(t, serveTestToken, 0o644)},
+		"the token file:": {"remote", "serve", "--token-file", filepath.Join(t.TempDir(), "missing")},
 	}
 	for want, args := range cases {
 		_, err := execute(t, append([]string{"--config", dir}, args...)...)
@@ -50,7 +50,7 @@ func TestServeRefusesToStartWithoutAGoodToken(t *testing.T) {
 		}
 	}
 	t.Setenv(serveTokenEnv, "short")
-	if _, err := execute(t, "--config", dir, "serve"); err == nil || !strings.Contains(err.Error(), "at least 32") {
+	if _, err := execute(t, "--config", dir, "remote", "serve"); err == nil || !strings.Contains(err.Error(), "at least 32") {
 		t.Fatalf("got %v", err)
 	}
 }
@@ -69,7 +69,7 @@ func serving(t *testing.T, dir string, extra ...string) func(method, path, body 
 	cmd := NewRootCmd()
 	cmd.SetOut(io.Discard)
 	cmd.SetErr(io.Discard)
-	cmd.SetArgs(append([]string{"--config", dir, "serve", "--token-file", tokenFile(t, serveTestToken+"\n", 0o600)}, extra...))
+	cmd.SetArgs(append([]string{"--config", dir, "remote", "serve", "--token-file", tokenFile(t, serveTestToken+"\n", 0o600)}, extra...))
 	done := make(chan error, 1)
 	go func() { done <- cmd.Execute() }()
 	t.Cleanup(func() {

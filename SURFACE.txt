@@ -63,6 +63,8 @@ devmachine packages rm
 devmachine packages schema
 devmachine packages update
 devmachine packages validate
+devmachine remote
+devmachine remote serve
 devmachine resolve
 devmachine run
 devmachine scheduled
@@ -81,7 +83,6 @@ devmachine secrets example
 devmachine secrets list
 devmachine secrets rm
 devmachine secrets set
-devmachine serve
 devmachine sessions
 devmachine sessions kill
 devmachine sessions new

@@ -162,7 +162,7 @@ func newRoot() (*cobra.Command, *options) {
 		newLoginCmd(opts),
 		newResolveCmd(opts),
 		newSessionsCmd(opts),
-		newServeCmd(opts),
+		newRemoteCmd(opts),
 		newScheduledCmd(opts),
 		newChatCmd(opts),
 		newSSHProxyCmd(opts),

@@ -1,19 +1,19 @@
-# Operator API
+# Remote API
 
-The HTTP calls `devmachine serve` answers. Use it to read your machines,
+The HTTP calls `devmachine remote serve` answers. Use it to read your machines,
 workspaces and sessions, and to start, type into, read and end a session,
 from a program that is not at your computer.
 
-[`serve`](commands.md#serve) says how to start it, and
-[serving an operator](../how-it-works/serving-an-operator.md) says where to
+[`remote serve`](commands.md#remote) says how to start it, and
+[Devmachine Remote](../how-it-works/devmachine-remote.md) says where to
 run it and what protects it.
 
 ## Before the first call
 
-- **Address.** `serve` listens on `127.0.0.1:7433`. From another device you
+- **Address.** `remote serve` listens on `127.0.0.1:7433`. From another device you
   call the address `tailscale serve` publishes, such as
-  `https://operator.example.ts.net:7433`. The examples below use
-  `$OPERATOR` for it.
+  `https://remote.example.ts.net:7433`. The examples below use
+  `$REMOTE` for it.
 - **Token.** Every call carries `Authorization: Bearer <token>`, including
   `/v1/health`. The examples use `$TOKEN`.
 - **JSON.** Every answer is JSON. A body you send is JSON too. A field the
@@ -21,7 +21,7 @@ run it and what protects it.
 - **Size.** A body is at most 1 MiB.
 
 ```sh
-curl -H "Authorization: Bearer $TOKEN" "$OPERATOR/v1/health"
+curl -H "Authorization: Bearer $TOKEN" "$REMOTE/v1/health"
 ```
 
 ```json
@@ -143,7 +143,7 @@ Starts a detached session.
 ```sh
 curl -X POST -H "Authorization: Bearer $TOKEN" \
   -d '{"name": "checkout", "directory": "~/dev/acme-web", "command": "claude"}' \
-  "$OPERATOR/v1/workspaces/alice/sessions"
+  "$REMOTE/v1/workspaces/alice/sessions"
 ```
 
 Answers `201`:
@@ -164,7 +164,7 @@ Types text into the session, as if at its keyboard.
 ```sh
 curl -X POST -H "Authorization: Bearer $TOKEN" \
   -d '{"text": "run the tests and fix what fails"}' \
-  "$OPERATOR/v1/workspaces/alice/sessions/checkout/input"
+  "$REMOTE/v1/workspaces/alice/sessions/checkout/input"
 ```
 
 ```json

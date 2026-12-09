@@ -1243,25 +1243,25 @@ What you send is typed into whatever the session is running. In a shell it
 runs as a command in that workspace, so `send` can do there what `run
 --workspace` can.
 
-## serve
+## remote
 
 ```
-devmachine serve [--listen 127.0.0.1:7433] [--token-file path] [--allow-login login]...
+devmachine remote serve [--listen 127.0.0.1:7433] [--token-file path] [--allow-login login]...
 ```
 
 Answers the read and session commands over HTTP, as JSON. It runs on a
 computer that holds your configuration and can log in to the machines, so a
 phone or another program can reach them while your own computer is off. See
-[serving an operator](../how-it-works/serving-an-operator.md) for where to
+[Devmachine Remote](../how-it-works/devmachine-remote.md) for where to
 run it and what protects it.
 
 It refuses to start unless all of this holds:
 
 - The address is a loopback one. Publish the port inside your tailnet with
-  `tailscale serve`; `serve` itself never listens where another computer can
+  `tailscale serve`; `remote serve` itself never listens where another computer can
   reach it.
 - There is a token of at least 32 characters, in `--token-file` or in
-  `DEVMACHINE_SERVE_TOKEN`. The file must be readable only by its owner.
+  `DEVMACHINE_REMOTE_TOKEN`. The file must be readable only by its owner.
   `openssl rand -hex 32` makes one.
 
 Every call carries `Authorization: Bearer <token>`. `--allow-login` limits

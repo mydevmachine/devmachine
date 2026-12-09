@@ -17,14 +17,26 @@ import (
 )
 
 const (
-	serveTokenEnv      = "DEVMACHINE_SERVE_TOKEN"
+	serveTokenEnv      = "DEVMACHINE_REMOTE_TOKEN"
 	defaultServeListen = "127.0.0.1:7433"
 )
 
 // listen is swapped in tests for a port nobody else holds.
 var listen = net.Listen
 
-func newServeCmd(opts *options) *cobra.Command {
+func newRemoteCmd(opts *options) *cobra.Command {
+	c := &cobra.Command{
+		Use:   "remote",
+		Short: "Reach your workspaces from a phone or another program while your computer is off",
+		Long: "Devmachine Remote is a second computer that holds your configuration and answers " +
+			"for you: it reads the machines, the workspaces and their sessions, and starts, types " +
+			"into, reads and ends a session. `remote serve` is the program that answers.",
+	}
+	c.AddCommand(newRemoteServeCmd(opts))
+	return c
+}
+
+func newRemoteServeCmd(opts *options) *cobra.Command {
 	var (
 		address   string
 		tokenFile string

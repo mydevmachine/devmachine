@@ -172,8 +172,8 @@ these when something behaves in a way that surprises you.
 - [What runs in the menu bar](how-it-works/what-runs-in-the-menu-bar.md)
   — when the title's and the popover's widgets run, and why the title holds
   three one-line widgets.
-- [Serving an operator](how-it-works/serving-an-operator.md) — where
-  `serve` runs, what protects it, and why it stops at sessions.
+- [Devmachine Remote](how-it-works/devmachine-remote.md) — where it runs,
+  what protects it, and why it stops at sessions.
 - [Choosing and editing a widget](how-it-works/choosing-and-editing-a-widget.md)
   — where a widget's choices come from, and why a machine you removed
   never locks a board.
@@ -217,7 +217,7 @@ these when something behaves in a way that surprises you.
 
 - [Commands](reference/commands.md) — every command, its flags and its
   output.
-- [Operator API](reference/operator-api.md) — every HTTP call `serve`
+- [Remote API](reference/remote-api.md) — every HTTP call `remote serve`
   answers, with its body, its answer and its errors.
 - [The package format](reference/package-format.md) — how to write a
   `package.yml`.
