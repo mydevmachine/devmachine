@@ -1,0 +1,35 @@
+SURFACE.txt
+  s_18f1c106805a76::t_080aabbf9e491a 67-71,73
+docs/guides/devmachine-remote.md
+  s_18f1c106805a76::t_5096b967451667 1-160
+docs/guides/index.md
+  s_18f1c106805a76::t_d11b190749466c 27-29
+docs/index.md
+  s_18f1c106805a76::t_046002b83f497c 53
+docs/reference/commands.md
+  s_18f1c106805a76::t_085444f2730f92 1254-1259,1267-1297
+internal/commands/remote_host.go
+  s_18f1c106805a76::t_d7c3b00d2c71be 1-625
+internal/commands/remote_host_test.go
+  s_18f1c106805a76::t_088314e9528d0f 1-332
+internal/commands/remote_serve.go
+  s_18f1c106805a76::t_351ad9a0dc5e38 31-35,37-41
+internal/commands/remote_serve_test.go
+  s_18f1c106805a76::t_3f3652cbddf4c8 206-207,212,217,230
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "db21033b3ae7199516101d63fc8e06f0cf1a041e",
+  "prompts": {},
+  "sessions": {
+    "s_18f1c106805a76": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "87e4db45-66e0-4b27-8e39-a5dbbe1efb9d",
+        "model": "claude-fable-5-2"
+      },
+      "human_author": "Djalma Araujo <djalma@nossomos.cc>"
+    }
+  }
+}
