@@ -31,6 +31,9 @@ const (
 // configuration does not have.
 var ErrUnknown = errors.New("not in the configuration")
 
+// ErrUnavailable means the server is run in a way that leaves this call out.
+var ErrUnavailable = errors.New("not available here")
+
 // Backend is what the server can do. Each call reads the configuration
 // again, so a change to it needs no restart.
 type Backend interface {
@@ -261,6 +264,10 @@ func fail(w http.ResponseWriter, err error) {
 	switch {
 	case errors.Is(err, ErrUnknown):
 		problem(w, http.StatusNotFound, "not-configured", err.Error())
+	case errors.Is(err, ErrUnavailable):
+		problem(w, http.StatusNotImplemented, "unavailable", err.Error())
+	case errors.Is(err, sessions.ErrBadFolder):
+		problem(w, http.StatusBadRequest, "bad-request", err.Error())
 	case errors.Is(err, sessions.ErrNotFound):
 		problem(w, http.StatusNotFound, "session-not-found", err.Error())
 	case errors.Is(err, sessions.ErrExists):

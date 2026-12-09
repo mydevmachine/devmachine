@@ -106,7 +106,8 @@ and the kinds of `error` are those of
 ### `GET /v1/machines/{machine}/stats`
 
 What one machine is spending. The machine is named in full; there is no
-default one.
+default one. A Remote started with `--gate` answers `501`: stats are read by
+the administrative account, which a gated key never reaches.
 
 ```json
 {
@@ -203,13 +204,14 @@ A call that fails answers its status and one object:
 
 | Status | `kind` | Meaning |
 | --- | --- | --- |
-| 400 | `bad-request` | The body is not the JSON the call reads, or `lines` is not a number above zero. |
+| 400 | `bad-request` | The body is not the JSON the call reads, `lines` is not a number above zero, or `directory` holds a line break. |
 | 400 | `bad-name` | The session name holds a character that is not allowed. |
 | 401 | `unauthorized` | No token, or the wrong one. |
 | 403 | `forbidden` | The caller's tailnet login is not one `--allow-login` names. |
 | 404 | `not-configured` | No machine or workspace of that name in the configuration. |
 | 404 | `session-not-found` | The workspace has no session of that name. |
 | 409 | `session-exists` | The name is already a session. |
+| 501 | `unavailable` | The call is left out by how `remote serve` was started, such as stats behind `--gate`. |
 | 502 | `machine-error` | The machine could not be reached, or refused the login. `message` says which. |
 | 504 | `timeout` | The machine did not answer in 30 seconds. |
 

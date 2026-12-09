@@ -1247,6 +1247,7 @@ runs as a command in that workspace, so `send` can do there what `run
 
 ```
 devmachine remote serve [--listen 127.0.0.1:7433] [--token-file path] [--allow-login login]...
+                        [--identity key] [--gate]
 ```
 
 Answers the read and session commands over HTTP, as JSON. It runs on a
@@ -1267,6 +1268,15 @@ It refuses to start unless all of this holds:
 Every call carries `Authorization: Bearer <token>`. `--allow-login` limits
 the answer to the tailnet logins you name, as `tailscale serve` reports the
 caller, and can repeat.
+
+`--identity` is a private key to log in to the workspaces with, in place of
+the one the configuration names for each machine. A Remote has a key of its
+own, so its copy of your configuration can stay the same as yours.
+
+`--gate` says that key opens only the gate the `devmachine-remote-gate`
+package installs in a workspace, and not a shell. Each call is then sent as
+one of the gate's five commands. A workspace without that package refuses the
+login. Stats are not read through a gate, and answer `501`.
 
 | Call | Answers |
 | --- | --- |
@@ -1289,6 +1299,7 @@ A call that fails answers `{"error": {"kind", "message"}}`:
 | 403 | `forbidden` | the tailnet login is not one `--allow-login` names |
 | 404 | `not-configured`, `session-not-found` | no such machine, workspace or session |
 | 409 | `session-exists` | the name is already a session |
+| 501 | `unavailable` | the call is left out by how `remote serve` was started |
 | 502 | `machine-error` | the machine could not be reached or refused |
 | 504 | `timeout` | the machine did not answer in 30 seconds |
 

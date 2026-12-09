@@ -9,6 +9,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/mydevmachine/devmachine/internal/remote"
 )
 
 // shClient runs the script against a real tmux, on a server of its own so
@@ -47,7 +49,58 @@ func realTmux(t *testing.T) *shClient {
 }
 
 func TestAgainstARealTmuxASessionIsStartedTypedIntoReadAndEnded(t *testing.T) {
-	c := realTmux(t)
+	driveASession(t, realTmux(t))
+}
+
+// gateClient stands where sshd does for a gated key: whatever is asked for,
+// it runs the gate, with the request in SSH_ORIGINAL_COMMAND.
+type gateClient struct {
+	shClient
+	gate string
+}
+
+func (c *gateClient) ask(ctx context.Context, command string, stdin io.Reader) (string, error) {
+	cmd := exec.CommandContext(ctx, "/bin/sh", c.gate)
+	cmd.Stdin = stdin
+	cmd.Env = append(append([]string{}, c.env...), "SSH_ORIGINAL_COMMAND="+command)
+	out, err := cmd.Output()
+	return string(out), err
+}
+
+func (c *gateClient) Run(ctx context.Context, command string) (string, error) {
+	return c.ask(ctx, command, nil)
+}
+
+func (c *gateClient) RunInput(ctx context.Context, command string, stdin io.Reader) (string, error) {
+	return c.ask(ctx, command, stdin)
+}
+
+// The gate lives in the packages repository. With a copy of it named in
+// DEVMACHINE_REMOTE_GATE, this proves the two sides speak the same words.
+func TestThroughTheRealGateASessionIsStartedTypedIntoReadAndEnded(t *testing.T) {
+	gate := os.Getenv("DEVMACHINE_REMOTE_GATE")
+	if gate == "" {
+		t.Skip("DEVMACHINE_REMOTE_GATE names no gate script")
+	}
+	base := realTmux(t)
+	c := Gated(&gateClient{shClient: *base, gate: gate})
+	driveASession(t, c)
+
+	found, err := Collect(context.Background(), c)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(found) != 1 || found[0].Name != "web-2" {
+		t.Fatalf("the gate's list read as %+v", found)
+	}
+	// What the gate does not know never runs.
+	if _, err := c.Run(context.Background(), "id"); err == nil {
+		t.Fatal("the gate ran a command that is not its own")
+	}
+}
+
+func driveASession(t *testing.T, c remote.Client) {
+	t.Helper()
 	ctx := context.Background()
 	home := t.TempDir()
 

@@ -68,7 +68,7 @@ func newSessionsCmd(opts *options) *cobra.Command {
 				return err
 			}
 			chosen, unknown := chooseSessionWorkspaces(cfg, names)
-			results := append(collectSessions(cmd.Context(), cfg, chosen), unknown...)
+			results := append(collectSessions(cmd.Context(), cfg, reach{}, chosen), unknown...)
 			if asJSON || opts.format == formatJSON {
 				return writeJSON(cmd.OutOrStdout(), struct {
 					Workspaces []sessionsWorkspace `json:"workspaces"`
@@ -144,20 +144,20 @@ func (l *loginOnce) login(ctx context.Context, key string, client remote.Client)
 	return o.err
 }
 
-func collectSessions(ctx context.Context, cfg config.Config, chosen []config.Workspace) []sessionsWorkspace {
+func collectSessions(ctx context.Context, cfg config.Config, via reach, chosen []config.Workspace) []sessionsWorkspace {
 	results := make([]sessionsWorkspace, len(chosen))
 	logins := &loginOnce{logins: map[string]*onceLogin{}}
 	var wg sync.WaitGroup
 	for i, w := range chosen {
 		wg.Go(func() {
-			results[i] = collectWorkspaceSessions(ctx, cfg, w, logins)
+			results[i] = collectWorkspaceSessions(ctx, cfg, via, w, logins)
 		})
 	}
 	wg.Wait()
 	return results
 }
 
-func collectWorkspaceSessions(ctx context.Context, cfg config.Config, w config.Workspace, logins *loginOnce) sessionsWorkspace {
+func collectWorkspaceSessions(ctx context.Context, cfg config.Config, via reach, w config.Workspace, logins *loginOnce) sessionsWorkspace {
 	result := sessionsWorkspace{Name: w.Name, Machine: machineNameOf(cfg, w), Sessions: []sessions.Session{}}
 	fail := func(err error) sessionsWorkspace {
 		e := classifySessionsError(err)
@@ -170,7 +170,7 @@ func collectWorkspaceSessions(ctx context.Context, cfg config.Config, w config.W
 	}
 	ctx, cancel := context.WithTimeout(ctx, sessionsTimeout)
 	defer cancel()
-	client, _, err := dialMux(ctx, m, w.LinuxUser())
+	client, _, err := dialMux(ctx, via.machine(m), w.LinuxUser())
 	if err != nil {
 		return fail(err)
 	}
@@ -178,7 +178,7 @@ func collectWorkspaceSessions(ctx context.Context, cfg config.Config, w config.W
 	if err := logins.login(ctx, m.Name+"\x00"+w.LinuxUser(), client); err != nil {
 		return fail(err)
 	}
-	found, err := sessions.Collect(ctx, client)
+	found, err := sessions.Collect(ctx, via.client(client))
 	if err != nil {
 		return fail(err)
 	}

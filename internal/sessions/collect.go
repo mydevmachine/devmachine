@@ -15,7 +15,11 @@ var ErrTmuxMissing = errors.New("tmux is not installed on this machine")
 
 // Collect runs Script on the workspace in one remote call and builds its sessions.
 func Collect(ctx context.Context, client remote.Client) ([]Session, error) {
-	out, err := client.Run(ctx, Script())
+	command := Script()
+	if isGated(client) {
+		command = gateCommand + "sessions"
+	}
+	out, err := client.Run(ctx, command)
 	if err != nil {
 		return nil, fmt.Errorf("listing sessions: %w", err)
 	}

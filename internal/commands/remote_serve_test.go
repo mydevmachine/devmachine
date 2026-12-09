@@ -12,6 +12,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/mydevmachine/devmachine/internal/config"
 	"github.com/mydevmachine/devmachine/internal/remote"
 )
 
@@ -199,5 +200,73 @@ func TestServeAnswersOnlyTheAllowedLogin(t *testing.T) {
 	call := serving(t, configWith(t, sessionsConfig), "--allow-login", "alice@example.com")
 	if code, _ := call("GET", "/v1/machines", ""); code != 403 {
 		t.Fatalf("a call with no tailnet login got %d", code)
+	}
+}
+
+// gateRemote records the command a gated key asked for.
+type gateRemote struct {
+	fakeRemote
+	asked *[]string
+}
+
+func (g gateRemote) Run(_ context.Context, command string) (string, error) {
+	*g.asked = append(*g.asked, command)
+	return g.out, g.err
+}
+
+func (g gateRemote) RunInput(_ context.Context, command string, stdin io.Reader) (string, error) {
+	b, _ := io.ReadAll(stdin)
+	*g.asked = append(*g.asked, command+" <"+string(b)+">")
+	return "", g.err
+}
+
+func TestServeWithAGateAsksOnlyForTheGatesCommandsWithItsOwnKey(t *testing.T) {
+	dir := configWith(t, "machines:\n  - name: main\n    hosts: [203.0.113.10]\n    key: /keys/the-person\n"+
+		"workspaces:\n  - name: alice\n    machine: main\n")
+	asked := &[]string{}
+	var keys []string
+	stub := func(_ context.Context, m config.Machine, _ string) (remote.Client, string, error) {
+		keys = append(keys, m.Key+"|"+m.AgentKey+"|"+m.AgentKeyFile)
+		return gateRemote{fakeRemote{out: "@@NOW@@\n1000000\n"}, asked}, "203.0.113.10", nil
+	}
+	t.Cleanup(swap(&dial, stub))
+	t.Cleanup(swap(&dialMux, stub))
+	call := serving(t, dir, "--gate", "--identity", "/keys/the-remote")
+
+	if code, body := call("GET", "/v1/sessions", ""); code != 200 {
+		t.Fatalf("sessions: %d %v", code, body)
+	}
+	if code, body := call("POST", "/v1/workspaces/alice/sessions", `{"name":"web","directory":"~/dev","command":"claude"}`); code != 201 {
+		t.Fatalf("create: %d %v", code, body)
+	}
+	if code, body := call("POST", "/v1/workspaces/alice/sessions/web/input", `{"text":"go"}`); code != 200 {
+		t.Fatalf("input: %d %v", code, body)
+	}
+	call("GET", "/v1/workspaces/alice/sessions/web/screen?lines=20", "")
+	call("DELETE", "/v1/workspaces/alice/sessions/web", "")
+
+	want := []string{
+		"devmachine-remote-gate 1 sessions",
+		"devmachine-remote-gate 1 new web <~/dev\nclaude>",
+		"devmachine-remote-gate 1 send web 1 <go>",
+		"devmachine-remote-gate 1 screen web 20 <>",
+		"devmachine-remote-gate 1 kill web <>",
+	}
+	if strings.Join(*asked, "\n") != strings.Join(want, "\n") {
+		t.Fatalf("asked:\n%s\nwant:\n%s", strings.Join(*asked, "\n"), strings.Join(want, "\n"))
+	}
+	for _, k := range keys {
+		if k != "/keys/the-remote||" {
+			t.Fatalf("a login used %q, not the Remote's own key", k)
+		}
+	}
+
+	code, body := call("GET", "/v1/machines/main/stats", "")
+	if e, _ := body["error"].(map[string]any); code != 501 || e["kind"] != "unavailable" {
+		t.Fatalf("stats through a gate: %d %v", code, body)
+	}
+	code, body = call("POST", "/v1/workspaces/alice/sessions", `{"name":"web","directory":"a\nb"}`)
+	if e, _ := body["error"].(map[string]any); code != 400 || e["kind"] != "bad-request" {
+		t.Fatalf("a folder with a line break: %d %v", code, body)
 	}
 }

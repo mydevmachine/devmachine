@@ -33,6 +33,25 @@ const (
 	MaxScreenLines = 5000
 )
 
+// gateCommand is what a Remote's key asks for. Its key opens no shell: sshd
+// runs the gate in its place, and the gate reads these words.
+const gateCommand = "devmachine-remote-gate 1 "
+
+type gated struct{ remote.Client }
+
+// Gated marks a connection whose key opens only the remote gate, so each
+// call is sent as one of the gate's commands and not as a script.
+func Gated(c remote.Client) remote.Client { return gated{c} }
+
+func isGated(c remote.Client) bool {
+	_, ok := c.(gated)
+	return ok
+}
+
+// ErrBadFolder means a folder holds a line break, which no path needs and the
+// gate reads as the end of the folder.
+var ErrBadFolder = errors.New("a folder cannot hold a line break")
+
 var validName = regexp.MustCompile(`^[A-Za-z0-9_-]+$`)
 
 // ValidName says whether name can be a session's name.
@@ -53,19 +72,27 @@ func Create(ctx context.Context, client remote.Client, r CreateRequest) error {
 	if !ValidName(r.Name) {
 		return ErrBadName
 	}
+	dir := strings.TrimSpace(r.Directory)
+	if strings.ContainsAny(dir, "\r\n") {
+		return ErrBadFolder
+	}
 	lines := []string{
 		noTmux(),
 		"tmux has-session -t " + exact(r.Name) + " 2>/dev/null && { echo " + existsSentinel + "; exit 0; }",
 	}
 	create := "tmux new-session -d -s " + quote(r.Name)
-	if dir := strings.TrimSpace(r.Directory); dir != "" {
+	if dir != "" {
 		create += " -c " + remotePath(dir)
 	}
 	lines = append(lines, create+" || exit 1")
-	if strings.TrimSpace(r.Command) != "" {
+	command := strings.TrimSpace(r.Command)
+	if command != "" {
 		lines = append(lines, typeLines(r.Name, r.Command, true)...)
 	}
-	return run(ctx, client, "starting the session", lines)
+	_, err := runOut(ctx, client, "starting the session", call{
+		lines: lines, gate: "new " + r.Name, stdin: dir + "\n" + command,
+	})
+	return err
 }
 
 // Send types text into a session. With submit it also presses Return.
@@ -74,7 +101,14 @@ func Send(ctx context.Context, client remote.Client, name, text string, submit b
 		return ErrBadName
 	}
 	lines := append([]string{noTmux(), missing(name)}, typeLines(name, text, submit)...)
-	return run(ctx, client, "typing into the session", lines)
+	flag := "0"
+	if submit {
+		flag = "1"
+	}
+	_, err := runOut(ctx, client, "typing into the session", call{
+		lines: lines, gate: "send " + name + " " + flag, stdin: text,
+	})
+	return err
 }
 
 // Screen reads what a session shows, reaching lines back into its history.
@@ -90,7 +124,9 @@ func Screen(ctx context.Context, client remote.Client, name string, lines int) (
 		noTmux(), missing(name),
 		"tmux -u capture-pane -p -S -" + strconv.Itoa(lines) + " -t " + exact(name) + ":",
 	}
-	out, err := runOut(ctx, client, "reading the session", script)
+	out, err := runOut(ctx, client, "reading the session", call{
+		lines: script, gate: "screen " + name + " " + strconv.Itoa(lines),
+	})
 	if err != nil {
 		return "", err
 	}
@@ -102,9 +138,11 @@ func Kill(ctx context.Context, client remote.Client, name string) error {
 	if !ValidName(name) {
 		return ErrBadName
 	}
-	return run(ctx, client, "ending the session", []string{
-		noTmux(), missing(name), "tmux kill-session -t " + exact(name),
+	_, err := runOut(ctx, client, "ending the session", call{
+		lines: []string{noTmux(), missing(name), "tmux kill-session -t " + exact(name)},
+		gate:  "kill " + name,
 	})
+	return err
 }
 
 func noTmux() string {
@@ -144,15 +182,23 @@ func remotePath(path string) string {
 	}
 }
 
-func run(ctx context.Context, client remote.Client, doing string, lines []string) error {
-	_, err := runOut(ctx, client, doing, lines)
-	return err
+// call is one thing to do in a workspace, said both ways: as the script an
+// ordinary login runs, and as the command a gated key may ask for.
+type call struct {
+	lines []string
+	gate  string
+	stdin string
 }
 
 // runOut sends the script on stdin: the account's login shell can be fish,
-// which must never read the quoted values.
-func runOut(ctx context.Context, client remote.Client, doing string, lines []string) (string, error) {
-	out, err := client.RunInput(ctx, remote.ShellOnInput, strings.NewReader(strings.Join(lines, "\n")+"\n"))
+// which must never read the quoted values. A gated key sends the gate's
+// command, with the text on stdin for the same reason.
+func runOut(ctx context.Context, client remote.Client, doing string, c call) (string, error) {
+	command, stdin := remote.ShellOnInput, strings.Join(c.lines, "\n")+"\n"
+	if isGated(client) {
+		command, stdin = gateCommand+c.gate, c.stdin
+	}
+	out, err := client.RunInput(ctx, command, strings.NewReader(stdin))
 	if err != nil {
 		return "", fmt.Errorf("%s: %w", doing, err)
 	}

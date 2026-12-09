@@ -144,3 +144,49 @@ func TestAFailedRunSaysWhatItWasDoing(t *testing.T) {
 		t.Fatalf("got %v", err)
 	}
 }
+
+func TestAGatedKeyAsksForTheGatesCommandsAndSendsNoScript(t *testing.T) {
+	inner := &scriptClient{}
+	c := Gated(inner)
+	ctx := context.Background()
+
+	if err := Create(ctx, c, CreateRequest{Name: "web", Directory: "~/dev/acme web", Command: "claude"}); err != nil {
+		t.Fatal(err)
+	}
+	if inner.command != "devmachine-remote-gate 1 new web" || inner.script != "~/dev/acme web\nclaude" {
+		t.Fatalf("new: %q with %q", inner.command, inner.script)
+	}
+	if err := Send(ctx, c, "web", "it's; rm -rf $HOME", true); err != nil {
+		t.Fatal(err)
+	}
+	if inner.command != "devmachine-remote-gate 1 send web 1" || inner.script != "it's; rm -rf $HOME" {
+		t.Fatalf("send: %q with %q", inner.command, inner.script)
+	}
+	if err := Send(ctx, c, "web", "draft", false); err != nil || inner.command != "devmachine-remote-gate 1 send web 0" {
+		t.Fatalf("send unsent: %q (%v)", inner.command, err)
+	}
+	if _, err := Screen(ctx, c, "web", 40); err != nil || inner.command != "devmachine-remote-gate 1 screen web 40" {
+		t.Fatalf("screen: %q (%v)", inner.command, err)
+	}
+	if err := Kill(ctx, c, "web"); err != nil || inner.command != "devmachine-remote-gate 1 kill web" {
+		t.Fatalf("kill: %q (%v)", inner.command, err)
+	}
+
+	inner.fakeClient.out = "@@NOW@@\n1000000\n"
+	if _, err := Collect(ctx, c); err != nil {
+		t.Fatal(err)
+	}
+	if inner.fakeClient.command != "devmachine-remote-gate 1 sessions" {
+		t.Fatalf("list: %q", inner.fakeClient.command)
+	}
+}
+
+func TestAFolderWithALineBreakIsRefused(t *testing.T) {
+	c := &scriptClient{}
+	if err := Create(context.Background(), c, CreateRequest{Name: "web", Directory: "~/a\nsend x 1"}); !errors.Is(err, ErrBadFolder) {
+		t.Fatalf("got %v", err)
+	}
+	if c.script != "" {
+		t.Fatal("it still ran")
+	}
+}

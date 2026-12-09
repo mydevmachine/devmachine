@@ -41,6 +41,7 @@ func newRemoteServeCmd(opts *options) *cobra.Command {
 		address   string
 		tokenFile string
 		logins    []string
+		via       reach
 	)
 	c := &cobra.Command{
 		Use:   "serve",
@@ -73,7 +74,7 @@ func newRemoteServeCmd(opts *options) *cobra.Command {
 			ctx, stop := stopSignals(cmd.Context())
 			defer stop()
 			cmd.PrintErrf("Serving on http://%s. Stop with Ctrl-C.\n", l.Addr())
-			return serve.Run(ctx, l, serve.Handler(serveBackend{opts}, serve.Options{
+			return serve.Run(ctx, l, serve.Handler(serveBackend{opts, via}, serve.Options{
 				Token: token, Logins: logins, Timeout: sessionsTimeout, Log: cmd.ErrOrStderr(), Version: version,
 			}))
 		},
@@ -83,6 +84,10 @@ func newRemoteServeCmd(opts *options) *cobra.Command {
 		"a file holding the token, readable only by its owner (default: $"+serveTokenEnv+")")
 	c.Flags().StringArrayVar(&logins, "allow-login", nil,
 		"answer only this tailnet login, as `tailscale serve` reports it (repeatable)")
+	c.Flags().StringVar(&via.identity, "identity", "",
+		"a private key to log in to the workspaces with, in place of the one the configuration names")
+	c.Flags().BoolVar(&via.gate, "gate", false,
+		"the key opens only the remote gate on each workspace (the devmachine-remote-gate package), not a shell")
 	return c
 }
 
@@ -113,7 +118,10 @@ func serveToken(file string) (string, error) {
 
 // serveBackend answers each call from the configuration as it is on disk at
 // that moment.
-type serveBackend struct{ opts *options }
+type serveBackend struct {
+	opts *options
+	via  reach
+}
 
 func (b serveBackend) config() (config.Config, string, error) {
 	cfg, err := loadConfig(b.opts)
@@ -149,7 +157,7 @@ func (b serveBackend) Sessions(ctx context.Context, names []string) (any, error)
 		return nil, err
 	}
 	chosen, unknown := chooseSessionWorkspaces(cfg, names)
-	return append(collectSessions(ctx, cfg, chosen), unknown...), nil
+	return append(collectSessions(ctx, cfg, b.via, chosen), unknown...), nil
 }
 
 func (b serveBackend) Stats(ctx context.Context, machine string) (any, error) {
@@ -161,7 +169,12 @@ func (b serveBackend) Stats(ctx context.Context, machine string) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	client, _, err := dial(ctx, m, "")
+	// Stats are read by the administrative account, which a gated key never
+	// reaches.
+	if b.via.gate {
+		return nil, fmt.Errorf("%w: stats are not read through the gate", serve.ErrUnavailable)
+	}
+	client, _, err := dial(ctx, b.via.machine(m), "")
 	if err != nil {
 		return nil, err
 	}
@@ -177,7 +190,7 @@ func (b serveBackend) inWorkspace(ctx context.Context, workspace string, do func
 	if _, err := cfg.Workspace(workspace); err != nil {
 		return fmt.Errorf("%w: %w", serve.ErrUnknown, err)
 	}
-	return inWorkspace(ctx, cfg, workspace, do)
+	return inWorkspace(ctx, cfg, b.via, workspace, do)
 }
 
 func (b serveBackend) CreateSession(ctx context.Context, workspace string, r sessions.CreateRequest) error {

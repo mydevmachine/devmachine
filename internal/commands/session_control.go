@@ -12,15 +12,40 @@ import (
 	"github.com/spf13/cobra"
 )
 
+// reach is how a command logs in to a workspace. The zero value is how the
+// person at this computer does: their own key, and a shell on the other side.
+type reach struct {
+	// identity is a private key to log in with in place of the one the
+	// configuration names for the machine.
+	identity string
+	// gate says the key opens only the remote gate, so each call is one of
+	// the gate's commands.
+	gate bool
+}
+
+func (r reach) machine(m config.Machine) config.Machine {
+	if r.identity != "" {
+		m.Key, m.AgentKey, m.AgentKeyFile = r.identity, "", ""
+	}
+	return m
+}
+
+func (r reach) client(c remote.Client) remote.Client {
+	if r.gate {
+		return sessions.Gated(c)
+	}
+	return c
+}
+
 // inWorkspace logs in to a workspace's account and hands the connection to do.
-func inWorkspace(ctx context.Context, cfg config.Config, workspace string, do func(context.Context, remote.Client) error) error {
+func inWorkspace(ctx context.Context, cfg config.Config, via reach, workspace string, do func(context.Context, remote.Client) error) error {
 	m, w, err := cfg.MachineFor(workspace)
 	if err != nil {
 		return err
 	}
 	ctx, cancel := context.WithTimeout(ctx, sessionsTimeout)
 	defer cancel()
-	client, _, err := dialMux(ctx, m, w.LinuxUser())
+	client, _, err := dialMux(ctx, via.machine(m), w.LinuxUser())
 	if err != nil {
 		return err
 	}
@@ -30,7 +55,7 @@ func inWorkspace(ctx context.Context, cfg config.Config, workspace string, do fu
 			return err
 		}
 	}
-	return do(ctx, client)
+	return do(ctx, via.client(client))
 }
 
 func newSessionsNewCmd(opts *options) *cobra.Command {
@@ -48,7 +73,7 @@ func newSessionsNewCmd(opts *options) *cobra.Command {
 				return err
 			}
 			r.Name = args[1]
-			err = inWorkspace(cmd.Context(), cfg, args[0], func(ctx context.Context, client remote.Client) error {
+			err = inWorkspace(cmd.Context(), cfg, reach{}, args[0], func(ctx context.Context, client remote.Client) error {
 				return sessions.Create(ctx, client, r)
 			})
 			if err != nil {
@@ -92,7 +117,7 @@ func newSessionsSendCmd(opts *options) *cobra.Command {
 				}
 				text = strings.TrimRight(string(b), "\n")
 			}
-			return inWorkspace(cmd.Context(), cfg, args[0], func(ctx context.Context, client remote.Client) error {
+			return inWorkspace(cmd.Context(), cfg, reach{}, args[0], func(ctx context.Context, client remote.Client) error {
 				return sessions.Send(ctx, client, args[1], text, !noEnter)
 			})
 		},
@@ -113,7 +138,7 @@ func newSessionsScreenCmd(opts *options) *cobra.Command {
 				return err
 			}
 			var screen string
-			err = inWorkspace(cmd.Context(), cfg, args[0], func(ctx context.Context, client remote.Client) error {
+			err = inWorkspace(cmd.Context(), cfg, reach{}, args[0], func(ctx context.Context, client remote.Client) error {
 				var err error
 				screen, err = sessions.Screen(ctx, client, args[1], lines)
 				return err
@@ -146,7 +171,7 @@ func newSessionsKillCmd(opts *options) *cobra.Command {
 			if err != nil {
 				return err
 			}
-			err = inWorkspace(cmd.Context(), cfg, args[0], func(ctx context.Context, client remote.Client) error {
+			err = inWorkspace(cmd.Context(), cfg, reach{}, args[0], func(ctx context.Context, client remote.Client) error {
 				return sessions.Kill(ctx, client, args[1])
 			})
 			if err != nil {
