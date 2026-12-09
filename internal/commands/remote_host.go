@@ -12,6 +12,7 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"time"
 
 	"github.com/mydevmachine/devmachine/internal/config"
 	"github.com/mydevmachine/devmachine/internal/dns"
@@ -258,7 +259,7 @@ func remoteArchive(dir string, reduced config.Config) ([]byte, error) {
 		name string
 		data []byte
 	}{{config.FileName, body}, {config.KnownHostsFileName, known}} {
-		if err := tw.WriteHeader(&tar.Header{Name: f.name, Mode: 0o600, Size: int64(len(f.data))}); err != nil {
+		if err := tw.WriteHeader(&tar.Header{Name: f.name, Mode: 0o600, Size: int64(len(f.data)), ModTime: time.Now()}); err != nil {
 			return nil, fmt.Errorf("packing %s: %w", f.name, err)
 		}
 		if _, err := tw.Write(f.data); err != nil {

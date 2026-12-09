@@ -20,13 +20,36 @@ as one at home or at the office behind a router. Do not run it on a server
 with a public address: whoever breaks into that server would then hold a way
 into every other machine.
 
-Give it an account of its own, used for nothing else. That account needs:
-
-- the CLI;
-- a copy of your configuration, which is a Git repository you can clone;
-- an SSH key the workspaces accept.
+Give it an account of its own, used for nothing else. The
+`devmachine-remote` package sets that account up: the CLI, an SSH key made
+there that never leaves it, the tokens of its clients, and the service that
+keeps `remote serve` running.
+[The guide](../guides/devmachine-remote.md) walks through it.
 
 It needs no token from your keychain. `remote serve` has no call that reads one.
+
+## The Remote is told only what it may use
+
+Your configuration names every machine you have, what is installed on each
+and how it is reached. A Remote gets none of that as it is. `devmachine
+remote allow`, `deny` and `push` send it a copy cut down to three things:
+
+- the workspaces that let it in;
+- the machines those are on, with their addresses and port;
+- the host key you trusted for each of those machines.
+
+A workspace you never allowed is not in that copy, nor is its machine, nor
+any package or setting. Someone who takes the Remote learns the workspaces it
+could already reach, and nothing about the rest.
+
+The host keys go with it so the Remote checks each machine against the key
+you trusted. It never has to accept a key on its own, which is the moment a
+machine in the middle would be let in.
+
+The copy is sent from your computer, over your own login to the Remote's
+account. The Remote has no access to your configuration's repository and
+never writes to its copy, so there is one place where the configuration
+changes: your own computer.
 
 ## What protects it
 
@@ -98,7 +121,6 @@ the token for `remote serve` as you treat an SSH key to your workspaces.
 
 ## Each call reads the configuration again
 
-`remote serve` holds nothing in memory between calls. A `git pull` in its copy of
-the configuration takes effect on the next call, with no restart. It also
-never writes to the configuration, so there is one place where it changes:
-your own computer.
+`remote serve` holds nothing in memory between calls. A new copy sent by
+`remote push` takes effect on the next call, and so does a token made or
+taken away, with no restart.
