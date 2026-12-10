@@ -384,12 +384,15 @@ func remoteURL(host config.Workspace, s remoteStatus) string {
 }
 
 func newRemotePairCmd(opts *options, remoteName *string) *cobra.Command {
-	return &cobra.Command{
+	var asQR bool
+	cmd := &cobra.Command{
 		Use:   "pair <client>",
 		Short: "Make a token for a new client and show it, once, with the address to call",
 		Long: "Each client has a token of its own. The Remote keeps only a hash of it, so this is " +
 			"the only time the token is shown: put it in the client now. A name already in use is " +
-			"refused; `remote revoke` it first.",
+			"refused; `remote revoke` it first.\n\n" +
+			"With --qr the address and the token are also drawn as a code a phone can scan. The " +
+			"code holds the token, so show it only where nobody else can see or record your screen.",
 		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			cfg, err := loadConfig(opts)
@@ -421,10 +424,18 @@ func newRemotePairCmd(opts *options, remoteName *string) *cobra.Command {
 			}
 			cmd.Printf("address  %s\n", orDash(url))
 			cmd.Printf("token    %s\n", made.Token)
+			if asQR {
+				cmd.Println()
+				if err := writeQR(cmd.OutOrStdout(), pairingCode(url, made.Token)); err != nil {
+					return fmt.Errorf("the code could not be drawn: %w", err)
+				}
+			}
 			cmd.PrintErrf("This is the only time the token for %s is shown.\n", made.Name)
 			return nil
 		},
 	}
+	cmd.Flags().BoolVar(&asQR, "qr", false, "also draw the address and the token as a code a phone can scan")
+	return cmd
 }
 
 func newRemoteRevokeCmd(opts *options, remoteName *string) *cobra.Command {

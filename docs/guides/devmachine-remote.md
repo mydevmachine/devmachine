@@ -105,6 +105,16 @@ token    3f6c...
 The token is shown this once; the Remote keeps only a hash of it. Put the
 address and the token in the client.
 
+For a client with a camera, such as a phone app, add `--qr`:
+
+```
+devmachine remote pair phone --qr
+```
+
+It draws the address and the token as a code to scan, under the two lines.
+The code holds the token. Show it only where nobody else can see or record
+your screen, and clear the terminal after you scan it.
+
 ## 4. Make the first call
 
 From any device in your tailnet:

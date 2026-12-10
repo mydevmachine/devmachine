@@ -330,3 +330,53 @@ func TestAMachineWithNoTrustedKeyIsNotSentToTheRemote(t *testing.T) {
 		t.Fatal("a configuration went out without the host key")
 	}
 }
+
+func TestRemotePairDrawsACodeThatHoldsTheAddressAndTheToken(t *testing.T) {
+	dir := remoteConfig(t)
+	standInRemote(t)
+	out, err := execute(t, "--config", dir, "remote", "pair", "phone", "--qr")
+	if err != nil {
+		t.Fatal(err, out)
+	}
+	if !strings.Contains(out, "address  https://office.example.ts.net:7433") || !strings.Contains(out, "token    ") {
+		t.Fatalf("the two lines are gone:\n%s", out)
+	}
+	drawn := 0
+	for _, line := range strings.Split(out, "\n") {
+		if strings.HasPrefix(line, "\x1b[30;107m") && strings.HasSuffix(line, "\x1b[0m") {
+			drawn++
+		}
+	}
+	if drawn < 15 {
+		t.Fatalf("no code was drawn (%d lines):\n%s", drawn, out)
+	}
+	if out, _ := execute(t, "--config", dir, "remote", "pair", "tablet"); strings.Contains(out, "\x1b[") {
+		t.Fatalf("a code was drawn without --qr:\n%s", out)
+	}
+}
+
+func TestPairingCodeIsTheObjectAClientReads(t *testing.T) {
+	var got map[string]any
+	if err := json.Unmarshal([]byte(pairingCode("https://office.example.ts.net:7433", "abc")), &got); err != nil {
+		t.Fatal(err)
+	}
+	if got["devmachine-remote"] != float64(1) || got["address"] != "https://office.example.ts.net:7433" || got["token"] != "abc" {
+		t.Fatalf("got %v", got)
+	}
+}
+
+func TestWriteQRKeepsAMarginAndIsSquare(t *testing.T) {
+	var b strings.Builder
+	if err := writeQR(&b, pairingCode("https://office.example.ts.net:7433", strings.Repeat("a", 64))); err != nil {
+		t.Fatal(err)
+	}
+	lines := strings.Split(strings.TrimRight(b.String(), "\n"), "\n")
+	first := strings.TrimSuffix(strings.TrimPrefix(lines[0], "\x1b[30;107m"), "\x1b[0m")
+	if strings.TrimSpace(first) != "" {
+		t.Fatalf("the first line is not margin: %q", first)
+	}
+	width := len([]rune(first))
+	if rows := len(lines) * 2; rows != width && rows != width+1 {
+		t.Fatalf("%d columns and %d rows", width, rows)
+	}
+}

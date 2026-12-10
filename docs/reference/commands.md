@@ -1255,7 +1255,7 @@ devmachine remote status [--remote name]
 devmachine remote allow <workspace>... [--from address] [--remote name]
 devmachine remote deny <workspace>... [--remote name]
 devmachine remote push [--remote name]
-devmachine remote pair <client> [--remote name]
+devmachine remote pair <client> [--qr] [--remote name]
 devmachine remote revoke <client> [--remote name]
 devmachine remote serve [--listen 127.0.0.1:7433] [--token-file path] [--allow-login login]...
                         [--identity key] [--gate]
@@ -1290,7 +1290,10 @@ The first six commands run on your own computer and manage a Remote:
   told about anything else in your configuration. `allow` and `deny` push for
   you.
 - `pair` makes a token for a new client and prints it, once, with the
-  address. `revoke` takes a client's token away.
+  address. With `--qr` it also draws both as a code a phone can scan: one
+  JSON object, `{"devmachine-remote": 1, "address": "...", "token": "..."}`.
+  The code holds the token, so show it only where nobody else can see your
+  screen. `revoke` takes a client's token away.
 
 `--remote` names the Remote by its workspace, when there is more than one.
 

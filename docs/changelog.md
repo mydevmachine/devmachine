@@ -8,6 +8,14 @@ page](https://github.com/mydevmachine/devmachine/releases).
 
 To get the latest version, see [Upgrade](upgrade.md).
 
+## v0.21.0 — 2026-12-09
+
+### Added
+
+- **`devmachine remote pair --qr`** draws the Remote's address and the new
+  token as a code to scan, so a phone app pairs without typing. The code
+  holds the token: show it only where nobody else can see your screen.
+
 ## v0.20.0 — 2026-12-09
 
 ### Added
