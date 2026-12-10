@@ -1,0 +1,57 @@
+docs/concepts/images/views-controls.svg
+  s_427b38d7e372d5::t_ec799dc80d182a 1-106
+docs/concepts/images/views-dashboard.svg
+  s_427b38d7e372d5::t_98d0d7e78d0507 1-416
+docs/concepts/images/views-values.svg
+  s_427b38d7e372d5::t_e1cf298ff9544a 1-116
+docs/concepts/images/widgets-agents.svg
+  s_427b38d7e372d5::t_008524cda2a4de 1-157
+docs/concepts/images/widgets-context.svg
+  s_427b38d7e372d5::t_ff2964b45652f8 1-156
+docs/concepts/images/widgets-home.svg
+  s_427b38d7e372d5::t_024614babc81ce 1-177
+docs/concepts/images/widgets-sidebar-menubar.svg
+  s_427b38d7e372d5::t_0630d8ef1874c6 1-145
+docs/concepts/widgets.md
+  s_427b38d7e372d5::t_2e884e64ce9bb1 21-24,170-410
+docs/guides/ask-for-a-project-dashboard.md
+  s_427b38d7e372d5::t_0dcc8fa576c3af 1-165
+docs/guides/ask-for-a-server-dashboard.md
+  s_427b38d7e372d5::t_ff9e4254ebfdff 1-93
+docs/guides/build-on-devmachine-remote.md
+  s_427b38d7e372d5::t_aa237efde38677 1-212
+docs/guides/devmachine-remote.md
+  s_427b38d7e372d5::t_037bf4bf49a05b 9,39-41
+docs/guides/images/remote-uses.svg
+  s_427b38d7e372d5::t_16b0d47828f616 1-104
+docs/guides/index.md
+  s_427b38d7e372d5::t_d1b8028be70f9b 30-32,113-121
+docs/how-it-works/dashboard-widgets.md
+  s_427b38d7e372d5::t_4e5da1731fb7d4 295-572
+docs/how-it-works/devmachine-remote.md
+  s_427b38d7e372d5::t_59468dd24b34c6 27-30
+docs/how-it-works/images/dashboard-agents.svg
+  s_427b38d7e372d5::t_b131d02cee71e6 1-165
+docs/how-it-works/images/dashboard-project.svg
+  s_427b38d7e372d5::t_ae3bf317a186b7 1-328
+docs/how-it-works/images/dashboard-server.svg
+  s_427b38d7e372d5::t_793b0aae1dc388 1-218
+docs/index.md
+  s_427b38d7e372d5::t_3f7a6546e2f95d 54,68-69
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "95c010e19eb009a68dcb41b05b13b2cb05bc716c",
+  "prompts": {},
+  "sessions": {
+    "s_427b38d7e372d5": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "ace5eccb-206e-4894-8eb6-08a92e9bb3c4",
+        "model": "claude-fable-5-2"
+      },
+      "human_author": "Djalma Araujo <djalma@nossomos.cc>"
+    }
+  }
+}
