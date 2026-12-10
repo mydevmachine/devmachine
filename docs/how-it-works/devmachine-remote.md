@@ -23,6 +23,9 @@ start, type into, read and end a session. `devmachine remote serve` is the
 program that answers. This page says where it runs, what
 protects it, and why it stops where it does.
 
+The [Remote API](../reference/remote-api.md) lists every call it answers,
+with an example of each.
+
 ## Why it exists
 
 The CLI works from the computer that holds your configuration and your keys.
