@@ -1,0 +1,115 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 500" width="800" height="500" role="img" aria-labelledby="t d">
+  <title id="t">How a client reaches a workspace through Devmachine Remote</title>
+  <desc id="d">Everything sits inside your tailnet; the internet has no way in. A client, such as a phone app or an agent, calls the Remote over HTTP with its own token. The Remote runs on an always-on computer behind a router and holds its own SSH key and a cut-down configuration. With that key it reaches the gate in each workspace you allowed, and the gate answers only its own verbs, never a shell. A workspace you did not allow refuses the key. Your computer sends the Remote its cut-down configuration, and a sync installs the gate in the allowed workspaces.</desc>
+  <style>
+    svg { --card: #f5f3ef; --ink: #23211e; --muted: #6b665e; --line: #d9d4ca; --panel: #ffffff; --accent: #d97757; --ok: #2f8a3e; --no: #b3402e; }
+    @media (prefers-color-scheme: dark) {
+      svg { --card: #1c1b19; --ink: #ece9e3; --muted: #a29d94; --line: #3a3833; --panel: #262522; --accent: #e58a6b; --ok: #6cc47a; --no: #e0705c; }
+    }
+    text { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace; font-size: 13px; fill: var(--ink); }
+    .label { font-size: 14px; font-weight: 700; }
+    .small { font-size: 11px; }
+    .muted { fill: var(--muted); }
+    .card { fill: var(--card); }
+    .net { fill: none; stroke: var(--accent); stroke-width: 1.5; stroke-dasharray: 6 5; }
+    .net-text { fill: var(--accent); font-weight: 700; }
+    .panel { fill: var(--panel); stroke: var(--line); stroke-width: 1.5; }
+    .inner { fill: var(--card); stroke: var(--line); stroke-width: 1.2; }
+    .inner-off { fill: none; stroke: var(--line); stroke-width: 1.2; stroke-dasharray: 4 4; }
+    .arrow { stroke: var(--muted); stroke-width: 1.5; fill: none; }
+    .setup { stroke: var(--muted); stroke-width: 1.5; stroke-dasharray: 4 4; fill: none; }
+    .head { fill: var(--muted); }
+    .pill-ok { fill: none; stroke: var(--ok); stroke-width: 1.5; }
+    .ok { fill: var(--ok); font-weight: 700; }
+    .no { fill: var(--no); font-weight: 700; }
+    .no-line { stroke: var(--no); stroke-width: 2; fill: none; }
+  </style>
+  <defs>
+    <marker id="head" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M0,0 L10,5 L0,10 z" class="head"/>
+    </marker>
+  </defs>
+
+  <rect class="card" x="0" y="0" width="800" height="500" rx="12"/>
+
+  <!-- the tailnet, and the internet kept outside it -->
+  <rect class="net" x="16" y="46" width="768" height="438" rx="12"/>
+  <text class="net-text small" x="30" y="34">your tailnet: the only way in</text>
+  <text class="no small" x="770" y="34" text-anchor="end">the internet: no way in ✕</text>
+
+  <!-- clients -->
+  <rect class="panel" x="30" y="80" width="170" height="130" rx="8"/>
+  <text class="label" x="44" y="105">Clients</text>
+  <text x="44" y="132">a phone app</text>
+  <text x="44" y="152">an agent</text>
+  <text class="muted small" x="44" y="180">one token each,</text>
+  <text class="muted small" x="44" y="195">removed one by one</text>
+
+  <!-- your computer -->
+  <rect class="panel" x="30" y="290" width="170" height="130" rx="8"/>
+  <text class="label" x="44" y="315">Your computer</text>
+  <text x="44" y="342">the CLI</text>
+  <text x="44" y="362">the whole</text>
+  <text x="44" y="380">configuration</text>
+  <text class="muted small" x="44" y="405">can be off</text>
+
+  <!-- the Remote -->
+  <rect class="panel" x="300" y="80" width="200" height="340" rx="8"/>
+  <text class="label" x="314" y="105">Devmachine Remote</text>
+  <text class="muted small" x="314" y="123">always on, behind a router</text>
+
+  <rect class="inner" x="312" y="138" width="176" height="34" rx="6"/>
+  <text x="324" y="160">tailscale serve</text>
+  <path class="arrow" d="M400,172 V188" marker-end="url(#head)"/>
+  <rect class="inner" x="312" y="190" width="176" height="52" rx="6"/>
+  <text x="324" y="212">remote serve</text>
+  <text class="muted small" x="324" y="230">127.0.0.1:7433</text>
+
+  <text class="muted small" x="314" y="272">It holds:</text>
+  <text x="314" y="294">its own SSH key</text>
+  <text x="314" y="316">its clients' tokens</text>
+  <text x="314" y="338">a cut-down</text>
+  <text x="314" y="356">configuration</text>
+  <text class="muted small" x="314" y="386">none of your keys,</text>
+  <text class="muted small" x="314" y="401">none of your tokens</text>
+
+  <!-- a machine and its workspaces -->
+  <rect class="panel" x="600" y="80" width="170" height="340" rx="8"/>
+  <text class="label" x="614" y="105">A machine</text>
+  <text class="muted small" x="614" y="123">its workspaces</text>
+
+  <rect class="inner" x="612" y="138" width="146" height="62" rx="6"/>
+  <text x="624" y="160">acme</text>
+  <rect class="pill-ok" x="624" y="170" width="52" height="20" rx="10"/>
+  <text class="ok small" x="650" y="184" text-anchor="middle">gate</text>
+
+  <rect class="inner" x="612" y="215" width="146" height="62" rx="6"/>
+  <text x="624" y="237">blog</text>
+  <rect class="pill-ok" x="624" y="247" width="52" height="20" rx="10"/>
+  <text class="ok small" x="650" y="261" text-anchor="middle">gate</text>
+
+  <rect class="inner-off" x="612" y="292" width="146" height="62" rx="6"/>
+  <text class="muted" x="624" y="314">private</text>
+  <text class="muted small" x="624" y="336">not allowed</text>
+
+  <text class="muted small" x="614" y="384">the gate answers its</text>
+  <text class="muted small" x="614" y="399">own verbs, no shell</text>
+
+  <!-- a client calls the Remote -->
+  <path class="arrow" d="M200,155 H298" marker-end="url(#head)"/>
+  <text class="small" x="249" y="145" text-anchor="middle">HTTP + token</text>
+
+  <!-- the Remote reaches the gates -->
+  <path class="arrow" d="M500,169 H598" marker-end="url(#head)"/>
+  <text class="small" x="549" y="159" text-anchor="middle">SSH, its key</text>
+  <path class="arrow" d="M500,246 H598" marker-end="url(#head)"/>
+  <path class="arrow" d="M500,323 H560"/>
+  <path class="no-line" d="M562,315 L578,331 M578,315 L562,331"/>
+  <text class="no small" x="549" y="348" text-anchor="middle">refused</text>
+
+  <!-- what your computer does beforehand -->
+  <path class="setup" d="M200,347 H298" marker-end="url(#head)"/>
+  <text class="small" x="249" y="337" text-anchor="middle">allow, push</text>
+  <path class="setup" d="M115,420 V450 H685 V422" marker-end="url(#head)"/>
+  <text class="small" x="400" y="468" text-anchor="middle">sync: installs the gate in each workspace you allowed</text>
+</svg>

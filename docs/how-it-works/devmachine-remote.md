@@ -15,6 +15,8 @@
 > workspaces you let it reach. If you are not sure the machine is private,
 > do not install it.
 
+![A client calls the Remote inside your tailnet, and the Remote reaches the gate in each workspace you allowed](images/devmachine-remote.svg)
+
 Devmachine Remote lets a program that is not at your computer do part of
 what the CLI does: read the machines, the workspaces and their sessions, and
 start, type into, read and end a session. `devmachine remote serve` is the
