@@ -292,6 +292,284 @@ Colour is never the only sign. The change carries an arrow, so it reads
 the same on a display that shows no colour and to somebody who cannot tell
 red from green.
 
+## Whole pages to start from
+
+Each board below is one Home page. Save it as `boards/home/<name>.yml` in
+your configuration folder, change the names to your own, and check it with
+`devmachine widgets validate`. The examples use a machine called `main` and
+a workspace called `acme`, with a project in `~/acme-web`.
+
+A widget that runs a command waits for your **Allow** in the app. The ones
+that read a web address, or that ship in a package, do not ask.
+
+### A server at a glance
+
+![A Home page with stat cards for load and memory, a disk ring, a load chart, a grid of services, an uptime bar, a log, a top list of containers, a toggle, a grid of buttons and a launcher](images/dashboard-server.svg)
+
+```yaml
+format: 1
+surface: home
+widgets:
+  - id: load
+    title: Load
+    source: {kind: provider, name: devmachine-app/stats, target: {machine: main}, every: 30s}
+    view: {kind: stat, value: "{{json.load.load1}}", window: 1h, good: down}
+    frame: {x: 24, y: 24, w: 320, h: 160}
+    size: medium
+  - id: memory
+    title: Memory
+    source: {kind: provider, name: devmachine-app/stats, target: {machine: main}, every: 30s}
+    view: {kind: stat, value: "{{json.memory.used_bytes}}", format: bytes, window: 1h, good: down}
+    frame: {x: 360, y: 24, w: 320, h: 160}
+    size: medium
+  - id: disk
+    title: Disk
+    source: {kind: provider, name: devmachine-app/stats, target: {machine: main}, every: 5m}
+    view: {kind: progress, value: "{{json.disk.used_percent}}", unit: "%", warn: 80, crit: 95}
+    frame: {x: 696, y: 24, w: 320, h: 160}
+    size: medium
+  - id: load-over-time
+    title: Load over time
+    source: {kind: provider, name: devmachine-app/stats, target: {machine: main}, every: 30s}
+    view: {kind: timeseries, value: "{{json.load.load1}}", range: 1h}
+    frame: {x: 24, y: 200, w: 656, h: 240}
+  - id: services
+    title: Services
+    source:
+      kind: command
+      run: >-
+        cd ~/acme-web && docker compose ps --all --format json |
+        jq -s '[.[] | {name: .Service, state: .State}]'
+      shell: true
+      target: {workspace: acme}
+      every: 60s
+      parse: json
+    view: {kind: grid, ok: '== "running"', warn: '== "restarting"'}
+    frame: {x: 696, y: 200, w: 320, h: 240}
+  - id: containers
+    title: Containers by CPU
+    source: {kind: provider, name: devmachine-app/stats, target: {machine: main}, every: 30s}
+    view: {kind: top, items: "{{json.docker.containers}}", value: "{{item.cpu_percent}}", unit: "%", limit: 5}
+    frame: {x: 696, y: 456, w: 320}
+    size: auto
+  - id: site
+    title: example.com
+    source: {kind: url, url: "https://example.com/health", every: 60s}
+    view: {kind: uptime, ok: "< 300", warn: "< 500", window: 24h, slices: 48}
+    frame: {x: 24, y: 456, w: 656}
+    size: auto
+  - id: errors
+    title: Errors and warnings
+    source:
+      kind: command
+      run: cd ~/acme-web && docker compose logs --no-color --tail 500
+      shell: true
+      target: {workspace: acme}
+      every: 30s
+    view: {kind: log, pattern: "error|warn|timeout", ignore_case: true, tail: 50}
+    frame: {x: 24, y: 560, w: 656, h: 240}
+  - id: maintenance
+    title: Maintenance mode
+    source:
+      kind: command
+      run: test -f ~/acme-web/tmp/maintenance && echo on || echo off
+      shell: true
+      target: {workspace: acme}
+      every: 30s
+    view:
+      kind: toggle
+      icon: wrench.and.screwdriver.fill
+      is_on: '== "on"'
+      turn_on: {run: touch ~/acme-web/tmp/maintenance, shell: true, target: {workspace: acme}}
+      turn_off: {run: rm -f ~/acme-web/tmp/maintenance, shell: true, target: {workspace: acme}}
+    frame: {x: 696, y: 640, w: 320, h: 160}
+    size: medium
+  - id: open-site
+    title: Open site
+    source: {kind: none}
+    view: {kind: launcher, icon: safari, url: "https://example.com"}
+    frame: {x: 696, y: 816, w: 320, h: 160}
+    size: medium
+  - id: pad
+    title: Actions
+    source: {kind: none}
+    view:
+      kind: buttons
+      columns: 3
+      buttons:
+        - {label: Restart web, icon: arrow.clockwise, run: cd ~/acme-web && docker compose restart web, shell: true, target: {workspace: acme}, hold: true}
+        - {label: Deploy, icon: shippingbox, run: ~/acme-web/bin/deploy, target: {workspace: acme}, timeout: 10m}
+        - {label: Back up, icon: externaldrive, run: ~/acme-web/bin/backup, target: {workspace: acme}, timeout: 10m}
+    frame: {x: 24, y: 816, w: 656, h: 160}
+```
+
+- **Five widgets read one command.** `load`, `memory`, `disk`,
+  `load-over-time` and `containers` all read `devmachine-app/stats`, the
+  package's own command. It answers one JSON document and each view picks
+  its value out of it. It needs the `devmachine-app` package on `main`.
+- **`services` and `errors` run in the workspace.** They use the project's
+  own `docker compose`, as the account that owns it.
+- **`pad` makes you hold `Restart web`.** A stray press must not restart a
+  site.
+
+### One project
+
+![A Home page for one project: pull request checks, agent sessions, an uptime bar, commits by day, the dev server's screen, test coverage, open issues, what changed today, a grid of buttons and a launcher](images/dashboard-project.svg)
+
+```yaml
+format: 1
+surface: home
+widgets:
+  - id: checks
+    type: devmachine-app/pull-request-checks
+    frame: {x: 24, y: 24, w: 320}
+    size: auto
+  - id: sessions
+    type: devmachine-app/agent-sessions
+    frame: {x: 360, y: 24, w: 320}
+    size: auto
+  - id: staging
+    title: staging.example.com
+    source: {kind: url, url: "https://staging.example.com/up", every: 60s}
+    view: {kind: uptime, ok: "< 300", warn: "< 500", window: 24h, slices: 48}
+    frame: {x: 696, y: 24, w: 320}
+    size: auto
+  - id: commits
+    title: Commits by day
+    source:
+      kind: command
+      run: >-
+        cd ~/acme-web && git log --since="90 days ago" --format=%cs |
+        sort | uniq -c | jq -Rn '[inputs | split(" ") | map(select(. != "")) |
+        {date: .[1], value: (.[0] | tonumber)}]'
+      shell: true
+      target: {workspace: acme}
+      every: 10m
+      parse: json
+    view: {kind: heatmap, unit: commits}
+    frame: {x: 24, y: 344, w: 320, h: 160}
+    size: medium
+  - id: dev-server
+    title: Dev server
+    source: {kind: session, target: {workspace: acme}, session: dev, every: 2s}
+    view: {kind: terminal, tail: 40}
+    frame: {x: 360, y: 344, w: 320, h: 160}
+    size: medium
+  - id: coverage
+    title: Test coverage
+    source:
+      kind: command
+      run: jq .total.lines.pct ~/acme-web/coverage/coverage-summary.json
+      shell: true
+      target: {workspace: acme}
+      every: 5m
+      parse: number
+    view: {kind: progress, goal: 90, unit: "%"}
+    frame: {x: 696, y: 128, w: 320, h: 160}
+    size: medium
+  - id: issues
+    title: Open issues
+    source:
+      kind: command
+      run: cd ~/acme-web && gh issue list --limit 6 --json number,title,url,labels
+      shell: true
+      target: {workspace: acme}
+      every: 5m
+      parse: json
+    view:
+      kind: list
+      item: {title: "#{{item.number}} {{item.title}}", link: "{{item.url}}"}
+    frame: {x: 24, y: 520, w: 320}
+    size: auto
+  - id: today
+    title: What changed today
+    source:
+      kind: prompt
+      harness: claude
+      prompt: >-
+        In ~/acme-web, read today's commits and the open pull requests. Say in
+        five short bullets what changed and what still waits for a decision.
+      target: {workspace: acme}
+    view: {kind: markdown}
+    frame: {x: 360, y: 520, w: 320}
+    size: auto
+  - id: pad
+    title: Actions
+    source: {kind: none}
+    view:
+      kind: buttons
+      columns: 3
+      buttons:
+        - {label: Tests, icon: play.fill, run: cd ~/acme-web && npm test, shell: true, target: {workspace: acme}, timeout: 10m}
+        - {label: Lint, icon: checkmark, run: cd ~/acme-web && npm run lint, shell: true, target: {workspace: acme}}
+        - {label: Staging, icon: arrow.up.circle, run: ~/acme-web/bin/deploy-staging, target: {workspace: acme}, timeout: 10m, hold: true}
+    frame: {x: 696, y: 304, w: 320, h: 160}
+    size: medium
+  - id: open-staging
+    title: Open staging
+    source: {kind: none}
+    view: {kind: launcher, icon: safari, url: "https://staging.example.com"}
+    frame: {x: 696, y: 480, w: 320, h: 160}
+    size: medium
+```
+
+- **The first two are app widgets.** They need nothing from the project.
+- **`dev-server` is a copy of a session.** It shows the tmux session called
+  `dev` in `acme`; a click opens it.
+- **`today` asks Claude, and only when you press refresh.** A prompt runs
+  when you ask, because every run costs tokens.
+- **`commits` builds its own past.** A heatmap reads the days from the
+  source, so it is full the moment you add it.
+
+[Ask for a dashboard of your project](../guides/ask-for-a-project-dashboard.md)
+has a prompt that makes a coding agent write a page like this one from the
+project itself.
+
+### Your coding agents
+
+![A Home page for coding agents: the sessions waiting for you, every agent session, the scheduled tasks, the tokens, Claude Code's usage and the quick prompt](images/dashboard-agents.svg)
+
+```yaml
+format: 1
+surface: home
+widgets:
+  - id: approvals
+    type: devmachine-app/agent-approvals
+    frame: {x: 24, y: 24, w: 480}
+    size: auto
+  - id: sessions
+    type: devmachine-app/agent-sessions
+    frame: {x: 520, y: 24, w: 480}
+    size: auto
+  - id: tasks
+    type: devmachine-app/scheduled-tasks
+    frame: {x: 24, y: 360, w: 320}
+    size: auto
+  - id: tokens
+    type: devmachine-app/agent-usage-summary
+    frame: {x: 360, y: 360, w: 320, h: 160}
+    size: medium
+  - id: claude
+    type: claude-code/usage
+    frame: {x: 696, y: 360, w: 304}
+    size: auto
+  - id: prompt
+    type: devmachine-app/quick-prompt
+    frame: {x: 24, y: 696, w: 976, h: 160}
+```
+
+Every widget here ships in a package, so nothing waits for approval. The
+same page from the CLI:
+
+```
+devmachine widgets add devmachine-app/agent-approvals --page agents
+devmachine widgets add devmachine-app/agent-sessions --page agents
+devmachine widgets add devmachine-app/scheduled-tasks --page agents
+devmachine widgets add devmachine-app/agent-usage-summary --page agents
+devmachine widgets add claude-code/usage --page agents
+devmachine widgets add devmachine-app/quick-prompt --page agents
+```
+
 ## Engine
 
 These views came with engine 1.9, as the control views did. A

@@ -1,0 +1,104 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 430" width="800" height="430" role="img" aria-labelledby="t d">
+  <title id="t">What calls a Devmachine Remote</title>
+  <desc id="d">Six kinds of client, each with a token of its own, call the Remote over HTTP inside your tailnet: a phone app, a page of your own, a shortcut on your phone, an agent that hands out work, a script that runs after an event, and a display on the wall. The Remote reaches the sessions of the workspaces you allowed.</desc>
+  <style>
+    svg { --card: #f5f3ef; --ink: #23211e; --muted: #6b665e; --line: #d9d4ca; --panel: #ffffff; --accent: #d97757; --ok: #2f8a3e; --warn: #b7791f; --no: #b3402e; --track: #e6e1d8; }
+    @media (prefers-color-scheme: dark) {
+      svg { --card: #1c1b19; --ink: #ece9e3; --muted: #a29d94; --line: #3a3833; --panel: #262522; --accent: #e58a6b; --ok: #6cc47a; --warn: #e0a84a; --no: #e0705c; --track: #3a3833; }
+    }
+    text { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace; font-size: 12px; fill: var(--ink); white-space: pre; }
+    .b { font-weight: 700; }
+    .s { font-size: 11px; }
+    .xs { font-size: 10px; }
+    .big { font-size: 26px; font-weight: 700; }
+    .huge { font-size: 34px; font-weight: 700; }
+    .muted { fill: var(--muted); }
+    .name { fill: var(--accent); font-weight: 700; font-size: 11px; }
+    .ok { fill: var(--ok); }
+    .warn { fill: var(--warn); }
+    .no { fill: var(--no); }
+    .acc { fill: var(--accent); }
+    .card { fill: var(--card); }
+    .panel { fill: var(--panel); stroke: var(--line); stroke-width: 1.5; }
+    .inner { fill: var(--card); stroke: var(--line); stroke-width: 1.2; }
+    .dashed { fill: none; stroke: var(--line); stroke-width: 1.2; stroke-dasharray: 4 4; }
+    .track { fill: var(--track); }
+    .f-ok { fill: var(--ok); }
+    .f-warn { fill: var(--warn); }
+    .f-no { fill: var(--no); }
+    .f-acc { fill: var(--accent); }
+    .f-ink { fill: var(--ink); }
+    .f-muted { fill: var(--muted); }
+    .f-faint { fill: var(--track); }
+    .l { fill: none; stroke: var(--ink); stroke-width: 1.5; stroke-linejoin: round; }
+    .l-muted { fill: none; stroke: var(--muted); stroke-width: 1.2; }
+    .l-line { fill: none; stroke: var(--line); stroke-width: 1; }
+    .l-acc { fill: none; stroke: var(--accent); stroke-width: 1.5; }
+    .area { fill: var(--track); stroke: none; }
+    .ring-bg { fill: none; stroke: var(--track); stroke-width: 9; }
+    .ring-ok { fill: none; stroke: var(--ok); stroke-width: 9; stroke-linecap: round; }
+    .ring-warn { fill: none; stroke: var(--warn); stroke-width: 9; stroke-linecap: round; }
+    .hl { fill: var(--warn); opacity: 0.28; }
+    .sel { fill: var(--card); stroke: var(--accent); stroke-width: 1.5; }
+    .knob { fill: var(--panel); stroke: var(--muted); stroke-width: 1.5; }
+    .term { fill: #1c1b19; stroke: var(--line); stroke-width: 1.2; }
+    .term-t { fill: #ece9e3; }
+    .term-m { fill: #a29d94; }
+    .term-ok { fill: #6cc47a; }
+  </style>
+  <rect class="card" x="0" y="0" width="800" height="430" rx="12"/>
+  <rect class="dashed" x="16" y="46" width="768" height="368" rx="12" style="stroke: var(--accent)"/>
+  <text class="xs b acc" x="30" y="34">your tailnet: the only way in</text>
+  <rect class="panel" x="32" y="64" width="236" height="46" rx="8"/>
+  <text class="s b" x="46" y="84">A phone app</text>
+  <text class="xs muted" x="46" y="99">answers a waiting agent</text>
+  <text class="xs acc" text-anchor="end" x="256" y="92">token</text>
+  <path class="l-muted" d="M268,87 L318,87 L318,239 L352,239"/>
+  <rect class="panel" x="32" y="121" width="236" height="46" rx="8"/>
+  <text class="s b" x="46" y="141">A page of your own</text>
+  <text class="xs muted" x="46" y="156">your sessions, your buttons</text>
+  <text class="xs acc" text-anchor="end" x="256" y="149">token</text>
+  <path class="l-muted" d="M268,144 L318,144 L318,239 L352,239"/>
+  <rect class="panel" x="32" y="178" width="236" height="46" rx="8"/>
+  <text class="s b" x="46" y="198">A shortcut</text>
+  <text class="xs muted" x="46" y="213">one tap, or your voice</text>
+  <text class="xs acc" text-anchor="end" x="256" y="206">token</text>
+  <path class="l-muted" d="M268,201 L318,201 L318,239 L352,239"/>
+  <rect class="panel" x="32" y="235" width="236" height="46" rx="8"/>
+  <text class="s b" x="46" y="255">An agent</text>
+  <text class="xs muted" x="46" y="270">starts work, reads the result</text>
+  <text class="xs acc" text-anchor="end" x="256" y="263">token</text>
+  <path class="l-muted" d="M268,258 L318,258 L318,239 L352,239"/>
+  <rect class="panel" x="32" y="292" width="236" height="46" rx="8"/>
+  <text class="s b" x="46" y="312">A script</text>
+  <text class="xs muted" x="46" y="327">after a deploy, on a timer</text>
+  <text class="xs acc" text-anchor="end" x="256" y="320">token</text>
+  <path class="l-muted" d="M268,315 L318,315 L318,239 L352,239"/>
+  <rect class="panel" x="32" y="349" width="236" height="46" rx="8"/>
+  <text class="s b" x="46" y="369">A display</text>
+  <text class="xs muted" x="46" y="384">who waits, who works</text>
+  <text class="xs acc" text-anchor="end" x="256" y="377">token</text>
+  <path class="l-muted" d="M268,372 L318,372 L318,239 L352,239"/>
+  <path class="l-muted" d="M344,234 L354,239 L344,244"/>
+  <text class="xs muted" text-anchor="middle" x="336" y="231">HTTP</text>
+  <rect class="panel" x="356" y="150" width="180" height="178" rx="8"/>
+  <text class="s b" x="370" y="174">Devmachine Remote</text>
+  <text class="xs muted" x="370" y="190">always on, behind a router</text>
+  <text class="xs" x="370" y="216">GET  /v1/sessions</text>
+  <text class="xs" x="370" y="234">POST …/sessions</text>
+  <text class="xs" x="370" y="252">POST …/input</text>
+  <text class="xs" x="370" y="270">GET  …/screen</text>
+  <text class="xs" x="370" y="288">POST …/run</text>
+  <path class="l-muted" d="M536,239 L590,239"/>
+  <path class="l-muted" d="M582,234 L592,239 L582,244"/>
+  <text class="xs muted" text-anchor="middle" x="563" y="230">SSH</text>
+  <rect class="panel" x="594" y="150" width="174" height="178" rx="8"/>
+  <text class="s b" x="608" y="174">Your workspaces</text>
+  <text class="xs muted" x="608" y="190">the ones you allowed</text>
+  <rect class="inner" x="606" y="204" width="150" height="46" rx="6"/>
+  <text class="s b" x="618" y="223">acme</text>
+  <text class="xs muted" x="618" y="238">claude · working</text>
+  <rect class="inner" x="606" y="260" width="150" height="46" rx="6"/>
+  <text class="s b" x="618" y="279">globex</text>
+  <text class="xs muted" x="618" y="294">codex · waiting</text>
+</svg>

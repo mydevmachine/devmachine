@@ -24,7 +24,10 @@ program that answers. This page says where it runs, what
 protects it, and why it stops where it does.
 
 The [Remote API](../reference/remote-api.md) lists every call it answers,
-with an example of each.
+with an example of each. [What to build on Devmachine
+Remote](../guides/build-on-devmachine-remote.md) shows what people make
+with those calls: a phone app, a page of their own, a shortcut, an agent
+that hands out work, a script and a display.
 
 ## Why it exists
 

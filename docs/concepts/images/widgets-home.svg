@@ -1,0 +1,177 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 640" width="800" height="640" role="img" aria-labelledby="t d">
+  <title id="t">The widgets that show what the app already knows, as they look on Home</title>
+  <desc id="d">Nine widgets drawn as cards. devmachine-app/clock shows the time, the date and the computer's name. devmachine-app/summary counts sessions, sessions with coding agents and workspaces. devmachine-app/machine-stats is a gauge of one machine's disk. devmachine-app/machines shows each machine with its memory, free disk, load and containers. devmachine-app/agent-usage-summary shows tokens today and over seven days. claude-code/usage, codex/usage and devmachine-app/usage show a coding agent's usage windows as bars, with when each resets.</desc>
+  <style>
+    svg { --card: #f5f3ef; --ink: #23211e; --muted: #6b665e; --line: #d9d4ca; --panel: #ffffff; --accent: #d97757; --ok: #2f8a3e; --warn: #b7791f; --no: #b3402e; --track: #e6e1d8; }
+    @media (prefers-color-scheme: dark) {
+      svg { --card: #1c1b19; --ink: #ece9e3; --muted: #a29d94; --line: #3a3833; --panel: #262522; --accent: #e58a6b; --ok: #6cc47a; --warn: #e0a84a; --no: #e0705c; --track: #3a3833; }
+    }
+    text { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace; font-size: 12px; fill: var(--ink); white-space: pre; }
+    .b { font-weight: 700; }
+    .s { font-size: 11px; }
+    .xs { font-size: 10px; }
+    .big { font-size: 26px; font-weight: 700; }
+    .huge { font-size: 34px; font-weight: 700; }
+    .muted { fill: var(--muted); }
+    .name { fill: var(--accent); font-weight: 700; font-size: 11px; }
+    .ok { fill: var(--ok); }
+    .warn { fill: var(--warn); }
+    .no { fill: var(--no); }
+    .acc { fill: var(--accent); }
+    .card { fill: var(--card); }
+    .panel { fill: var(--panel); stroke: var(--line); stroke-width: 1.5; }
+    .inner { fill: var(--card); stroke: var(--line); stroke-width: 1.2; }
+    .dashed { fill: none; stroke: var(--line); stroke-width: 1.2; stroke-dasharray: 4 4; }
+    .track { fill: var(--track); }
+    .f-ok { fill: var(--ok); }
+    .f-warn { fill: var(--warn); }
+    .f-no { fill: var(--no); }
+    .f-acc { fill: var(--accent); }
+    .f-ink { fill: var(--ink); }
+    .f-muted { fill: var(--muted); }
+    .f-faint { fill: var(--track); }
+    .l { fill: none; stroke: var(--ink); stroke-width: 1.5; stroke-linejoin: round; }
+    .l-muted { fill: none; stroke: var(--muted); stroke-width: 1.2; }
+    .l-line { fill: none; stroke: var(--line); stroke-width: 1; }
+    .l-acc { fill: none; stroke: var(--accent); stroke-width: 1.5; }
+    .area { fill: var(--track); stroke: none; }
+    .ring-bg { fill: none; stroke: var(--track); stroke-width: 9; }
+    .ring-ok { fill: none; stroke: var(--ok); stroke-width: 9; stroke-linecap: round; }
+    .ring-warn { fill: none; stroke: var(--warn); stroke-width: 9; stroke-linecap: round; }
+    .hl { fill: var(--warn); opacity: 0.28; }
+    .sel { fill: var(--card); stroke: var(--accent); stroke-width: 1.5; }
+    .knob { fill: var(--panel); stroke: var(--muted); stroke-width: 1.5; }
+    .term { fill: #1c1b19; stroke: var(--line); stroke-width: 1.2; }
+    .term-t { fill: #ece9e3; }
+    .term-m { fill: #a29d94; }
+    .term-ok { fill: #6cc47a; }
+  </style>
+  <rect class="card" x="0" y="0" width="800" height="640" rx="12"/>
+  <text class="name" x="20" y="32">devmachine-app/clock</text>
+  <rect class="panel" x="20" y="40" width="240" height="120" rx="8"/>
+  <text class="huge" text-anchor="middle" x="140" y="102">17:16</text>
+  <text class="s" text-anchor="middle" x="140" y="124">Monday, 5 October</text>
+  <text class="xs muted" text-anchor="middle" x="140" y="140">acme-mbp</text>
+  <text class="name" x="280" y="32">devmachine-app/summary</text>
+  <rect class="panel" x="280" y="40" width="240" height="120" rx="8"/>
+  <text class="big" text-anchor="middle" x="320" y="104">16</text>
+  <text class="xs muted" text-anchor="middle" x="320" y="124">sessions</text>
+  <text class="big" text-anchor="middle" x="400" y="104">12</text>
+  <text class="xs muted" text-anchor="middle" x="400" y="124">with agents</text>
+  <text class="big" text-anchor="middle" x="480" y="104">4</text>
+  <text class="xs muted" text-anchor="middle" x="480" y="124">workspaces</text>
+  <text class="name" x="540" y="32">devmachine-app/machine-stats</text>
+  <rect class="panel" x="540" y="40" width="240" height="120" rx="8"/>
+  <text class="s b" x="552" y="60">Disk on main</text>
+  <path class="ring-bg" d="M614,138 A46,46 0 0 1 706,138"/>
+  <path class="ring-ok" d="M614,138 A46,46 0 0 1 706,138" stroke-dasharray="89.6 144.5"/>
+  <text class="big" text-anchor="middle" x="660" y="132">62%</text>
+  <text class="name" x="20" y="192">devmachine-app/machines</text>
+  <rect class="panel" x="20" y="200" width="500" height="180" rx="8"/>
+  <text class="s b" x="32" y="220">Machines</text>
+  <rect class="inner" x="32" y="230" width="153.333" height="138" rx="6"/>
+  <text class="s b" x="42" y="248">main</text>
+  <circle class="f-ok" cx="171.333" cy="244" r="4"/>
+  <text class="xs muted" x="42" y="268">RAM</text>
+  <text class="xs b" text-anchor="end" x="175.333" y="268">60%</text>
+  <text class="xs muted" x="42" y="284">Disk free</text>
+  <text class="xs b" text-anchor="end" x="175.333" y="284">108 GB</text>
+  <text class="xs muted" x="42" y="300">Load 1m</text>
+  <text class="xs b" text-anchor="end" x="175.333" y="300">1.20</text>
+  <text class="xs muted" x="42" y="316">Containers</text>
+  <text class="xs b" text-anchor="end" x="175.333" y="316">5</text>
+  <text class="xs muted" x="42" y="358">updated just now</text>
+  <rect class="inner" x="193.333" y="230" width="153.333" height="138" rx="6"/>
+  <text class="s b" x="203.333" y="248">backup</text>
+  <circle class="f-ok" cx="332.667" cy="244" r="4"/>
+  <text class="xs muted" x="203.333" y="268">RAM</text>
+  <text class="xs b" text-anchor="end" x="336.667" y="268">18%</text>
+  <text class="xs muted" x="203.333" y="284">Disk free</text>
+  <text class="xs b" text-anchor="end" x="336.667" y="284">108 GB</text>
+  <text class="xs muted" x="203.333" y="300">Load 1m</text>
+  <text class="xs b" text-anchor="end" x="336.667" y="300">0.36</text>
+  <text class="xs muted" x="203.333" y="316">Containers</text>
+  <text class="xs b" text-anchor="end" x="336.667" y="316">–</text>
+  <text class="xs muted" x="203.333" y="358">updated 3m ago</text>
+  <rect class="inner" x="354.667" y="230" width="153.333" height="138" rx="6"/>
+  <text class="s b" x="364.667" y="248">staging</text>
+  <circle class="f-warn" cx="494" cy="244" r="4"/>
+  <text class="xs muted" x="364.667" y="268">RAM</text>
+  <text class="xs b" text-anchor="end" x="498" y="268">30%</text>
+  <text class="xs muted" x="364.667" y="284">Disk free</text>
+  <text class="xs b" text-anchor="end" x="498" y="284">108 GB</text>
+  <text class="xs muted" x="364.667" y="300">Load 1m</text>
+  <text class="xs b" text-anchor="end" x="498" y="300">0.60</text>
+  <text class="xs muted" x="364.667" y="316">Containers</text>
+  <text class="xs b" text-anchor="end" x="498" y="316">1</text>
+  <text class="xs muted" x="364.667" y="358">updated 12m ago</text>
+  <text class="name" x="540" y="192">devmachine-app/agent-usage-summary</text>
+  <rect class="panel" x="540" y="200" width="240" height="180" rx="8"/>
+  <text class="s b" x="552" y="220">Tokens</text>
+  <text class="xs muted" x="552" y="240">Today</text>
+  <text class="big" x="552" y="266">1.05M</text>
+  <text class="xs muted" x="666" y="240">7 days</text>
+  <text class="big" x="666" y="266">7.4M</text>
+  <text class="xs" x="552" y="290">claude</text>
+  <rect class="track" x="602" y="284" width="122" height="5" rx="2.5"/>
+  <rect class="f-warn" x="602" y="284" width="74.42" height="5" rx="2.5"/>
+  <text class="xs b" text-anchor="end" x="768" y="290">640K</text>
+  <text class="xs" x="552" y="308">codex</text>
+  <rect class="track" x="602" y="302" width="122" height="5" rx="2.5"/>
+  <rect class="f-ok" x="602" y="302" width="47.58" height="5" rx="2.5"/>
+  <text class="xs b" text-anchor="end" x="768" y="308">410K</text>
+  <text class="xs muted" x="552" y="336">claude-sonnet</text>
+  <text class="xs muted" text-anchor="end" x="768" y="336">3.42M</text>
+  <text class="xs muted" x="552" y="351">claude-opus</text>
+  <text class="xs muted" text-anchor="end" x="768" y="351">1.15M</text>
+  <text class="name" x="20" y="412">claude-code/usage</text>
+  <rect class="panel" x="20" y="420" width="240" height="200" rx="8"/>
+  <text class="s b" x="32" y="440">Claude Usage (Max)</text>
+  <text class="s b" x="32" y="466">Session</text>
+  <text class="xs muted" text-anchor="end" x="248" y="466">resets in 2h 10m</text>
+  <rect class="track" x="32" y="473" width="216" height="5" rx="2.5"/>
+  <rect class="f-warn" x="32" y="473" width="133.92" height="5" rx="2.5"/>
+  <text class="xs muted" x="32" y="490">62% used</text>
+  <text class="s b" x="32" y="512">Weekly (all models)</text>
+  <text class="xs muted" text-anchor="end" x="248" y="512">resets Mon</text>
+  <rect class="track" x="32" y="519" width="216" height="5" rx="2.5"/>
+  <rect class="f-warn" x="32" y="519" width="88.56" height="5" rx="2.5"/>
+  <text class="xs muted" x="32" y="536">41% used</text>
+  <text class="s b" x="32" y="558">Weekly (Opus)</text>
+  <text class="xs muted" text-anchor="end" x="248" y="558">resets Mon</text>
+  <rect class="track" x="32" y="565" width="216" height="5" rx="2.5"/>
+  <rect class="f-warn" x="32" y="565" width="60.48" height="5" rx="2.5"/>
+  <text class="xs muted" x="32" y="582">28% used</text>
+  <text class="xs muted" x="32" y="608">Today</text>
+  <text class="xs b" text-anchor="end" x="248" y="608">640K tokens</text>
+  <text class="name" x="280" y="412">codex/usage</text>
+  <rect class="panel" x="280" y="420" width="240" height="200" rx="8"/>
+  <text class="s b" x="292" y="440">Codex Usage (Plus)</text>
+  <text class="s b" x="292" y="466">Session</text>
+  <text class="xs muted" text-anchor="end" x="508" y="466">resets in 4h</text>
+  <rect class="track" x="292" y="473" width="216" height="5" rx="2.5"/>
+  <rect class="f-ok" x="292" y="473" width="75.6" height="5" rx="2.5"/>
+  <text class="xs muted" x="292" y="490">35% used</text>
+  <text class="s b" x="292" y="512">Weekly</text>
+  <text class="xs muted" text-anchor="end" x="508" y="512">resets Mon</text>
+  <rect class="track" x="292" y="519" width="216" height="5" rx="2.5"/>
+  <rect class="f-ok" x="292" y="519" width="112.32" height="5" rx="2.5"/>
+  <text class="xs muted" x="292" y="536">52% used</text>
+  <text class="xs muted" x="292" y="608">Today</text>
+  <text class="xs b" text-anchor="end" x="508" y="608">410K tokens</text>
+  <text class="name" x="540" y="412">devmachine-app/usage · harness=codex</text>
+  <rect class="panel" x="540" y="420" width="240" height="200" rx="8"/>
+  <text class="s b" x="552" y="440">Codex Usage (Plus)</text>
+  <text class="s b" x="552" y="466">Session</text>
+  <text class="xs muted" text-anchor="end" x="768" y="466">resets in 4h</text>
+  <rect class="track" x="552" y="473" width="216" height="5" rx="2.5"/>
+  <rect class="f-ok" x="552" y="473" width="75.6" height="5" rx="2.5"/>
+  <text class="xs muted" x="552" y="490">35% used</text>
+  <text class="s b" x="552" y="512">Weekly</text>
+  <text class="xs muted" text-anchor="end" x="768" y="512">resets Mon</text>
+  <rect class="track" x="552" y="519" width="216" height="5" rx="2.5"/>
+  <rect class="f-ok" x="552" y="519" width="112.32" height="5" rx="2.5"/>
+  <text class="xs muted" x="552" y="536">52% used</text>
+  <text class="xs muted" x="552" y="608">Today</text>
+  <text class="xs b" text-anchor="end" x="768" y="608">410K tokens</text>
+</svg>

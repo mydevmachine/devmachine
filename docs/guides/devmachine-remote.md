@@ -6,6 +6,7 @@ needs:
   - "A machine that stays on, inside your tailnet"
   - "A workspace on another machine"
 related:
+  - build-on-devmachine-remote.md
   - keep-sessions-running.md
   - claude-code-remote-control.md
   - headscale.md
@@ -35,7 +36,9 @@ own computer can be asleep.
 This guide sets one up, lets it reach a workspace, and makes the first call.
 [Devmachine Remote](../how-it-works/devmachine-remote.md) explains what
 protects it, and the [Remote API](../reference/remote-api.md) lists every
-call.
+call. [What to build on Devmachine Remote](build-on-devmachine-remote.md)
+shows six things to make with it: a phone app, a page of your own, a
+shortcut, an agent that hands out work, a script and a display.
 
 **You need:**
 

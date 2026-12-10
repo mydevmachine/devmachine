@@ -27,6 +27,9 @@ session. Only a reboot stops it.
 - [Reach your workspaces while your computer is off](devmachine-remote.md) —
   a phone or an agent starts and drives sessions through a second computer
   that stays on.
+- [What to build on Devmachine Remote](build-on-devmachine-remote.md) — a
+  phone app, a page of your own, a shortcut, an agent that hands out work, a
+  script and a display, each with the calls it makes.
 - [Share a session](share-a-session.md) — let someone watch, or type into,
   one of your tmux sessions for an hour, then they are out.
 - [One consultant, three startups](one-consultant-three-startups.md) — a
@@ -106,6 +109,15 @@ session. Only a reboot stops it.
   and devmachine points your names for you.
 - [Your own Tailscale with Headscale](headscale.md) — a private network with a
   control server you host yourself.
+
+## Mac app
+
+- [Ask for a dashboard of your project](ask-for-a-project-dashboard.md) —
+  one prompt makes your coding agent read a project and write a Home page
+  for it.
+- [Ask for a dashboard of a server](ask-for-a-server-dashboard.md) — the
+  same for a machine: load, memory, disk, services, uptime and the last
+  errors.
 
 ## Security
 

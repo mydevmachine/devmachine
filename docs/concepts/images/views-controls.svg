@@ -1,0 +1,106 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 520" width="800" height="520" role="img" aria-labelledby="t d">
+  <title id="t">The control views</title>
+  <desc id="d">Seven controls drawn as tiles: a button that runs a command, a button that runs only after a one second hold, a toggle that reads a state and switches it, a slider that sets a number, a select with one command per option, a launcher that opens a page, and a grid of buttons in one widget.</desc>
+  <style>
+    svg { --card: #f5f3ef; --ink: #23211e; --muted: #6b665e; --line: #d9d4ca; --panel: #ffffff; --accent: #d97757; --ok: #2f8a3e; --warn: #b7791f; --no: #b3402e; --track: #e6e1d8; }
+    @media (prefers-color-scheme: dark) {
+      svg { --card: #1c1b19; --ink: #ece9e3; --muted: #a29d94; --line: #3a3833; --panel: #262522; --accent: #e58a6b; --ok: #6cc47a; --warn: #e0a84a; --no: #e0705c; --track: #3a3833; }
+    }
+    text { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace; font-size: 12px; fill: var(--ink); white-space: pre; }
+    .b { font-weight: 700; }
+    .s { font-size: 11px; }
+    .xs { font-size: 10px; }
+    .big { font-size: 26px; font-weight: 700; }
+    .huge { font-size: 34px; font-weight: 700; }
+    .muted { fill: var(--muted); }
+    .name { fill: var(--accent); font-weight: 700; font-size: 11px; }
+    .ok { fill: var(--ok); }
+    .warn { fill: var(--warn); }
+    .no { fill: var(--no); }
+    .acc { fill: var(--accent); }
+    .card { fill: var(--card); }
+    .panel { fill: var(--panel); stroke: var(--line); stroke-width: 1.5; }
+    .inner { fill: var(--card); stroke: var(--line); stroke-width: 1.2; }
+    .dashed { fill: none; stroke: var(--line); stroke-width: 1.2; stroke-dasharray: 4 4; }
+    .track { fill: var(--track); }
+    .f-ok { fill: var(--ok); }
+    .f-warn { fill: var(--warn); }
+    .f-no { fill: var(--no); }
+    .f-acc { fill: var(--accent); }
+    .f-ink { fill: var(--ink); }
+    .f-muted { fill: var(--muted); }
+    .f-faint { fill: var(--track); }
+    .l { fill: none; stroke: var(--ink); stroke-width: 1.5; stroke-linejoin: round; }
+    .l-muted { fill: none; stroke: var(--muted); stroke-width: 1.2; }
+    .l-line { fill: none; stroke: var(--line); stroke-width: 1; }
+    .l-acc { fill: none; stroke: var(--accent); stroke-width: 1.5; }
+    .area { fill: var(--track); stroke: none; }
+    .ring-bg { fill: none; stroke: var(--track); stroke-width: 9; }
+    .ring-ok { fill: none; stroke: var(--ok); stroke-width: 9; stroke-linecap: round; }
+    .ring-warn { fill: none; stroke: var(--warn); stroke-width: 9; stroke-linecap: round; }
+    .hl { fill: var(--warn); opacity: 0.28; }
+    .sel { fill: var(--card); stroke: var(--accent); stroke-width: 1.5; }
+    .knob { fill: var(--panel); stroke: var(--muted); stroke-width: 1.5; }
+    .term { fill: #1c1b19; stroke: var(--line); stroke-width: 1.2; }
+    .term-t { fill: #ece9e3; }
+    .term-m { fill: #a29d94; }
+    .term-ok { fill: #6cc47a; }
+  </style>
+  <rect class="card" x="0" y="0" width="800" height="520" rx="12"/>
+  <text class="name" x="20" y="32">view: button</text>
+  <rect class="panel" x="20" y="40" width="240" height="130" rx="8"/>
+  <text class="big" text-anchor="middle" x="140" y="105">↻</text>
+  <text class="s b" text-anchor="middle" x="140" y="129">Restart web</text>
+  <text class="name" x="280" y="32">view: button · hold: true</text>
+  <rect class="panel" x="280" y="40" width="240" height="130" rx="8"/>
+  <text class="big" text-anchor="middle" x="400" y="105">⏻</text>
+  <text class="s b" text-anchor="middle" x="400" y="129">Stop the stack</text>
+  <text class="xs muted" text-anchor="middle" x="400" y="143">hold 1s</text>
+  <text class="name" x="540" y="32">view: toggle</text>
+  <rect class="panel" x="540" y="40" width="240" height="130" rx="8"/>
+  <text class="big" text-anchor="middle" x="660" y="83">⚒</text>
+  <text class="s b" text-anchor="middle" x="660" y="105">Maintenance mode</text>
+  <text class="xs muted" text-anchor="middle" x="660" y="119">On</text>
+  <rect class="f-ok" x="643" y="127" width="34" height="18" rx="9"/>
+  <circle class="card" cx="668" cy="136" r="7"/>
+  <text class="name" x="20" y="202">view: slider</text>
+  <rect class="panel" x="20" y="210" width="240" height="130" rx="8"/>
+  <text class="big" x="34" y="244">♪</text>
+  <text class="s b" x="66" y="240">Volume</text>
+  <text class="big" text-anchor="end" x="246" y="244">40%</text>
+  <rect class="track" x="36" y="306" width="208" height="6" rx="3"/>
+  <rect class="f-acc" x="36" y="306" width="83.2" height="6" rx="3"/>
+  <circle class="knob" cx="119.2" cy="309" r="8"/>
+  <text class="xs muted" x="36" y="330">0</text>
+  <text class="xs muted" text-anchor="end" x="244" y="330">100</text>
+  <text class="name" x="280" y="202">view: select</text>
+  <rect class="panel" x="280" y="210" width="240" height="130" rx="8"/>
+  <text class="big" x="294" y="244">✣</text>
+  <text class="s b" x="326" y="240">Fan</text>
+  <rect class="inner" x="294" y="290" width="66.6667" height="30" rx="6"/>
+  <text class="s muted" text-anchor="middle" x="327.333" y="309">Off</text>
+  <rect class="sel" x="366.667" y="290" width="66.6667" height="30" rx="6"/>
+  <text class="s b" text-anchor="middle" x="400" y="309">Low</text>
+  <rect class="inner" x="439.333" y="290" width="66.6667" height="30" rx="6"/>
+  <text class="s muted" text-anchor="middle" x="472.667" y="309">High</text>
+  <text class="name" x="540" y="202">view: launcher</text>
+  <rect class="panel" x="540" y="210" width="240" height="130" rx="8"/>
+  <text class="big" text-anchor="middle" x="660" y="275">↗</text>
+  <text class="s b" text-anchor="middle" x="660" y="299">Open site</text>
+  <text class="xs muted" text-anchor="middle" x="660" y="313">globex.example.com</text>
+  <text class="name" x="20" y="372">view: buttons</text>
+  <rect class="panel" x="20" y="380" width="760" height="120" rx="8"/>
+  <rect class="inner" x="28" y="388" width="181.5" height="104" rx="6"/>
+  <text class="big" text-anchor="middle" x="118.75" y="440">▶</text>
+  <text class="s b" text-anchor="middle" x="118.75" y="462">Run tests</text>
+  <rect class="inner" x="215.5" y="388" width="181.5" height="104" rx="6"/>
+  <text class="big" text-anchor="middle" x="306.25" y="440">⇪</text>
+  <text class="s b" text-anchor="middle" x="306.25" y="462">Deploy</text>
+  <rect class="inner" x="403" y="388" width="181.5" height="104" rx="6"/>
+  <text class="big" text-anchor="middle" x="493.75" y="440">⛁</text>
+  <text class="s b" text-anchor="middle" x="493.75" y="462">Back up</text>
+  <rect class="inner" x="590.5" y="388" width="181.5" height="104" rx="6"/>
+  <text class="big" text-anchor="middle" x="681.25" y="440">✕</text>
+  <text class="s b" text-anchor="middle" x="681.25" y="462">Empty the cache</text>
+  <text class="xs muted" text-anchor="middle" x="681.25" y="475">hold 1s</text>
+</svg>

@@ -1,0 +1,157 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 616" width="800" height="616" role="img" aria-labelledby="t d">
+  <title id="t">The agent widgets, as they look on Home</title>
+  <desc id="d">Five widgets drawn as cards. devmachine-app/agent-approvals lists the sessions waiting for you, with one button per option and a separate Confirm button. devmachine-app/agent-sessions lists every agent session as waiting, working or idle. devmachine-app/pull-request-checks lists open pull requests, the failing ones first. devmachine-app/scheduled-tasks lists each task with its next run and how the last one ended. devmachine-app/quick-prompt is a field that sends one prompt as a new chat.</desc>
+  <style>
+    svg { --card: #f5f3ef; --ink: #23211e; --muted: #6b665e; --line: #d9d4ca; --panel: #ffffff; --accent: #d97757; --ok: #2f8a3e; --warn: #b7791f; --no: #b3402e; --track: #e6e1d8; }
+    @media (prefers-color-scheme: dark) {
+      svg { --card: #1c1b19; --ink: #ece9e3; --muted: #a29d94; --line: #3a3833; --panel: #262522; --accent: #e58a6b; --ok: #6cc47a; --warn: #e0a84a; --no: #e0705c; --track: #3a3833; }
+    }
+    text { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace; font-size: 12px; fill: var(--ink); white-space: pre; }
+    .b { font-weight: 700; }
+    .s { font-size: 11px; }
+    .xs { font-size: 10px; }
+    .big { font-size: 26px; font-weight: 700; }
+    .huge { font-size: 34px; font-weight: 700; }
+    .muted { fill: var(--muted); }
+    .name { fill: var(--accent); font-weight: 700; font-size: 11px; }
+    .ok { fill: var(--ok); }
+    .warn { fill: var(--warn); }
+    .no { fill: var(--no); }
+    .acc { fill: var(--accent); }
+    .card { fill: var(--card); }
+    .panel { fill: var(--panel); stroke: var(--line); stroke-width: 1.5; }
+    .inner { fill: var(--card); stroke: var(--line); stroke-width: 1.2; }
+    .dashed { fill: none; stroke: var(--line); stroke-width: 1.2; stroke-dasharray: 4 4; }
+    .track { fill: var(--track); }
+    .f-ok { fill: var(--ok); }
+    .f-warn { fill: var(--warn); }
+    .f-no { fill: var(--no); }
+    .f-acc { fill: var(--accent); }
+    .f-ink { fill: var(--ink); }
+    .f-muted { fill: var(--muted); }
+    .f-faint { fill: var(--track); }
+    .l { fill: none; stroke: var(--ink); stroke-width: 1.5; stroke-linejoin: round; }
+    .l-muted { fill: none; stroke: var(--muted); stroke-width: 1.2; }
+    .l-line { fill: none; stroke: var(--line); stroke-width: 1; }
+    .l-acc { fill: none; stroke: var(--accent); stroke-width: 1.5; }
+    .area { fill: var(--track); stroke: none; }
+    .ring-bg { fill: none; stroke: var(--track); stroke-width: 9; }
+    .ring-ok { fill: none; stroke: var(--ok); stroke-width: 9; stroke-linecap: round; }
+    .ring-warn { fill: none; stroke: var(--warn); stroke-width: 9; stroke-linecap: round; }
+    .hl { fill: var(--warn); opacity: 0.28; }
+    .sel { fill: var(--card); stroke: var(--accent); stroke-width: 1.5; }
+    .knob { fill: var(--panel); stroke: var(--muted); stroke-width: 1.5; }
+    .term { fill: #1c1b19; stroke: var(--line); stroke-width: 1.2; }
+    .term-t { fill: #ece9e3; }
+    .term-m { fill: #a29d94; }
+    .term-ok { fill: #6cc47a; }
+  </style>
+  <rect class="card" x="0" y="0" width="800" height="616" rx="12"/>
+  <text class="name" x="20" y="32">devmachine-app/agent-approvals</text>
+  <rect class="panel" x="20" y="40" width="370" height="190" rx="8"/>
+  <text class="s b" x="32" y="60">Waiting for you</text>
+  <text class="xs muted" text-anchor="end" x="378" y="60">2</text>
+  <rect class="inner" x="28" y="70" width="354" height="86" rx="6"/>
+  <circle class="f-warn" cx="41" cy="86" r="4"/>
+  <text class="s b" x="52" y="90">codex — landing page</text>
+  <text class="xs muted" text-anchor="end" x="374" y="90">acme · 2m</text>
+  <text class="xs" x="38" y="108">Do you want to run npm install?</text>
+  <rect class="sel" x="38" y="120" width="46" height="20" rx="5"/>
+  <text class="xs" x="46" y="133.5">1 Yes</text>
+  <rect class="inner" x="90" y="120" width="94" height="20" rx="5"/>
+  <text class="xs" x="98" y="133.5">2 Yes, always</text>
+  <rect class="inner" x="190" y="120" width="40" height="20" rx="5"/>
+  <text class="xs" x="198" y="133.5">3 No</text>
+  <rect class="f-acc" x="314" y="120" width="58" height="20" rx="5"/>
+  <text class="xs b card" text-anchor="middle" x="343" y="133.5">Confirm</text>
+  <rect class="inner" x="28" y="164" width="354" height="56" rx="6"/>
+  <circle class="f-ok" cx="41" cy="180" r="4"/>
+  <text class="s b" x="52" y="184">claude — payments refactor</text>
+  <text class="xs muted" text-anchor="end" x="374" y="184">acme · 9m</text>
+  <text class="xs muted" x="38" y="202">Turn ended: which database should it use?</text>
+  <text class="name" x="410" y="32">devmachine-app/agent-sessions</text>
+  <rect class="panel" x="410" y="40" width="370" height="190" rx="8"/>
+  <text class="s b" x="422" y="60">Agent sessions</text>
+  <text class="xs muted" x="422" y="76">1 waiting · 2 working · 1 idle</text>
+  <rect class="inner" x="418" y="90" width="354" height="30" rx="6"/>
+  <circle class="f-warn" cx="431" cy="105" r="4"/>
+  <text class="s b" x="442" y="103">codex — landing page</text>
+  <text class="xs muted" x="582" y="103">acme</text>
+  <text class="xs muted" x="442" y="115">Waiting for you</text>
+  <rect class="inner" x="418" y="124" width="354" height="30" rx="6"/>
+  <circle class="f-acc" cx="431" cy="139" r="4"/>
+  <text class="s b" x="442" y="137">claude</text>
+  <text class="xs muted" x="489.6" y="137">globex</text>
+  <text class="xs muted" x="442" y="149">Writing the CSV export… 2m 10s</text>
+  <rect class="inner" x="418" y="158" width="354" height="30" rx="6"/>
+  <circle class="f-acc" cx="431" cy="173" r="4"/>
+  <text class="s b" x="442" y="171">claude — payments refactor</text>
+  <text class="xs muted" x="621.6" y="171">acme</text>
+  <text class="xs muted" x="442" y="183">Running the test suite… 48s</text>
+  <rect class="inner" x="418" y="192" width="354" height="30" rx="6"/>
+  <circle class="f-muted" cx="431" cy="207" r="4"/>
+  <text class="s b" x="442" y="205">codex</text>
+  <text class="xs muted" x="483" y="205">initech</text>
+  <text class="xs muted" x="442" y="217">Idle</text>
+  <text class="name" x="20" y="262">devmachine-app/pull-request-checks</text>
+  <rect class="panel" x="20" y="270" width="370" height="190" rx="8"/>
+  <text class="s b" x="32" y="290">Pull request checks</text>
+  <text class="xs muted" text-anchor="end" x="378" y="290">4</text>
+  <text class="xs muted" x="32" y="306">1 failing · 1 running · 2 passing</text>
+  <rect class="inner" x="28" y="320" width="354" height="30" rx="6"/>
+  <circle class="f-no" cx="41" cy="335" r="4"/>
+  <text class="s b" x="52" y="333">Add export to CSV on the dashboard</text>
+  <text class="xs muted" x="52" y="345">globex/dashboard #27</text>
+  <text class="xs b no" text-anchor="end" x="374" y="339">Failing</text>
+  <rect class="inner" x="28" y="354" width="354" height="30" rx="6"/>
+  <circle class="f-warn" cx="41" cy="369" r="4"/>
+  <text class="s b" x="52" y="367">Cache the reports query</text>
+  <text class="xs muted" x="52" y="379">globex/api #31</text>
+  <text class="xs b warn" text-anchor="end" x="374" y="373">Running</text>
+  <rect class="inner" x="28" y="388" width="354" height="30" rx="6"/>
+  <circle class="f-ok" cx="41" cy="403" r="4"/>
+  <text class="s b" x="52" y="401">Rotate the backup bucket key</text>
+  <text class="xs muted" x="52" y="413">globex/infra #8</text>
+  <text class="xs b ok" text-anchor="end" x="374" y="407">Passing</text>
+  <rect class="inner" x="28" y="422" width="354" height="30" rx="6"/>
+  <circle class="f-ok" cx="41" cy="437" r="4"/>
+  <text class="s b" x="52" y="435">Upgrade to Node 22</text>
+  <text class="xs muted" x="52" y="447">globex/web #12</text>
+  <text class="xs b ok" text-anchor="end" x="374" y="441">Passing</text>
+  <text class="name" x="410" y="262">devmachine-app/scheduled-tasks</text>
+  <rect class="panel" x="410" y="270" width="370" height="190" rx="8"/>
+  <text class="s b" x="422" y="290">Scheduled tasks</text>
+  <text class="xs muted" text-anchor="end" x="768" y="290">4</text>
+  <rect class="inner" x="418" y="306" width="354" height="30" rx="6"/>
+  <circle class="f-ok" cx="431" cy="321" r="4"/>
+  <text class="s b" x="442" y="319">morning-briefing</text>
+  <text class="xs muted" x="442" y="331">acme · next today 09:00</text>
+  <text class="xs b ok" text-anchor="end" x="764" y="325">ok</text>
+  <rect class="inner" x="418" y="340" width="354" height="30" rx="6"/>
+  <circle class="f-ok" cx="431" cy="355" r="4"/>
+  <text class="s b" x="442" y="353">dependency-check</text>
+  <text class="xs muted" x="442" y="365">globex · next Mon 08:00</text>
+  <text class="xs b ok" text-anchor="end" x="764" y="359">ok</text>
+  <rect class="inner" x="418" y="374" width="354" height="30" rx="6"/>
+  <circle class="f-no" cx="431" cy="389" r="4"/>
+  <text class="s b" x="442" y="387">backup-database</text>
+  <text class="xs muted" x="442" y="399">acme · next today 23:00</text>
+  <text class="xs b no" text-anchor="end" x="764" y="393">failed</text>
+  <rect class="inner" x="418" y="408" width="354" height="30" rx="6"/>
+  <circle class="f-muted" cx="431" cy="423" r="4"/>
+  <text class="s b" x="442" y="421">weekly-report</text>
+  <text class="xs muted" x="442" y="433">initech · next Fri 17:00</text>
+  <text class="xs b muted" text-anchor="end" x="764" y="427">never ran</text>
+  <text class="name" x="20" y="492">devmachine-app/quick-prompt</text>
+  <rect class="panel" x="20" y="500" width="760" height="96" rx="8"/>
+  <text class="s b" x="32" y="520">Quick prompt</text>
+  <rect class="inner" x="32" y="530" width="522" height="28" rx="6"/>
+  <text class="s muted" x="42" y="548">Why is the build slow on CI?</text>
+  <rect class="inner" x="562" y="534" width="64" height="20" rx="5"/>
+  <text class="xs" x="570" y="547.5">claude ▾</text>
+  <rect class="inner" x="632" y="534" width="52" height="20" rx="5"/>
+  <text class="xs" x="640" y="547.5">acme ▾</text>
+  <rect class="f-acc" x="690" y="534" width="46" height="20" rx="5"/>
+  <text class="xs b card" text-anchor="middle" x="713" y="547.5">Send</text>
+  <text class="xs muted" x="32" y="578">Sent to Chats · “Summarise what changed today” · open ›</text>
+</svg>

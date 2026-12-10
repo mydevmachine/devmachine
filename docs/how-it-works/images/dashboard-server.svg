@@ -1,0 +1,218 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 724" width="800" height="724" role="img" aria-labelledby="t d">
+  <title id="t">A server at a glance</title>
+  <desc id="d">A Home page made of dashboard widgets: stat cards for load and memory, a progress ring for the disk, a time series of the load, a status grid of services, an uptime bar for the site, a log of errors and warnings, a top list of containers by CPU, a toggle for maintenance mode, a grid of buttons, and a launcher that opens the site.</desc>
+  <style>
+    svg { --card: #f5f3ef; --ink: #23211e; --muted: #6b665e; --line: #d9d4ca; --panel: #ffffff; --accent: #d97757; --ok: #2f8a3e; --warn: #b7791f; --no: #b3402e; --track: #e6e1d8; }
+    @media (prefers-color-scheme: dark) {
+      svg { --card: #1c1b19; --ink: #ece9e3; --muted: #a29d94; --line: #3a3833; --panel: #262522; --accent: #e58a6b; --ok: #6cc47a; --warn: #e0a84a; --no: #e0705c; --track: #3a3833; }
+    }
+    text { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace; font-size: 12px; fill: var(--ink); white-space: pre; }
+    .b { font-weight: 700; }
+    .s { font-size: 11px; }
+    .xs { font-size: 10px; }
+    .big { font-size: 26px; font-weight: 700; }
+    .huge { font-size: 34px; font-weight: 700; }
+    .muted { fill: var(--muted); }
+    .name { fill: var(--accent); font-weight: 700; font-size: 11px; }
+    .ok { fill: var(--ok); }
+    .warn { fill: var(--warn); }
+    .no { fill: var(--no); }
+    .acc { fill: var(--accent); }
+    .card { fill: var(--card); }
+    .panel { fill: var(--panel); stroke: var(--line); stroke-width: 1.5; }
+    .inner { fill: var(--card); stroke: var(--line); stroke-width: 1.2; }
+    .dashed { fill: none; stroke: var(--line); stroke-width: 1.2; stroke-dasharray: 4 4; }
+    .track { fill: var(--track); }
+    .f-ok { fill: var(--ok); }
+    .f-warn { fill: var(--warn); }
+    .f-no { fill: var(--no); }
+    .f-acc { fill: var(--accent); }
+    .f-ink { fill: var(--ink); }
+    .f-muted { fill: var(--muted); }
+    .f-faint { fill: var(--track); }
+    .l { fill: none; stroke: var(--ink); stroke-width: 1.5; stroke-linejoin: round; }
+    .l-muted { fill: none; stroke: var(--muted); stroke-width: 1.2; }
+    .l-line { fill: none; stroke: var(--line); stroke-width: 1; }
+    .l-acc { fill: none; stroke: var(--accent); stroke-width: 1.5; }
+    .area { fill: var(--track); stroke: none; }
+    .ring-bg { fill: none; stroke: var(--track); stroke-width: 9; }
+    .ring-ok { fill: none; stroke: var(--ok); stroke-width: 9; stroke-linecap: round; }
+    .ring-warn { fill: none; stroke: var(--warn); stroke-width: 9; stroke-linecap: round; }
+    .hl { fill: var(--warn); opacity: 0.28; }
+    .sel { fill: var(--card); stroke: var(--accent); stroke-width: 1.5; }
+    .knob { fill: var(--panel); stroke: var(--muted); stroke-width: 1.5; }
+    .term { fill: #1c1b19; stroke: var(--line); stroke-width: 1.2; }
+    .term-t { fill: #ece9e3; }
+    .term-m { fill: #a29d94; }
+    .term-ok { fill: #6cc47a; }
+  </style>
+  <rect class="card" x="0" y="0" width="800" height="724" rx="12"/>
+  <rect class="panel" x="18" y="18" width="248" height="120" rx="8"/>
+  <text class="s b" x="30" y="38">Load</text>
+  <text class="big" x="30" y="70">0.93</text>
+  <text class="xs no" x="30" y="86">↗ 0.21 (29.2%) in 59m</text>
+  <path class="area" d="M30.0,115.3 L41.8,110.0 L53.6,115.3 L65.4,104.7 L77.2,110.0 L88.9,110.0 L100.7,99.3 L112.5,104.7 L124.3,115.3 L136.1,120.7 L147.9,126.0 L159.7,126.0 L171.5,120.7 L183.3,120.7 L195.1,115.3 L206.8,120.7 L218.6,115.3 L230.4,110.0 L242.2,120.7 L254.0,94.0 L254,126 L30,126 Z"/>
+  <path class="l" d="M30.0,115.3 L41.8,110.0 L53.6,115.3 L65.4,104.7 L77.2,110.0 L88.9,110.0 L100.7,99.3 L112.5,104.7 L124.3,115.3 L136.1,120.7 L147.9,126.0 L159.7,126.0 L171.5,120.7 L183.3,120.7 L195.1,115.3 L206.8,120.7 L218.6,115.3 L230.4,110.0 L242.2,120.7 L254.0,94.0"/>
+  <rect class="panel" x="276" y="18" width="248" height="120" rx="8"/>
+  <text class="s b" x="288" y="38">Memory</text>
+  <text class="big" x="288" y="70">3.9</text>
+  <text class="s muted" x="341.1" y="70">GB</text>
+  <text class="xs no" x="288" y="86">↗ 240 MB (6.5%) in 59m</text>
+  <path class="area" d="M288.0,120.7 L299.8,115.3 L311.6,120.7 L323.4,115.3 L335.2,120.7 L346.9,126.0 L358.7,126.0 L370.5,120.7 L382.3,120.7 L394.1,115.3 L405.9,120.7 L417.7,115.3 L429.5,115.3 L441.3,110.0 L453.1,104.7 L464.8,104.7 L476.6,99.3 L488.4,104.7 L500.2,99.3 L512.0,94.0 L512,126 L288,126 Z"/>
+  <path class="l" d="M288.0,120.7 L299.8,115.3 L311.6,120.7 L323.4,115.3 L335.2,120.7 L346.9,126.0 L358.7,126.0 L370.5,120.7 L382.3,120.7 L394.1,115.3 L405.9,120.7 L417.7,115.3 L429.5,115.3 L441.3,110.0 L453.1,104.7 L464.8,104.7 L476.6,99.3 L488.4,104.7 L500.2,99.3 L512.0,94.0"/>
+  <rect class="panel" x="534" y="18" width="248" height="120" rx="8"/>
+  <text class="s b" x="546" y="38">Disk</text>
+  <circle class="ring-bg" cx="584" cy="88" r="32"/>
+  <circle class="ring-ok" cx="584" cy="88" r="32" stroke-dasharray="96.5 201.1" transform="rotate(-90 584 88)"/>
+  <text class="b" text-anchor="middle" x="584" y="92">48%</text>
+  <text class="xs muted" x="630" y="92">warns at 80%</text>
+  <rect class="panel" x="18" y="150" width="506" height="170" rx="8"/>
+  <text class="s b" x="30" y="170">Load over time</text>
+  <rect class="sel" x="30" y="180" width="28" height="20" rx="5"/>
+  <text class="xs b" x="38" y="193.5">1h</text>
+  <rect class="inner" x="62" y="180" width="34" height="20" rx="5"/>
+  <text class="xs muted" x="70" y="193.5">24h</text>
+  <rect class="inner" x="100" y="180" width="28" height="20" rx="5"/>
+  <text class="xs muted" x="108" y="193.5">7d</text>
+  <text class="big" text-anchor="end" x="512" y="198">0.93</text>
+  <path class="area" d="M30.0,276.0 L45.5,254.7 L61.1,233.3 L76.6,244.0 L92.2,254.7 L107.7,233.3 L123.3,222.7 L138.8,244.0 L154.4,265.3 L169.9,286.7 L185.5,297.3 L201.0,297.3 L216.6,276.0 L232.1,265.3 L247.7,276.0 L263.2,244.0 L278.8,222.7 L294.3,212.0 L309.9,222.7 L325.4,233.3 L341.0,244.0 L356.5,233.3 L372.1,254.7 L387.6,286.7 L403.2,297.3 L418.7,308.0 L434.3,286.7 L449.8,276.0 L465.4,286.7 L480.9,276.0 L496.5,286.7 L512.0,212.0 L512,308 L30,308 Z"/>
+  <path class="l" d="M30.0,276.0 L45.5,254.7 L61.1,233.3 L76.6,244.0 L92.2,254.7 L107.7,233.3 L123.3,222.7 L138.8,244.0 L154.4,265.3 L169.9,286.7 L185.5,297.3 L201.0,297.3 L216.6,276.0 L232.1,265.3 L247.7,276.0 L263.2,244.0 L278.8,222.7 L294.3,212.0 L309.9,222.7 L325.4,233.3 L341.0,244.0 L356.5,233.3 L372.1,254.7 L387.6,286.7 L403.2,297.3 L418.7,308.0 L434.3,286.7 L449.8,276.0 L465.4,286.7 L480.9,276.0 L496.5,286.7 L512.0,212.0"/>
+  <rect class="panel" x="534" y="150" width="248" height="170" rx="8"/>
+  <text class="s b" x="546" y="170">Services</text>
+  <text class="xs muted" x="546" y="188">7 ok · 1 warning · 0 down</text>
+  <rect class="inner" x="546" y="198" width="109" height="20" rx="4"/>
+  <circle class="f-ok" cx="556" cy="208" r="3.5"/>
+  <text class="xs" x="565" y="211.5">web</text>
+  <rect class="inner" x="661" y="198" width="109" height="20" rx="4"/>
+  <circle class="f-ok" cx="671" cy="208" r="3.5"/>
+  <text class="xs" x="680" y="211.5">api</text>
+  <rect class="inner" x="546" y="222" width="109" height="20" rx="4"/>
+  <circle class="f-ok" cx="556" cy="232" r="3.5"/>
+  <text class="xs" x="565" y="235.5">worker</text>
+  <rect class="inner" x="661" y="222" width="109" height="20" rx="4"/>
+  <circle class="f-ok" cx="671" cy="232" r="3.5"/>
+  <text class="xs" x="680" y="235.5">scheduler</text>
+  <rect class="inner" x="546" y="246" width="109" height="20" rx="4"/>
+  <circle class="f-ok" cx="556" cy="256" r="3.5"/>
+  <text class="xs" x="565" y="259.5">postgres</text>
+  <rect class="inner" x="661" y="246" width="109" height="20" rx="4"/>
+  <circle class="f-ok" cx="671" cy="256" r="3.5"/>
+  <text class="xs" x="680" y="259.5">redis</text>
+  <rect class="inner" x="546" y="270" width="109" height="20" rx="4"/>
+  <circle class="f-ok" cx="556" cy="280" r="3.5"/>
+  <text class="xs" x="565" y="283.5">caddy</text>
+  <rect class="inner" x="661" y="270" width="109" height="20" rx="4"/>
+  <circle class="f-warn" cx="671" cy="280" r="3.5"/>
+  <text class="xs" x="680" y="283.5">mailer</text>
+  <rect class="panel" x="18" y="332" width="506" height="62" rx="8"/>
+  <text class="s b" x="30" y="352">example.com</text>
+  <text class="b" x="30" y="376">98.6%</text>
+  <rect class="f-ok" x="74.5" y="362" width="7.61458" height="18" rx="1.5"/>
+  <rect class="f-ok" x="83.6146" y="362" width="7.61458" height="18" rx="1.5"/>
+  <rect class="f-ok" x="92.7292" y="362" width="7.61458" height="18" rx="1.5"/>
+  <rect class="f-ok" x="101.844" y="362" width="7.61458" height="18" rx="1.5"/>
+  <rect class="f-ok" x="110.958" y="362" width="7.61458" height="18" rx="1.5"/>
+  <rect class="f-ok" x="120.073" y="362" width="7.61458" height="18" rx="1.5"/>
+  <rect class="f-ok" x="129.188" y="362" width="7.61458" height="18" rx="1.5"/>
+  <rect class="f-ok" x="138.302" y="362" width="7.61458" height="18" rx="1.5"/>
+  <rect class="f-ok" x="147.417" y="362" width="7.61458" height="18" rx="1.5"/>
+  <rect class="f-ok" x="156.531" y="362" width="7.61458" height="18" rx="1.5"/>
+  <rect class="f-ok" x="165.646" y="362" width="7.61458" height="18" rx="1.5"/>
+  <rect class="f-ok" x="174.76" y="362" width="7.61458" height="18" rx="1.5"/>
+  <rect class="f-ok" x="183.875" y="362" width="7.61458" height="18" rx="1.5"/>
+  <rect class="f-ok" x="192.99" y="362" width="7.61458" height="18" rx="1.5"/>
+  <rect class="f-ok" x="202.104" y="362" width="7.61458" height="18" rx="1.5"/>
+  <rect class="f-ok" x="211.219" y="362" width="7.61458" height="18" rx="1.5"/>
+  <rect class="f-ok" x="220.333" y="362" width="7.61458" height="18" rx="1.5"/>
+  <rect class="f-no" x="229.448" y="362" width="7.61458" height="18" rx="1.5"/>
+  <rect class="f-warn" x="238.562" y="362" width="7.61458" height="18" rx="1.5"/>
+  <rect class="f-ok" x="247.677" y="362" width="7.61458" height="18" rx="1.5"/>
+  <rect class="f-ok" x="256.792" y="362" width="7.61458" height="18" rx="1.5"/>
+  <rect class="f-ok" x="265.906" y="362" width="7.61458" height="18" rx="1.5"/>
+  <rect class="f-ok" x="275.021" y="362" width="7.61458" height="18" rx="1.5"/>
+  <rect class="f-ok" x="284.135" y="362" width="7.61458" height="18" rx="1.5"/>
+  <rect class="f-ok" x="293.25" y="362" width="7.61458" height="18" rx="1.5"/>
+  <rect class="f-ok" x="302.365" y="362" width="7.61458" height="18" rx="1.5"/>
+  <rect class="f-ok" x="311.479" y="362" width="7.61458" height="18" rx="1.5"/>
+  <rect class="f-ok" x="320.594" y="362" width="7.61458" height="18" rx="1.5"/>
+  <rect class="f-ok" x="329.708" y="362" width="7.61458" height="18" rx="1.5"/>
+  <rect class="f-ok" x="338.823" y="362" width="7.61458" height="18" rx="1.5"/>
+  <rect class="f-ok" x="347.938" y="362" width="7.61458" height="18" rx="1.5"/>
+  <rect class="f-ok" x="357.052" y="362" width="7.61458" height="18" rx="1.5"/>
+  <rect class="f-warn" x="366.167" y="362" width="7.61458" height="18" rx="1.5"/>
+  <rect class="f-ok" x="375.281" y="362" width="7.61458" height="18" rx="1.5"/>
+  <rect class="f-ok" x="384.396" y="362" width="7.61458" height="18" rx="1.5"/>
+  <rect class="f-ok" x="393.51" y="362" width="7.61458" height="18" rx="1.5"/>
+  <rect class="f-ok" x="402.625" y="362" width="7.61458" height="18" rx="1.5"/>
+  <rect class="f-ok" x="411.74" y="362" width="7.61458" height="18" rx="1.5"/>
+  <rect class="f-ok" x="420.854" y="362" width="7.61458" height="18" rx="1.5"/>
+  <rect class="f-ok" x="429.969" y="362" width="7.61458" height="18" rx="1.5"/>
+  <rect class="f-ok" x="439.083" y="362" width="7.61458" height="18" rx="1.5"/>
+  <rect class="f-ok" x="448.198" y="362" width="7.61458" height="18" rx="1.5"/>
+  <rect class="f-faint" x="457.312" y="362" width="7.61458" height="18" rx="1.5"/>
+  <rect class="f-faint" x="466.427" y="362" width="7.61458" height="18" rx="1.5"/>
+  <rect class="f-faint" x="475.542" y="362" width="7.61458" height="18" rx="1.5"/>
+  <rect class="f-faint" x="484.656" y="362" width="7.61458" height="18" rx="1.5"/>
+  <rect class="f-faint" x="493.771" y="362" width="7.61458" height="18" rx="1.5"/>
+  <rect class="f-faint" x="502.885" y="362" width="7.61458" height="18" rx="1.5"/>
+  <rect class="panel" x="18" y="406" width="506" height="178" rx="8"/>
+  <text class="s b" x="30" y="426">Errors and warnings</text>
+  <text class="xs muted" x="30" y="442">8 of 52 lines match</text>
+  <rect class="hl" x="149.4" y="451" width="26.08" height="12" rx="2"/>
+  <text class="xs" x="30" y="460">api-1    | 12:01:04 WARN  slow query 812ms  SELECT orders WHERE customer_id = 20</text>
+  <rect class="hl" x="149.4" y="465" width="32.1" height="12" rx="2"/>
+  <rect class="hl" x="348.06" y="465" width="44.14" height="12" rx="2"/>
+  <text class="xs" x="30" y="474">worker-1 | 12:02:11 ERROR ExportJob failed: upstream timeout after 30s</text>
+  <rect class="hl" x="149.4" y="479" width="26.08" height="12" rx="2"/>
+  <text class="xs" x="30" y="488">worker-1 | 12:02:12 WARN  ExportJob retry 1 of 3 in 15s</text>
+  <rect class="hl" x="149.4" y="493" width="32.1" height="12" rx="2"/>
+  <text class="xs" x="30" y="502">api-1    | 12:03:40 ERROR POST /api/orders 502 from payments gateway 203.0.113.4</text>
+  <rect class="hl" x="149.4" y="507" width="26.08" height="12" rx="2"/>
+  <text class="xs" x="30" y="516">mailer-1 | 12:04:52 WARN  SMTP greeting took 4.1s</text>
+  <rect class="hl" x="149.4" y="521" width="26.08" height="12" rx="2"/>
+  <text class="xs" x="30" y="530">web-1    | 12:06:02 WARN  SIGTERM received, draining 3 requests</text>
+  <rect class="hl" x="149.4" y="535" width="26.08" height="12" rx="2"/>
+  <text class="xs" x="30" y="544">api-1    | 12:07:19 WARN  slow query 640ms  SELECT invoices</text>
+  <rect class="hl" x="149.4" y="549" width="32.1" height="12" rx="2"/>
+  <rect class="hl" x="348.06" y="549" width="44.14" height="12" rx="2"/>
+  <text class="xs" x="30" y="558">worker-1 | 12:09:44 ERROR MailJob failed: connection timeout</text>
+  <rect class="panel" x="534" y="332" width="248" height="120" rx="8"/>
+  <text class="s b" x="546" y="352">Containers by CPU</text>
+  <text class="xs" x="546" y="372">web</text>
+  <text class="xs b" text-anchor="end" x="770" y="372">41.2 %</text>
+  <rect class="track" x="546" y="376" width="224" height="3" rx="1.5"/>
+  <rect class="f-ink" x="546" y="376" width="224" height="3" rx="1.5"/>
+  <text class="xs" x="546" y="391">postgres</text>
+  <text class="xs b" text-anchor="end" x="770" y="391">12.4 %</text>
+  <rect class="track" x="546" y="395" width="224" height="3" rx="1.5"/>
+  <rect class="f-ink" x="546" y="395" width="67.4175" height="3" rx="1.5"/>
+  <text class="xs" x="546" y="410">worker</text>
+  <text class="xs b" text-anchor="end" x="770" y="410">9.8 %</text>
+  <rect class="track" x="546" y="414" width="224" height="3" rx="1.5"/>
+  <rect class="f-ink" x="546" y="414" width="53.2816" height="3" rx="1.5"/>
+  <text class="xs" x="546" y="429">redis</text>
+  <text class="xs b" text-anchor="end" x="770" y="429">2.3 %</text>
+  <rect class="track" x="546" y="433" width="224" height="3" rx="1.5"/>
+  <rect class="f-ink" x="546" y="433" width="12.5049" height="3" rx="1.5"/>
+  <rect class="panel" x="534" y="464" width="248" height="120" rx="8"/>
+  <text class="big" text-anchor="middle" x="658" y="502">⚒</text>
+  <text class="s b" text-anchor="middle" x="658" y="524">Maintenance mode</text>
+  <text class="xs muted" text-anchor="middle" x="658" y="538">On</text>
+  <rect class="f-ok" x="641" y="546" width="34" height="18" rx="9"/>
+  <circle class="card" cx="666" cy="555" r="7"/>
+  <rect class="panel" x="18" y="596" width="506" height="110" rx="8"/>
+  <rect class="inner" x="26" y="604" width="159.333" height="94" rx="6"/>
+  <text class="big" text-anchor="middle" x="105.667" y="651">↻</text>
+  <text class="s b" text-anchor="middle" x="105.667" y="673">Restart web</text>
+  <text class="xs muted" text-anchor="middle" x="105.667" y="686">hold 1s</text>
+  <rect class="inner" x="191.333" y="604" width="159.333" height="94" rx="6"/>
+  <text class="big" text-anchor="middle" x="271" y="651">⇪</text>
+  <text class="s b" text-anchor="middle" x="271" y="673">Deploy</text>
+  <rect class="inner" x="356.667" y="604" width="159.333" height="94" rx="6"/>
+  <text class="big" text-anchor="middle" x="436.333" y="651">⛁</text>
+  <text class="s b" text-anchor="middle" x="436.333" y="673">Back up</text>
+  <rect class="panel" x="534" y="596" width="248" height="110" rx="8"/>
+  <text class="big" text-anchor="middle" x="658" y="651">↗</text>
+  <text class="s b" text-anchor="middle" x="658" y="675">Open site</text>
+  <text class="xs muted" text-anchor="middle" x="658" y="689">example.com</text>
+</svg>

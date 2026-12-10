@@ -1,0 +1,145 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 470" width="800" height="470" role="img" aria-labelledby="t d">
+  <title id="t">The widgets of the sidebar, the menu bar title and the menu bar popover</title>
+  <desc id="d">devmachine-app/workspaces is the list of machines and workspaces with their sessions, in the sidebar. The menu bar title holds devmachine-app/brand, the Devmachine mark, and devmachine-app/open-pull-requests, a number. The popover has two tabs: devmachine-app/pull-requests-panel and devmachine-app/usage-panel.</desc>
+  <style>
+    svg { --card: #f5f3ef; --ink: #23211e; --muted: #6b665e; --line: #d9d4ca; --panel: #ffffff; --accent: #d97757; --ok: #2f8a3e; --warn: #b7791f; --no: #b3402e; --track: #e6e1d8; }
+    @media (prefers-color-scheme: dark) {
+      svg { --card: #1c1b19; --ink: #ece9e3; --muted: #a29d94; --line: #3a3833; --panel: #262522; --accent: #e58a6b; --ok: #6cc47a; --warn: #e0a84a; --no: #e0705c; --track: #3a3833; }
+    }
+    text { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace; font-size: 12px; fill: var(--ink); white-space: pre; }
+    .b { font-weight: 700; }
+    .s { font-size: 11px; }
+    .xs { font-size: 10px; }
+    .big { font-size: 26px; font-weight: 700; }
+    .huge { font-size: 34px; font-weight: 700; }
+    .muted { fill: var(--muted); }
+    .name { fill: var(--accent); font-weight: 700; font-size: 11px; }
+    .ok { fill: var(--ok); }
+    .warn { fill: var(--warn); }
+    .no { fill: var(--no); }
+    .acc { fill: var(--accent); }
+    .card { fill: var(--card); }
+    .panel { fill: var(--panel); stroke: var(--line); stroke-width: 1.5; }
+    .inner { fill: var(--card); stroke: var(--line); stroke-width: 1.2; }
+    .dashed { fill: none; stroke: var(--line); stroke-width: 1.2; stroke-dasharray: 4 4; }
+    .track { fill: var(--track); }
+    .f-ok { fill: var(--ok); }
+    .f-warn { fill: var(--warn); }
+    .f-no { fill: var(--no); }
+    .f-acc { fill: var(--accent); }
+    .f-ink { fill: var(--ink); }
+    .f-muted { fill: var(--muted); }
+    .f-faint { fill: var(--track); }
+    .l { fill: none; stroke: var(--ink); stroke-width: 1.5; stroke-linejoin: round; }
+    .l-muted { fill: none; stroke: var(--muted); stroke-width: 1.2; }
+    .l-line { fill: none; stroke: var(--line); stroke-width: 1; }
+    .l-acc { fill: none; stroke: var(--accent); stroke-width: 1.5; }
+    .area { fill: var(--track); stroke: none; }
+    .ring-bg { fill: none; stroke: var(--track); stroke-width: 9; }
+    .ring-ok { fill: none; stroke: var(--ok); stroke-width: 9; stroke-linecap: round; }
+    .ring-warn { fill: none; stroke: var(--warn); stroke-width: 9; stroke-linecap: round; }
+    .hl { fill: var(--warn); opacity: 0.28; }
+    .sel { fill: var(--card); stroke: var(--accent); stroke-width: 1.5; }
+    .knob { fill: var(--panel); stroke: var(--muted); stroke-width: 1.5; }
+    .term { fill: #1c1b19; stroke: var(--line); stroke-width: 1.2; }
+    .term-t { fill: #ece9e3; }
+    .term-m { fill: #a29d94; }
+    .term-ok { fill: #6cc47a; }
+  </style>
+  <rect class="card" x="0" y="0" width="800" height="470" rx="12"/>
+  <text class="name" x="20" y="32">devmachine-app/workspaces</text>
+  <rect class="panel" x="20" y="40" width="240" height="410" rx="8"/>
+  <text class="xs b muted" x="34" y="62">WORKSPACES</text>
+  <text class="xs muted" text-anchor="end" x="246" y="62">↻  +</text>
+  <text class="xs muted" x="34" y="86">acme</text>
+  <text class="xs muted" text-anchor="end" x="246" y="86">+</text>
+  <circle class="f-acc" cx="40" cy="103" r="3.5"/>
+  <text class="s" x="52" y="106">claude — payments ref…</text>
+  <text class="xs muted" text-anchor="end" x="246" y="106">2h</text>
+  <text class="xs muted" x="52" y="118">fix/double-charge</text>
+  <circle class="f-warn" cx="40" cy="137" r="3.5"/>
+  <text class="s" x="52" y="140">codex — landing page</text>
+  <text class="xs muted" text-anchor="end" x="246" y="140">43m</text>
+  <text class="xs muted" x="52" y="152">feat/lazy-hero</text>
+  <circle class="f-muted" cx="40" cy="171" r="3.5"/>
+  <text class="s" x="52" y="174">api — tests</text>
+  <text class="xs muted" text-anchor="end" x="246" y="174">3h</text>
+  <text class="xs muted" x="52" y="186">main</text>
+  <text class="xs muted" x="34" y="218">globex</text>
+  <text class="xs muted" text-anchor="end" x="246" y="218">+</text>
+  <circle class="f-muted" cx="40" cy="235" r="3.5"/>
+  <text class="s" x="52" y="238">dashboard — tests</text>
+  <text class="xs muted" text-anchor="end" x="246" y="238">5h</text>
+  <text class="xs muted" x="52" y="250">main</text>
+  <circle class="f-acc" cx="40" cy="269" r="3.5"/>
+  <text class="s" x="52" y="272">claude</text>
+  <text class="xs muted" text-anchor="end" x="246" y="272">25m</text>
+  <text class="xs muted" x="52" y="284">feat/export-csv</text>
+  <text class="xs muted" x="34" y="316">Local</text>
+  <text class="xs muted" text-anchor="end" x="246" y="316">+</text>
+  <circle class="f-acc" cx="40" cy="333" r="3.5"/>
+  <text class="s" x="52" y="336">Operator</text>
+  <text class="xs muted" text-anchor="end" x="246" y="336"></text>
+  <circle class="f-muted" cx="40" cy="357" r="3.5"/>
+  <text class="s" x="52" y="360">codex</text>
+  <text class="xs muted" text-anchor="end" x="246" y="360"></text>
+  <text class="xs muted" x="290" y="32">The menu bar title</text>
+  <rect class="panel" x="290" y="40" width="490" height="28" rx="6"/>
+  <text class="xs muted" text-anchor="end" x="770" y="58">Mon 17:16</text>
+  <text class="s b" x="668" y="59">❯_</text>
+  <text class="s b" x="692" y="59">3</text>
+  <path class="l-acc" d="M676,68 L676,92"/>
+  <path class="l-acc" d="M676,92 L470,92"/>
+  <text class="name" x="300" y="96">devmachine-app/brand</text>
+  <path class="l-acc" d="M696,68 L696,112"/>
+  <path class="l-acc" d="M696,112 L540,112"/>
+  <text class="name" x="300" y="116">devmachine-app/open-pull-requests</text>
+  <text class="name" x="290" y="152">devmachine-app/pull-requests-panel</text>
+  <rect class="panel" x="290" y="160" width="240" height="290" rx="8"/>
+  <rect class="sel" x="300" y="170" width="94" height="20" rx="5"/>
+  <text class="xs b" x="308" y="183.5">Pull Requests</text>
+  <rect class="inner" x="396" y="170" width="46" height="20" rx="5"/>
+  <text class="xs muted" x="404" y="183.5">Usage</text>
+  <text class="xs b muted" x="302" y="212">acme</text>
+  <circle class="f-ok" cx="308" cy="225" r="3.5"/>
+  <text class="s" x="320" y="228">#415 Log the idempotency key</text>
+  <text class="xs muted" x="320" y="240">api · approved</text>
+  <circle class="f-no" cx="308" cy="259" r="3.5"/>
+  <text class="s" x="320" y="262">#401 Disable the pay button</text>
+  <text class="xs muted" x="320" y="274">web · changes requested</text>
+  <text class="xs b muted" x="302" y="302">globex</text>
+  <circle class="f-warn" cx="308" cy="315" r="3.5"/>
+  <text class="s" x="320" y="318">#31 Cache the reports query</text>
+  <text class="xs muted" x="320" y="330">api · checks running</text>
+  <circle class="f-ok" cx="308" cy="349" r="3.5"/>
+  <text class="s" x="320" y="352">#12 Upgrade to Node 22</text>
+  <text class="xs muted" x="320" y="364">web · review required</text>
+  <text class="name" x="548" y="152">devmachine-app/usage-panel</text>
+  <rect class="panel" x="548" y="160" width="232" height="290" rx="8"/>
+  <rect class="inner" x="558" y="170" width="94" height="20" rx="5"/>
+  <text class="xs muted" x="566" y="183.5">Pull Requests</text>
+  <rect class="sel" x="654" y="170" width="46" height="20" rx="5"/>
+  <text class="xs b" x="662" y="183.5">Usage</text>
+  <text class="s b" x="560" y="214">Claude Usage (Max)</text>
+  <text class="xs b" x="560" y="236">Session</text>
+  <text class="xs muted" text-anchor="end" x="768" y="236">resets in 2h 10m</text>
+  <rect class="track" x="560" y="243" width="208" height="5" rx="2.5"/>
+  <rect class="f-warn" x="560" y="243" width="128.96" height="5" rx="2.5"/>
+  <text class="xs muted" x="560" y="259">62% used</text>
+  <text class="xs b" x="560" y="278">Weekly (all models)</text>
+  <text class="xs muted" text-anchor="end" x="768" y="278">resets Mon</text>
+  <rect class="track" x="560" y="285" width="208" height="5" rx="2.5"/>
+  <rect class="f-warn" x="560" y="285" width="85.28" height="5" rx="2.5"/>
+  <text class="xs muted" x="560" y="301">41% used</text>
+  <text class="s b" x="560" y="336">Codex Usage (Plus)</text>
+  <text class="xs b" x="560" y="358">Session</text>
+  <text class="xs muted" text-anchor="end" x="768" y="358">resets in 4h</text>
+  <rect class="track" x="560" y="365" width="208" height="5" rx="2.5"/>
+  <rect class="f-ok" x="560" y="365" width="72.8" height="5" rx="2.5"/>
+  <text class="xs muted" x="560" y="381">35% used</text>
+  <text class="xs b" x="560" y="400">Weekly</text>
+  <text class="xs muted" text-anchor="end" x="768" y="400">resets Mon</text>
+  <rect class="track" x="560" y="407" width="208" height="5" rx="2.5"/>
+  <rect class="f-ok" x="560" y="407" width="108.16" height="5" rx="2.5"/>
+  <text class="xs muted" x="560" y="423">52% used</text>
+</svg>
