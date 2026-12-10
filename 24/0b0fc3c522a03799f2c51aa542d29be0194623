@@ -1,0 +1,21 @@
+docs/how-it-works/images/devmachine-remote.svg
+  s_18f1c106805a76::t_a09b833f869f6c 1-115
+docs/how-it-works/devmachine-remote.md
+  s_18f1c106805a76::t_969b8d82bab854 18-19
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "240b0fc3c522a03799f2c51aa542d29be0194623",
+  "prompts": {},
+  "sessions": {
+    "s_18f1c106805a76": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "87e4db45-66e0-4b27-8e39-a5dbbe1efb9d",
+        "model": "claude-fable-5-2"
+      },
+      "human_author": "Djalma Araujo <djalma@nossomos.cc>"
+    }
+  }
+}
