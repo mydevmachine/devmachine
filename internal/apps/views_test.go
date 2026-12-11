@@ -197,3 +197,87 @@ func TestTheReferenceNamesEveryPartOfAViewsScreen(t *testing.T) {
 		}
 	}
 }
+
+func TestWhatTheFirstRealScreenAskedFor(t *testing.T) {
+	body := `format: 1
+name: groups
+title: Groups
+screen:
+  kind: views
+  sources:
+    groups: {run: groups}
+    group-keys: {run: "keys --group {id}"}
+    tools: {run: "tools {form.connection}"}
+    how: {run: "how {id}"}
+  tabs:
+    - id: groups
+      title: Groups
+      view: list
+      source: groups
+      filters:
+        - title: Show
+          style: segmented
+          options:
+            - {value: installed, title: Installed, when: "installed == true"}
+            - {value: catalog, title: Catalog, when: "origin == catalog"}
+            - {value: custom, title: Custom, when: "origin == custom"}
+      row: {title: "{name}"}
+      open: group
+      actions:
+        row:
+          - {title: Add a connection, open: add}
+  details:
+    group:
+      title: "{name}"
+      lists:
+        - {title: Keys, source: group-keys, row: {title: "{label}", badges: ["{scope}"]}, empty: {title: No keys}}
+  forms:
+    add:
+      title: "Add to {item.name}"
+      steps:
+        - pick: {source: groups, title: "{name}"}
+        - note: "Paste {step.redirect} where {pick.name} asks for it."
+          source: how
+        - fields_from: tools
+        - fields:
+            - {id: connection, title: Connection, type: text}
+            - {id: tools, title: Tools, type: multi-select, options: [read, write, admin], default: [read, write]}
+      submit: {title: Add, run: "add {item.id} {pick.id}"}
+`
+	app, problems := Parse([]byte(body), "apps/groups.yml", "groups")
+	if len(problems) != 0 {
+		t.Fatalf("%v", problems)
+	}
+	views := app.Screen.Views
+	filter := views.Tabs[0].Filters[0]
+	if filter.Field != "" || filter.Style != "segmented" || filter.Options[1].When != "origin == catalog" {
+		t.Fatalf("got %+v", filter)
+	}
+	if list := views.Details["group"].Lists[0]; list.Source != "group-keys" || list.Row.Badges[0].Text != "{scope}" {
+		t.Fatalf("got %+v", list)
+	}
+	steps := views.Forms["add"].Steps
+	if steps[1].Source != "how" || steps[3].Fields[1].Default != "read,write" {
+		t.Fatalf("got %+v", steps)
+	}
+
+	ctx, _ := ParseViewContext(`{"item": {"id": "g1", "name": "Engineering"}, "pick": {"id": "mail", "name": "Mail"}, "values": {"connection": "mail"}}`)
+	if got := ctx.Fill("{name} {id} / {item.name} {item.id} / {pick.name} / {form.connection}"); got != "Mail mail / Engineering g1 / Mail / mail" {
+		t.Fatalf("got %q", got)
+	}
+	words, err := ctx.Words(views.Forms["add"].Submit.Run, func(string) bool { return false })
+	if err != nil || strings.Join(words, " ") != "add g1 mail" {
+		t.Fatalf("%v %q", err, words)
+	}
+
+	for name, change := range map[string][2]string{
+		"style":  {"style: segmented", "style: tabs"},
+		"field":  {`{value: custom, title: Custom, when: "origin == custom"}`, "{value: custom, title: Custom}"},
+		"source": {"          source: how\n", "          source: nothing\n"},
+	} {
+		_, problems := Parse([]byte(strings.Replace(body, change[0], change[1], 1)), "apps/groups.yml", "groups")
+		if len(problems) != 1 {
+			t.Errorf("%s: got %v", name, problems)
+		}
+	}
+}

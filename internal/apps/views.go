@@ -35,7 +35,7 @@ var ActionStyles = []string{"plain", "primary", "destructive"}
 
 // The floors and the defaults of the times a screen names.
 const (
-	ViewEveryMin        = 5 * time.Second
+	ViewEveryFloor      = 5 * time.Second
 	ViewAwaitEvery      = 3 * time.Second
 	ViewAwaitTimeout    = 5 * time.Minute
 	ViewAwaitTimeoutMax = 30 * time.Minute
@@ -93,8 +93,12 @@ type ViewCount struct {
 // ViewFilter narrows a list to the rows whose field has the chosen value.
 // A value is compared as text, so a boolean field is "true" or "false".
 type ViewFilter struct {
-	Field   string       `yaml:"field" json:"field"`
-	Title   string       `yaml:"title" json:"title,omitempty"`
+	// Field is the field compared with the chosen option's value. It is
+	// left out when every option carries a `when` of its own.
+	Field string `yaml:"field" json:"field,omitempty"`
+	Title string `yaml:"title" json:"title,omitempty"`
+	// Style is menu, or segmented for a row of buttons.
+	Style   string       `yaml:"style" json:"style,omitempty"`
 	Options []ViewOption `yaml:"options" json:"options"`
 	// Default is the value chosen when the list opens; left out, every row
 	// shows.
@@ -152,10 +156,21 @@ type ViewLine struct {
 // ViewDetailPanel is the panel for one item: the row it was opened on, or
 // what its own source prints for that row.
 type ViewDetailPanel struct {
-	Title   string       `yaml:"title" json:"title"`
-	Source  string       `yaml:"source" json:"source,omitempty"`
-	Fields  []ViewLine   `yaml:"fields" json:"fields"`
-	Actions []ViewAction `yaml:"actions" json:"actions,omitempty"`
+	Title   string        `yaml:"title" json:"title"`
+	Source  string        `yaml:"source" json:"source,omitempty"`
+	Fields  []ViewLine    `yaml:"fields" json:"fields"`
+	Lists   []ViewSublist `yaml:"lists" json:"lists,omitempty"`
+	Actions []ViewAction  `yaml:"actions" json:"actions,omitempty"`
+}
+
+// ViewSublist is a short list inside a detail panel: what a source prints
+// for the panel's item, such as the keys of a group. Its rows are read, not
+// pressed.
+type ViewSublist struct {
+	Title  string     `yaml:"title" json:"title"`
+	Source string     `yaml:"source" json:"source"`
+	Row    ViewRow    `yaml:"row" json:"row"`
+	Empty  *ViewEmpty `yaml:"empty" json:"empty,omitempty"`
 }
 
 // ViewForm is a form of one or more steps, and the command it ends with.
@@ -175,6 +190,9 @@ type ViewStep struct {
 	Fields     []ViewInput `yaml:"fields" json:"fields,omitempty"`
 	FieldsFrom string      `yaml:"fields_from" json:"fields_from,omitempty"`
 	Note       string      `yaml:"note" json:"note,omitempty"`
+	// Source is read when a note's step opens: the one object it prints is
+	// what the note's {step.field} are filled from.
+	Source string `yaml:"source" json:"source,omitempty"`
 }
 
 // ViewPick is a step that chooses one item of a source.
@@ -192,11 +210,30 @@ type ViewInput struct {
 	Title       string       `yaml:"title" json:"title"`
 	Type        string       `yaml:"type" json:"type"`
 	Required    bool         `yaml:"required" json:"required,omitempty"`
-	Default     string       `yaml:"default" json:"default,omitempty"`
+	Default     ViewDefault  `yaml:"default" json:"default,omitempty"`
 	Placeholder string       `yaml:"placeholder" json:"placeholder,omitempty"`
 	Help        string       `yaml:"help" json:"help,omitempty"`
 	Options     []ViewOption `yaml:"options" json:"options,omitempty"`
 	When        string       `yaml:"when" json:"when,omitempty"`
+}
+
+// ViewDefault is what a field starts as: text, or for a multi-select a list
+// of the values checked. A list is kept as text, its values joined by a
+// comma, which is how a multi-select's default was always written.
+type ViewDefault string
+
+// UnmarshalYAML reads a default written as a list or as a boolean.
+func (d *ViewDefault) UnmarshalYAML(node *yaml.Node) error {
+	if node.Kind == yaml.SequenceNode {
+		var values []string
+		if err := node.Decode(&values); err != nil {
+			return err
+		}
+		*d = ViewDefault(strings.Join(values, ","))
+		return nil
+	}
+	*d = ViewDefault(node.Value)
+	return nil
 }
 
 // ViewOption is one choice of a select. Written as text alone, its title
@@ -204,6 +241,9 @@ type ViewInput struct {
 type ViewOption struct {
 	Value string `yaml:"value" json:"value"`
 	Title string `yaml:"title" json:"title"`
+	// When is a filter option's own condition: a row shows under this
+	// option when it holds, whatever the filter's field says.
+	When string `yaml:"when" json:"when,omitempty"`
 }
 
 // UnmarshalYAML reads an option written as text alone.
@@ -440,7 +480,7 @@ func (c *viewChecker) check(v *Views) {
 		c.id(key, name)
 		c.run(key+".run", source.Run, nil)
 		if source.Every != "" {
-			c.duration(key+".every", source.Every, ViewEveryMin, 0)
+			c.duration(key+".every", source.Every, ViewEveryFloor, 0)
 		}
 	}
 	for name := range v.Details {
@@ -479,7 +519,19 @@ func (c *viewChecker) check(v *Views) {
 			}
 			for j, filter := range tab.Filters {
 				at := fmt.Sprintf("%s.filters[%d]", key, j)
-				c.field(at+".field", filter.Field)
+				conditions := 0
+				for k, option := range filter.Options {
+					if option.When != "" {
+						conditions++
+						c.when(fmt.Sprintf("%s.options[%d].when", at, k), option.When)
+					}
+				}
+				if filter.Field != "" || conditions != len(filter.Options) {
+					c.field(at+".field", filter.Field)
+				}
+				if filter.Style != "" && filter.Style != "menu" && filter.Style != "segmented" {
+					c.at(at+".style", "%q is not a filter style: menu or segmented", filter.Style)
+				}
 				if len(filter.Options) == 0 {
 					c.at(at+".options", "a filter lists the values to choose from")
 				}
@@ -522,10 +574,18 @@ func (c *viewChecker) check(v *Views) {
 		c.need(key+".title", detail.Title)
 		c.text(key+".title", detail.Title)
 		c.source(v, key+".source", detail.Source, false)
-		if len(detail.Fields) == 0 {
+		if len(detail.Fields) == 0 && len(detail.Lists) == 0 {
 			c.at(key+".fields", "a detail panel lists the fields it shows")
 		}
 		c.lineList(key+".fields", detail.Fields)
+		for j, list := range detail.Lists {
+			at := fmt.Sprintf("%s.lists[%d]", key, j)
+			c.need(at+".title", list.Title)
+			c.source(v, at+".source", list.Source, true)
+			c.need(at+".row.title", list.Row.Title)
+			c.text(at+".row.title", list.Row.Title)
+			c.text(at+".row.detail", list.Row.Detail)
+		}
 		for j, action := range detail.Actions {
 			c.action(v, fmt.Sprintf("%s.actions[%d]", key, j), action, nil)
 		}
@@ -562,6 +622,10 @@ func (c *viewChecker) form(v *Views, key, name string, form ViewForm) {
 		}
 		c.when(at+".when", step.When)
 		c.source(v, at+".fields_from", step.FieldsFrom, false)
+		c.source(v, at+".source", step.Source, false)
+		if step.Source != "" && step.Note == "" {
+			c.at(at+".source", "a step's source feeds its note: this step has none")
+		}
 		for j, input := range step.Fields {
 			in := fmt.Sprintf("%s.fields[%d]", at, j)
 			c.input(in, input)

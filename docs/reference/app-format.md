@@ -291,6 +291,28 @@ second command every few seconds until `until` holds or the time is up. That
 is a sign-in finished in the browser, with the sheet saying so when it is
 done.
 
+**Which item a `{field}` means.** A form opened on a row has that row as
+its item. A `pick` step makes what was chosen the item a plain `{field}`
+reads from then on, and the row is still there as `{item.field}`; what was
+picked is also `{pick.field}`. So a form opened on a group can pick a
+connection and send both: `run: "add {item.id} {pick.id}"`.
+
+**A later step can depend on an earlier field.** A source may take
+`{form.id}`: a `fields_from` or a `pick` further on is read with what was
+typed so far. A secret is never sent to a source.
+
+**A note can say what a command knows.** A note step with a `source` reads
+it when the step opens and fills `{step.field}` from the one object it
+prints: an address to paste somewhere, the name of the account in use.
+
+**A detail panel can hold short lists** (`lists`): what a source prints
+for the panel's item, such as the keys of a group. Their rows are read, not
+pressed.
+
+**A filter can be a row of buttons.** With `style: segmented` it is drawn
+as one control, and each option may carry its own `when`, so one filter can
+say Installed, Catalog and Custom though those are two fields.
+
 **A secret never goes in an argument.** A form's values travel to the
 command on its input, as JSON, never on its command line: an argument can
 be read by every account on the machine while the command runs.
@@ -337,7 +359,7 @@ A list of a source's items, or the fields of one item.
 | `view` | string | yes | — | list or detail |
 | `source` | string | yes | — | the source it draws |
 | `search` | boolean | no | false | list: a field that narrows the rows by their text |
-| `filters` | list | no | — | list: {field, title, options, default}; a row shows when its field is the chosen value |
+| `filters` | list | no | — | list: {field, title, style, options, default}; a row shows when its field is the chosen value, or when the chosen option's own `when` holds. style is menu or segmented |
 | `group` | string | no | — | list: the field whose value puts a row under a heading |
 | `row` | mapping | no | — | list: {title, detail, icon, badges} |
 | `open` | string | no | — | list: the detail panel a press on a row opens |
@@ -363,7 +385,8 @@ A panel for one item: the row it was opened on, or what its own source prints fo
 | --- | --- | --- | --- | --- |
 | `title` | string | yes | — | the panel's heading |
 | `source` | string | no | — | a source read for this row; left out, the row itself |
-| `fields` | list | yes | — | {title, value, copy, secret, when} |
+| `fields` | list | no | — | {title, value, copy, secret, when} |
+| `lists` | list | no | — | {title, source, row, empty}: a short list a source prints for this item, such as the keys of a group |
 | `actions` | list | no | — | the panel's buttons |
 
 #### form
@@ -388,6 +411,7 @@ One page of a form: exactly one of pick, fields, fields_from and note.
 | `fields` | list | no | — | the fields, written here |
 | `fields_from` | string | no | — | a source that prints {"fields": [...]} with the same keys |
 | `note` | string | no | — | text to read before going on |
+| `source` | string | no | — | with a note: a source read when the step opens; the note's {step.field} are filled from the one object it prints |
 
 #### field
 
@@ -399,7 +423,7 @@ One field of a form.
 | `title` | string | yes | — | its label |
 | `type` | string | yes | — | text, secret, select, multi-select, toggle, url or textarea |
 | `required` | boolean | no | false | the only rule the app checks; every other rule is the command's |
-| `default` | string | no | — | what it starts as; a secret has none |
+| `default` | string or list | no | — | what it starts as; a multi-select takes a list of the values checked; a secret has none |
 | `placeholder` | string | no | — | shown while it is empty |
 | `help` | string | no | — | a line under it |
 | `options` | list | no | — | select and multi-select: values, or {value, title} |
@@ -425,7 +449,7 @@ A button; it does exactly one of run, open, url, copy and refresh.
 
 #### Text and conditions
 
-{field} is a field of the item at hand: the row, the detail's item, or in a form the item picked, else the row it was opened on. {form.id} is a field of the form. A dot reaches into an object: {owner.name}. A name that is not there is empty text.
+{field} is a field of the item at hand: the row, the detail's item, or in a form the item picked, else the row it was opened on. {item.field} is always the row the form was opened on, and {pick.field} what a pick step chose. {form.id} is a field of the form; a source may use it, so a later step can depend on an earlier field. {step.field} is, in a note, a field of what the step's source printed. A dot reaches into an object: {owner.name}. A name that is not there is empty text.
 
 A `when` is one of: `field == value`, `field != value`, `field in [a, b]`. There is nothing else: no and, no or, no arithmetic.
 
@@ -438,7 +462,8 @@ A command run by an action reads one JSON object on its input:
 | Key | Type | Required | Default | What it is |
 | --- | --- | --- | --- | --- |
 | `values` | object | yes | — | the form's values by field id: text for most, true or false for a toggle, a list for a multi-select; {} outside a form |
-| `item` | object | yes | — | the item at hand, as its source printed it; {} when there is none |
+| `item` | object | yes | — | the row the action or the form was opened on, as its source printed it; {} when there is none |
+| `pick` | object | no | — | what a form's pick step chose, when it had one |
 
 and prints one JSON object:
 

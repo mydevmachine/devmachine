@@ -1085,6 +1085,10 @@ and the way to try one from a terminal. Both read
 `{"item": {...}, "values": {...}}` on their input, both leave it out when
 there is nothing to send, and both always print one JSON object.
 
+`apps data` reads its input only when the source's command takes a
+`{field}`; `apps run` always reads it, so give it `{}` or `</dev/null` when
+there is nothing to send.
+
 `apps data <app> <source>` runs a source's command and prints
 `{"ok": true, "data": ...}`: the list, or the one object, the source
 printed. When the command fails it prints
