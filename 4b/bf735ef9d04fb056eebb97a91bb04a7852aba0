@@ -1,0 +1,45 @@
+docs/index.md
+  s_b7f9e2e780479f::t_9ae569b35a2684 238
+docs/reference/app-format.md
+  s_b7f9e2e780479f::t_f8e6b6cf298b01 3-5,61,87,90-91,95,103,111-116,187,206,208-209,211,242,263-265
+docs/reference/commands.md
+  s_b7f9e2e780479f::t_9886fba9961b0a 1028-1029,1034,1043,1046-1048,1063,1067,1069
+docs/reference/package-format.md
+  s_b7f9e2e780479f::t_7124f2d1d778b0 291,300
+internal/apps/app.go
+  s_b7f9e2e780479f::t_d46ad576781e1b 52-54,68,75-78,108,118-127,204,211,375
+internal/apps/app_test.go
+  s_b7f9e2e780479f::t_10f8b3debe3acd 14,58,60-62,68,115-126,225,276
+internal/apps/catalog.go
+  s_b7f9e2e780479f::t_fcf791dcc82fc3 58-66,165
+internal/apps/contract.go
+  s_b7f9e2e780479f::t_8e4af7a13c80ba 2,87,90-91
+internal/apps/testdata/apps-list.json
+  s_b7f9e2e780479f::t_f2a55b9f37e8a1 12,35,57,79
+internal/apps/testdata/packages/acme-desk/package.yml
+  s_b7f9e2e780479f::t_066a09fb06655b 4
+internal/commands/apps.go
+  s_b7f9e2e780479f::t_51230128128add 23,69-71,109-113,116,121-124,139,227
+internal/commands/apps_test.go
+  s_b7f9e2e780479f::t_115e0fad801ef1 58,81,155,160,198-218,277,305
+internal/packages/manifest.go
+  s_b7f9e2e780479f::t_ea5cd23111472f 176
+internal/packages/skeleton.go
+  s_b7f9e2e780479f::t_414b5b6145a843 46
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "4bbf735ef9d04fb056eebb97a91bb04a7852aba0",
+  "prompts": {},
+  "sessions": {
+    "s_b7f9e2e780479f": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "07a44eab-1b2c-4d1c-b84c-95d0310ae1e5",
+        "model": "claude-fable-5-2"
+      },
+      "human_author": "Djalma Araujo <djalma@nossomos.cc>"
+    }
+  }
+}
