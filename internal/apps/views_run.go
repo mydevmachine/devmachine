@@ -45,6 +45,10 @@ func (c ViewContext) Lookup(name string) string {
 	}
 	parts := strings.Split(name, ".")
 	switch {
+	case IsNamespace(name):
+		// The whole of the form, the row or the pick is never text: it
+		// would carry every value at once, a secret among them.
+		return ""
 	case parts[0] == "form":
 		at, parts = c.Values, parts[1:]
 	case parts[0] == "item" && len(parts) > 1:
@@ -60,6 +64,12 @@ func (c ViewContext) Lookup(name string) string {
 		at = object[part]
 	}
 	return TextOf(at)
+}
+
+// IsNamespace says whether name is one of the prefixes alone, with no field
+// after it.
+func IsNamespace(name string) bool {
+	return name == "form" || name == "item" || name == "pick" || name == "step"
 }
 
 // TextOf is a JSON value as a screen shows and compares it.
@@ -94,11 +104,14 @@ func (c ViewContext) Fill(text string) string {
 
 // Words are a command line's words with the context's fields put in. The
 // line is split before anything is filled, so a value with a space or a
-// quote in it stays one argument. An argument that filled to nothing is
-// dropped. allowed says which form fields may travel in an argument: a
-// secret, or a field the screen does not declare, never does.
+// quote in it stays one argument. A value cannot turn into an option, and
+// an empty one is left out only at the end of the line, where nothing can
+// move into its place.
+// allowed says which form fields may travel in an argument: a secret, or a
+// field the screen does not declare, never does.
 func (c ViewContext) Words(run string, allowed func(field string) bool) ([]string, error) {
 	var words []string
+	emptied := ""
 	for i, word := range strings.Fields(run) {
 		for _, name := range Placeholders(word) {
 			if id, isForm := strings.CutPrefix(name, "form."); isForm && !allowed(id) {
@@ -107,8 +120,19 @@ func (c ViewContext) Words(run string, allowed func(field string) bool) ([]strin
 			}
 		}
 		filled := c.Fill(word)
-		if i > 0 && filled == "" && word != "" {
-			continue
+		if i > 0 && len(Placeholders(word)) > 0 {
+			switch {
+			case filled == "":
+				// Left out when nothing follows it; anything after it
+				// would move into its place.
+				emptied = word
+				continue
+			case strings.HasPrefix(filled, "-") && !strings.HasPrefix(word, "-"):
+				return nil, fmt.Errorf("%s starts with a dash here, which the command would read as an option", word)
+			}
+		}
+		if emptied != "" {
+			return nil, fmt.Errorf("%s is empty here, so what follows it would take its place", emptied)
 		}
 		words = append(words, filled)
 	}
@@ -209,6 +233,9 @@ func ParseViewResult(stdout, stderr string, runErr error) ViewResult {
 	if text != "" && json.Unmarshal([]byte(text), &result) == nil && (result.OK || result.Message != "" || len(result.Errors) > 0) {
 		if result.URL != "" && URLProblem(result.URL) != "" {
 			return ViewResult{Message: "the command answered with a url that is not a web address"}
+		}
+		if result.Result != nil && result.Result.Fields == nil {
+			result.Result.Fields = []ViewLine{}
 		}
 		return result
 	}

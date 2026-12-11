@@ -30,9 +30,25 @@ func TestAContextFillsTextFromTheItemAndTheForm(t *testing.T) {
 func TestACommandLineIsSplitBeforeItIsFilled(t *testing.T) {
 	ctx, _ := ParseViewContext(`{"item": {"id": "a b; rm -rf /"}, "values": {"label": "x y", "token": "s3cret"}}`)
 	allowed := func(field string) bool { return field == "label" }
-	words, err := ctx.Words("configure {id} --label {form.label} {missing}", allowed)
+	words, err := ctx.Words("configure {id} --label {form.label}", allowed)
 	if err != nil || strings.Join(words, "|") != "configure|a b; rm -rf /|--label|x y" {
 		t.Fatalf("%v %q", err, words)
+	}
+	if words, err := ctx.Words("configure {id} {missing}", allowed); err != nil || len(words) != 2 {
+		t.Fatalf("%v %q", err, words)
+	}
+	if _, err := ctx.Words("configure {missing} {id}", allowed); err == nil || !strings.Contains(err.Error(), "is empty here") {
+		t.Fatalf("an empty value shifted the arguments: %v", err)
+	}
+	dashed, _ := ParseViewContext(`{"item": {"id": "--force"}, "values": {"token": "s3cret"}}`)
+	if _, err := dashed.Words("remove {id}", allowed); err == nil || !strings.Contains(err.Error(), "starts with a dash") {
+		t.Fatalf("a value became an option: %v", err)
+	}
+	if words, err := dashed.Words("remove --id={id}", allowed); err != nil || words[1] != "--id=--force" {
+		t.Fatalf("%v %q", err, words)
+	}
+	if got := dashed.Fill("{form} {item} {pick}"); strings.Contains(got, "s3cret") || strings.TrimSpace(got) != "" {
+		t.Fatalf("the whole form became text: %q", got)
 	}
 	if _, err := ctx.Words("configure {form.token}", allowed); err == nil || !strings.Contains(err.Error(), "never a secret") {
 		t.Fatalf("got %v", err)
@@ -73,6 +89,9 @@ func TestACommandsAnswerIsReadOrIsAFailureThatSaysWhy(t *testing.T) {
 	refused := ParseViewResult(`{"ok": false, "errors": {"label": "taken"}}`, "", errors.New("exit status 1"))
 	if refused.OK || refused.Errors["label"] != "taken" {
 		t.Fatalf("got %+v", refused)
+	}
+	if bare := ParseViewResult(`{"ok": true, "result": {"title": "Done"}}`, "", nil); bare.Result == nil || bare.Result.Fields == nil {
+		t.Fatalf("got %+v", bare)
 	}
 	for name, got := range map[string]ViewResult{
 		"stderr":  ParseViewResult("", "no route to host\n", errors.New("exit status 255")),

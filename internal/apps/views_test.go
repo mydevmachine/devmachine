@@ -116,6 +116,20 @@ func TestAViewsScreenSaysWhatIsWrongAtItsKeyAndLine(t *testing.T) {
 	}
 }
 
+func TestAFormWithNoSubmitTitleSaysSaveAndTheWholeFormIsNeverAField(t *testing.T) {
+	body := "format: 1\nname: notes\ntitle: Notes\nscreen:\n  kind: views\n  sources:\n    notes: {run: notes}\n" +
+		"  tabs:\n    - {id: notes, title: Notes, view: list, source: notes, row: {title: \"{title}\"}}\n" +
+		"  forms:\n    add:\n      title: Add\n      submit: {run: add}\n"
+	app, problems := Parse([]byte(body), "apps/notes.yml", "notes")
+	if len(problems) != 0 || app.Screen.Views.Forms["add"].Submit.Title != "Save" {
+		t.Fatalf("%v %+v", problems, app.Screen.Views.Forms["add"])
+	}
+	_, problems = Parse([]byte(strings.Replace(body, "submit: {run: add}", "submit: {run: \"add {form}\"}", 1)), "apps/notes.yml", "notes")
+	if len(problems) != 1 || !strings.Contains(problems[0].Message, "{form} is not a field") {
+		t.Fatalf("got %v", problems)
+	}
+}
+
 func TestAConditionIsOneOfThreeShapes(t *testing.T) {
 	for text, want := range map[string]When{
 		"status == connected":          {Field: "status", Op: "==", Values: []string{"connected"}},

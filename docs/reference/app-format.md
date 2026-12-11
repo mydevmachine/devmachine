@@ -271,7 +271,11 @@ so when one is not. In one of your own apps, `run` is a program on this
 computer, started in your configuration folder. Either way no shell reads
 the line: it is split into words first, and each `{field}` is put into its
 word afterwards, so a value with a space or a quote in it stays one
-argument and can never become a second command.
+argument and can never become a second command. A value cannot become an
+option either: one that starts with a dash is refused unless the screen
+wrote the dash (`--id={id}`). An empty one is left out when it is the last
+argument, and refused when another follows it, which would move into its
+place.
 
 **One of your own apps runs your own commands**, so the macOS app asks
 before the first run of each, exactly as it does for a widget that runs a
