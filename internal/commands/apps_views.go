@@ -165,11 +165,20 @@ func newAppsDataCmd(opts *options) *cobra.Command {
 			if !ok {
 				return fmt.Errorf("%s has no source named %q", args[0], args[1])
 			}
-			view, _, err := readViewContext(cmd.InOrStdin())
+			// The input is read only when the source takes a field: a
+			// source with none must not wait on a pipe nobody closes.
+			var view apps.ViewContext
+			if len(apps.Placeholders(source.Run)) > 0 {
+				view, _, err = readViewContext(cmd.InOrStdin())
+			} else {
+				view, err = apps.ParseViewContext("")
+			}
 			if err != nil {
 				return err
 			}
-			words, err := view.Words(source.Run, func(string) bool { return false })
+			// A source may read a form's values, so a later step can depend
+			// on an earlier field. The app sends it no secret.
+			words, err := view.Words(source.Run, func(string) bool { return true })
 			if err != nil {
 				return err
 			}

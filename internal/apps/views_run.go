@@ -12,6 +12,10 @@ import (
 type ViewContext struct {
 	Item   map[string]any `json:"item"`
 	Values map[string]any `json:"values"`
+	// Pick is what a form's pick step chose, when it had one: a plain
+	// {field} then reads it, and {item.field} still reads the row the form
+	// was opened on.
+	Pick map[string]any `json:"pick,omitempty"`
 }
 
 // ParseViewContext reads the context the app sends on a command's input.
@@ -36,9 +40,17 @@ func ParseViewContext(text string) (ViewContext, error) {
 // A dot reaches into an object. A name that is not there is empty text.
 func (c ViewContext) Lookup(name string) string {
 	var at any = c.Item
+	if c.Pick != nil {
+		at = c.Pick
+	}
 	parts := strings.Split(name, ".")
-	if parts[0] == "form" {
+	switch {
+	case parts[0] == "form":
 		at, parts = c.Values, parts[1:]
+	case parts[0] == "item" && len(parts) > 1:
+		at, parts = c.Item, parts[1:]
+	case parts[0] == "pick" && len(parts) > 1:
+		at, parts = c.Pick, parts[1:]
 	}
 	for _, part := range parts {
 		object, ok := at.(map[string]any)

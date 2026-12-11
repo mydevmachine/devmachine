@@ -9,6 +9,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/mydevmachine/devmachine/internal/apps"
 	"github.com/mydevmachine/devmachine/internal/packages"
@@ -165,5 +166,29 @@ func TestOneOfYourOwnAppsRunsAProgramOnThisComputer(t *testing.T) {
 	list, _ := answer["data"].([]any)
 	if answer["ok"] != true || len(list) != 1 || list[0].(map[string]any)["title"] != "Buy milk" {
 		t.Fatalf("got %v", answer)
+	}
+}
+
+type neverEnds struct{}
+
+func (neverEnds) Read([]byte) (int, error) { select {} }
+
+func TestAppsDataDoesNotWaitOnAnInputItDoesNotNeed(t *testing.T) {
+	dir, _ := hubConfig(t)
+	cmd := NewRootCmd()
+	out := &bytes.Buffer{}
+	cmd.SetOut(out)
+	cmd.SetErr(out)
+	cmd.SetIn(neverEnds{})
+	cmd.SetArgs([]string{"--config", dir, "apps", "data", "acme-hub/hub", "connectors"})
+	done := make(chan error, 1)
+	go func() { done <- cmd.Execute() }()
+	select {
+	case err := <-done:
+		if err != nil || !strings.Contains(out.String(), `"ok": true`) {
+			t.Fatalf("%v\n%s", err, out.String())
+		}
+	case <-time.After(20 * time.Second):
+		t.Fatal("it waited on an input that never ends")
 	}
 }
