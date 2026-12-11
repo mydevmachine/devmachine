@@ -1,0 +1,39 @@
+docs/reference/app-format.md
+  s_b7f9e2e780479f::t_1e92fbfffbf699 115-116,137-153,196-199,223,225-228
+docs/reference/package-format.md
+  s_b7f9e2e780479f::t_e235c7cdfc0096 303-306
+internal/apps/app.go
+  s_b7f9e2e780479f::t_d775ced5c67bb1 35-37,39-43,65,69,257-268
+internal/apps/app_test.go
+  s_b7f9e2e780479f::t_8a8cd33301b74a 67
+internal/apps/catalog.go
+  s_b7f9e2e780479f::t_610153f4ac71ba 6,41-43,131,149-175
+internal/apps/contract.go
+  s_b7f9e2e780479f::t_5a784c5ddb369f 95
+internal/apps/discover.go
+  s_b7f9e2e780479f::t_229b8e403b3751 39-41,51-54
+internal/apps/url_setting_test.go
+  s_b7f9e2e780479f::t_08dad308b75e5c 1-90
+internal/commands/apps.go
+  s_b7f9e2e780479f::t_318f46a7cf5ed6 308-326,347-349,421-422
+internal/packages/apps_test.go
+  s_b7f9e2e780479f::t_082748f866ff87 63-85
+internal/packages/validate.go
+  s_b7f9e2e780479f::t_1f58183ed954d0 306-313
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "f841baa22fe1d4f412658f6b706cafa14d1afedb",
+  "prompts": {},
+  "sessions": {
+    "s_b7f9e2e780479f": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "07a44eab-1b2c-4d1c-b84c-95d0310ae1e5",
+        "model": "claude-fable-5-2"
+      },
+      "human_author": "Djalma Araujo <djalma@nossomos.cc>"
+    }
+  }
+}
