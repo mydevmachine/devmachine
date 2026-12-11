@@ -1021,6 +1021,66 @@ colours, the corner radii and their defaults, the terminal and syntax
 blocks, and the pairs whose contrast is checked. `--json` (or `--format
 json`) prints the same as data.
 
+## apps
+
+```text
+devmachine apps list
+devmachine apps add <name> (--url <address> | --board) [--title t] [--summary s] [--icon symbol] [--sidebar=false] [--order n] [--page p]
+devmachine apps edit <name> [--title t] [--summary s] [--icon symbol] [--sidebar=true|false] [--order n] [--url address] [--page p]
+devmachine apps remove <name>
+devmachine apps schema [--json]
+```
+
+The places the macOS app adds to its sidebar, after its own. Local only:
+these commands never connect to a machine. See [the app
+format](app-format.md).
+
+`apps add` writes `<config>/apps/<name>.yml`. `--url` makes a web app: a
+page that fills the centre and stays logged in, under a profile of its
+own that the command makes. `--board` makes a board app: a page of Home
+with a place of its own, on the page named after the app unless `--page`
+says another; `widgets add --board home --page <page>` fills it. One of
+the two is required. `--title` is what the sidebar calls it, the name when
+left out. `--icon` is an SF Symbol name; without it the app draws the
+site's favicon, or a tile with the title's initials. On `edit`,
+`--icon ""` goes back to that. `--sidebar=false` keeps it out of the
+sidebar, to be opened from the command palette. `--order` sorts the apps in
+the sidebar, lowest first.
+
+`apps edit` changes only the flags given, and writes the file again in
+the format's own key order, so a comment written by hand in it is lost. A
+web app keeps its profile, so a new `--url` does not log it out. A package's app is not edited: it is
+the package's file.
+
+`apps remove` (or `rm`) deletes the file. The macOS app then forgets a
+web app's cookies and storage. A board app's page of Home stays.
+
+Each of the three commits the change when the configuration is a git
+repository, as `chore(config): add app <name>`, `update app` or `remove
+app`.
+
+`apps list` shows your own apps and those of the pinned packages release
+and your own packages, in sidebar order:
+
+```text
+chat  (config)  Chat
+  web https://chat.example.com  sidebar  order 10  available
+acme-desk/console  (release v0.20.0)  Console
+  web https://console.example.com  sidebar  order 20  unavailable: add the package: devmachine packages add acme-desk --machine <name>
+```
+
+In parentheses is where it came from: `config` for your own, `release`
+and the release, `local`, or `third-party` for a package of yours fetched
+from a git address. A package's app is available once the package is on a
+machine or a workspace. An app with a problem is left out and printed as
+`problem: path:line: message`; the command still succeeds. When the
+packages cannot be read, your own apps are still listed. `--format json`
+is what the macOS app reads: see [what the commands
+print](app-format.md#what-the-commands-print).
+
+`apps schema` prints the format: every key, and each kind of screen with
+the keys it takes. `--json` (or `--format json`) prints the same as data.
+
 ## aliases
 
 ```

@@ -286,6 +286,25 @@ with only themes is still an Ansible role: its `tasks/main.yml` can be an
 empty list. A theme changes the app on your computer, so the package does
 not have to be added to a machine.
 
+### `apps`
+
+A package can ship apps for the app's sidebar:
+
+```yaml
+apps: apps
+```
+
+The path is relative to the package root and cannot leave it. Each folder
+directly inside it that holds an `app.yml` is one app, named
+`<package>/<folder>`: a web page that stays logged in, or a board of
+widgets, with a place of its own in the sidebar. See
+[the app format](app-format.md).
+
+A CLI from before apps ignores `apps:`. That only keeps the apps out of
+its list, so a package with apps needs no `requires.cli`. An app is
+listed for every package the CLI can reach, and the macOS app shows it
+once the package is on a machine or a workspace.
+
 ### `kind`, `entrypoint`, `commands`
 
 A package can ship an executable the CLI calls on the machine:
@@ -439,6 +458,9 @@ bootstrap: bin/bootstrap
 | `themes` outside the package | `themes "X" must stay inside the package` |
 | `themes` folder missing or empty | `the themes folder is not there`, `the themes folder holds no .yml theme` |
 | a theme is wrong | the theme's own message, at `themes/<name>.yml` and its line; see [the theme format](theme-format.md#the-rules-and-what-each-one-says) |
+| `apps` outside the package | `apps "X" must stay inside the package` |
+| `apps` folder missing or empty | `the apps folder is not there`, `the apps folder holds no folder with an app.yml` |
+| an app is wrong | the app's own message, at `apps/<name>/app.yml` and its line; see [the app format](app-format.md#the-rules-and-what-each-one-says) |
 
 `devmachine packages validate` reports every problem at once, not just
 the first.

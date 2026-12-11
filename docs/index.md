@@ -234,6 +234,8 @@ these when something behaves in a way that surprises you.
 - [The theme format](reference/theme-format.md) — how to write a theme:
   the colour tokens, radii, terminal and syntax colours, and the contrast
   rules.
+- [The app format](reference/app-format.md) — how to add a place to the
+  app's sidebar: a web page that stays logged in, or a board of widgets.
 - [Settings](reference/settings.md) — every option the built-in packages
   accept.
 - [App keyboard shortcuts](reference/app-keyboard-shortcuts.md) — every

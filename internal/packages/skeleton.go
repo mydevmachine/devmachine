@@ -43,6 +43,7 @@ var schemaFields = []SchemaField{
 	{"skills", false, "A package-relative directory whose direct children are Agent Skills."},
 	{"widgets", false, "A package-relative folder whose direct children holding a widget.yml are widgets for the app."},
 	{"themes", false, "A package-relative folder whose .yml files are themes for the app."},
+	{"apps", false, "A package-relative folder whose direct children holding an app.yml are apps for the app's sidebar."},
 	{"kind", false, `The contract an entrypoint answers. The only one so far is "dns".`},
 	{"entrypoint", false, "An executable in the package the CLI can call on the machine."},
 	{"commands", false, `What the entrypoint accepts: a list, or ["*"] for anything.`},
