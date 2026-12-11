@@ -3134,11 +3134,3 @@ only answers devices in your tailnet.
 
 **What to do:** sign in from a browser on a device that is in the tailnet,
 with `devmachine connectors connect <connection>` again.
-
-## The app's Connectors place says it has no address yet
-
-**What it means:** the app opens the address in the machine's
-`connectors.base_url` setting, and it is empty.
-
-**What to do:** run `devmachine connectors open` once. It writes the
-setting.

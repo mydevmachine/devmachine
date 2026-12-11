@@ -5,7 +5,8 @@ service once, on one machine of your tailnet. Every agent, on any machine,
 then reaches it through that machine, without signing in again.
 
 The `connectors` package sets it up. `devmachine connectors` and the
-Connectors place in the app are two ways to use it; both call the same API.
+Connectors place in the app are two ways to use it; both run the package's
+commands on the machine, which call the same API.
 
 ## Connections and groups
 
@@ -63,7 +64,7 @@ while the command runs.
 | Door | Opens with | Who holds it |
 | --- | --- | --- |
 | The admin API | the admin token | the machine; your keychain delivers it |
-| The screen | a sign-in code, then a session | made by `devmachine connectors open`, good once, for five minutes |
+| The web page | a sign-in code, then a session | made by `devmachine connectors open`, good once, for five minutes |
 | A group's MCP address | a key of that group | the agent you gave it to |
 
 Being in the tailnet opens none of them. A key opens one group. The admin
@@ -72,17 +73,23 @@ token does not open a group's address, and a key does not open the API.
 No secret is ever read back. A token or a client secret you store is kept
 encrypted on the machine, and a key is shown once, when it is made.
 
-## Where the app's Connectors place gets its address
+## The screen in the app
 
-The address is the machine's `ts.net` name, which differs for every person,
-so the package cannot write it in its app. Its app says `url_setting:
-base_url` instead: the address is read from the `connectors.base_url` setting
-of the machine that has the package.
+The app draws Connectors itself, as a [views screen](../reference/app-format.md#views):
+its own lists, buttons and sheets, in your theme. The package describes the
+screen in `apps/connectors/app.yml`, and every list and every button runs a
+command of the package on the machine, the same way `devmachine connectors`
+does. So the app needs no address, no sign-in of its own and no tailnet: it
+works wherever the CLI reaches the machine.
 
-`devmachine connectors open` writes that setting the first time it runs. The
-package builds the same address when the setting is empty, so writing it
-changes nothing on the machine. Until then `devmachine apps list` shows the
-app as unavailable, with the reason.
+Connections is one list of every connector, added or not, each row with the
+one thing to do next: Connect, Sign in, Configure. Connecting is a sheet: it
+asks for what only you have when the service needs it, opens the provider's
+page in your browser, and closes when the provider has sent you back.
+
+The service still serves the same screen as a web page, for a browser or a
+phone in your tailnet. `devmachine connectors open` makes the one-time code
+that page signs in with. Nothing else uses it.
 
 ## The engine can be replaced
 

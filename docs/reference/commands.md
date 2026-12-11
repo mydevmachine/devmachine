@@ -1553,11 +1553,10 @@ devmachine connectors doctor
 missing; it ends with an error when a check fails. `status` says where it
 runs and how many connections wait for you.
 
-**`open`** makes a sign-in code for the screen and opens it. The code works
-once, for five minutes: in a terminal the page opens already signed in, and
-in the app you type it. It also writes the machine's `connectors.base_url`
-setting the first time, which is where the app reads the address of its
-Connectors place.
+**`open`** is for the web page the service also serves, for a browser or a
+phone in your tailnet: it makes the code that page signs in with, good once
+and for five minutes, and opens the page. The macOS app does not need it: it
+draws Connectors itself and runs the package's commands.
 
 **`browse`** is every connector in one list: what you added, then what the
 catalog still offers. Each row has a state and the one thing to do next.

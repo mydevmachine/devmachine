@@ -24,9 +24,6 @@ import (
 const (
 	connectorsPackage = "connectors"
 	connectorsAPI     = "/api/v1"
-	// connectorsAddress is the setting the package's app reads its address
-	// from, and the one the package builds its sign-in redirects on.
-	connectorsAddress = connectorsPackage + ".base_url"
 )
 
 // connectorsError is a refusal from the Connectors service, with the kind
@@ -440,12 +437,11 @@ func newConnectorsOpenCmd(opts *options) *cobra.Command {
 	var noBrowser bool
 	c := &cobra.Command{
 		Use:   "open",
-		Short: "Make a sign-in code for the Connectors screen, and open it",
-		Long: "The screen asks for a code the first time, in the app and in a browser. This makes " +
-			"one: it works once and for five minutes. In a terminal the page opens already signed " +
-			"in; in the app, type the code.\n\n" +
-			"It also remembers the address in your configuration, as the machine's " + connectorsAddress +
-			" setting. That is where the app reads which page its Connectors place opens.",
+		Short: "Open the Connectors web page, for a browser or a phone in your tailnet",
+		Long: "The macOS app draws Connectors itself and needs none of this. The service also serves " +
+			"the same screen as a web page, for a browser or a phone in your tailnet, and that page " +
+			"asks for a code the first time. This makes one: it works once and for five minutes. " +
+			"In a terminal the page opens already signed in.",
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, args []string) error {
 			var made struct {
@@ -453,25 +449,17 @@ func newConnectorsOpenCmd(opts *options) *cobra.Command {
 				ExpiresIn int    `json:"expires_in"`
 				URL       string `json:"url"`
 			}
-			if _, err := connectorsInto(cmd, opts, "POST", "/session/codes", nil, &made); err != nil {
+			raw, err := connectorsInto(cmd, opts, "POST", "/session/codes", nil, &made)
+			if err != nil {
 				return err
 			}
-			address, _, _ := strings.Cut(made.URL, "/#")
-			saved, saveErr := rememberConnectorsAddress(cmd, opts, address)
-			if saveErr != nil {
-				cmd.PrintErrf("The address was not remembered (%v). Set it with `devmachine machines edit <machine> --set %s=%s`.\n",
-					saveErr, connectorsAddress, address)
-			}
 			if opts.format == formatJSON {
-				return writeJSON(cmd.OutOrStdout(), map[string]any{
-					"code": made.Code, "expires_in": made.ExpiresIn, "url": made.URL, "address": address, "address_saved": saved})
+				return writeRawJSON(cmd.OutOrStdout(), raw)
 			}
+			address, _, _ := strings.Cut(made.URL, "/#")
 			cmd.Printf("address  %s\n", address)
 			cmd.Printf("code     %s\n", made.Code)
 			cmd.PrintErrf("The code works once, for %d minutes.\n", made.ExpiresIn/60)
-			if saved {
-				cmd.PrintErrf("Remembered the address as %s, so the app's Connectors place opens it.\n", connectorsAddress)
-			}
 			if noBrowser || !isTerminal(cmd.OutOrStdout()) {
 				return nil
 			}
@@ -483,33 +471,4 @@ func newConnectorsOpenCmd(opts *options) *cobra.Command {
 	}
 	c.Flags().BoolVar(&noBrowser, "no-browser", false, "print the address and the code without opening a browser")
 	return c
-}
-
-// rememberConnectorsAddress writes the address the service is published on
-// as the machine's setting, when it is not there yet. The package's app
-// reads it, and the package builds the same address when it is left empty,
-// so writing it changes nothing on the machine.
-func rememberConnectorsAddress(cmd *cobra.Command, opts *options, address string) (bool, error) {
-	if !strings.HasPrefix(address, "https://") {
-		return false, nil
-	}
-	m, err := connectorsTarget(opts)
-	if err != nil {
-		return false, err
-	}
-	if known, _ := m.Settings[connectorsAddress].(string); known == address {
-		return false, nil
-	}
-	out, errOut := cmd.OutOrStdout(), cmd.ErrOrStderr()
-	cmd.SetOut(io.Discard)
-	cmd.SetErr(io.Discard)
-	defer func() {
-		cmd.SetOut(out)
-		cmd.SetErr(errOut)
-	}()
-	edit := machineEditOptions{set: []string{connectorsAddress + "=" + address}, yes: true}
-	if err := runMachineEdit(cmd, opts, m.Name, edit); err != nil {
-		return false, fmt.Errorf("remembering the address of connectors: %w", err)
-	}
-	return true, nil
 }

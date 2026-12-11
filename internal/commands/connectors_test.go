@@ -442,7 +442,7 @@ func TestConnectorsDoctorFailsAndNamesTheFix(t *testing.T) {
 	}
 }
 
-func TestConnectorsOpenPrintsACodeAndRemembersTheAddressOnce(t *testing.T) {
+func TestConnectorsOpenPrintsACodeForTheWebPageAndWritesNothing(t *testing.T) {
 	dir := writeConfigDir(t, connectorsConfig)
 	fakeConnectors(t, map[string]string{"POST /api/v1/session/codes": `{"code":"ABCD2345","expires_in":300,` +
 		`"url":"https://box.example.ts.net:7480/#code=ABCD2345"}`})
@@ -451,16 +451,12 @@ func TestConnectorsOpenPrintsACodeAndRemembersTheAddressOnce(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !strings.Contains(out, "ABCD2345") || !strings.Contains(out, "Remembered the address") {
+	if !strings.Contains(out, "ABCD2345") || !strings.Contains(out, "address  https://box.example.ts.net:7480\n") {
 		t.Fatalf("got %q", out)
 	}
 	body, err := os.ReadFile(filepath.Join(dir, "config.yml"))
-	if err != nil || !strings.Contains(string(body), "connectors.base_url: https://box.example.ts.net:7480") {
+	if err != nil || string(body) != connectorsConfig {
 		t.Fatalf("config is %q (%v)", body, err)
-	}
-	out, err = connectors(t, dir, "open", "--no-browser")
-	if err != nil || strings.Contains(out, "Remembered") {
-		t.Fatalf("got %q, %v", out, err)
 	}
 }
 
