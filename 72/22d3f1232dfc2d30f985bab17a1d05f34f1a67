@@ -1,0 +1,42 @@
+internal/commands/connectors.go
+  s_b7f9e2e780479f::t_1976945b50928c 1-475
+  s_b7f9e2e780479f::t_6269aeb606a592 476-492
+internal/commands/connectors_connections.go
+  s_b7f9e2e780479f::t_5ec55c896d0d6f 1-805
+internal/commands/connectors_groups.go
+  s_b7f9e2e780479f::t_5259023bbac181 1-427
+SURFACE.txt
+  s_b7f9e2e780479f::t_97fff5cfb87da0 22-59
+docs/how-it-works/connectors.md
+  s_b7f9e2e780479f::t_ba8792541063aa 1-87
+docs/index.md
+  s_b7f9e2e780479f::t_79223a4e656469 181-182
+docs/reference/commands.md
+  s_b7f9e2e780479f::t_410ef39d059fe0 1433-1548
+docs/troubleshooting.md
+  s_b7f9e2e780479f::t_45dad3c12b5d99 3106-3144
+internal/commands/connectors_test.go
+  s_b7f9e2e780479f::t_55af50c98054e0 1-465
+internal/commands/root.go
+  s_b7f9e2e780479f::t_a27d2485da5b67 167
+internal/dns/exec_test.go
+  s_b7f9e2e780479f::t_b2875cd5166d7e 120-169
+internal/dns/external.go
+  s_b7f9e2e780479f::t_f0cff1b5fea29b 247-273
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "7222d3f1232dfc2d30f985bab17a1d05f34f1a67",
+  "prompts": {},
+  "sessions": {
+    "s_b7f9e2e780479f": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "07a44eab-1b2c-4d1c-b84c-95d0310ae1e5",
+        "model": "claude-fable-5-2"
+      },
+      "human_author": "Djalma Araujo <djalma@nossomos.cc>"
+    }
+  }
+}
