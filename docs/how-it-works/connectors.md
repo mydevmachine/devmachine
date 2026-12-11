@@ -22,6 +22,11 @@ company's Linear and GitHub, `personal` your own, and an agent given a key of
 For each connection in a group you choose its tools: all of them, the
 read-only ones, or the ones you name.
 
+A group can also hold **everything**: `groups create everything --all`. It
+has every connection, takes each new one by itself, and is the answer to "one
+MCP with all my accounts". It is not made for you. An address that opens
+every account you connect, now and later, is something you ask for.
+
 ## Why it needs Tailscale
 
 Nothing listens on a public address. The service answers on loopback, and

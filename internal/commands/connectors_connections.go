@@ -202,6 +202,72 @@ func printConnections(cmd *cobra.Command, rows []connectionRow) error {
 	return w.Flush()
 }
 
+type browseRow struct {
+	Key        string `json:"key"`
+	Connection string `json:"connection"`
+	Catalog    string `json:"catalog"`
+	Title      string `json:"title"`
+	Category   string `json:"category"`
+	Origin     string `json:"origin"`
+	Installed  bool   `json:"installed"`
+	State      string `json:"state"`
+	Action     string `json:"action"`
+}
+
+// nextStep is the command behind the action a browse row names.
+func nextStep(r browseRow) string {
+	switch r.Action {
+	case "add":
+		return "connectors add " + r.Catalog
+	case "configure":
+		return "connectors setup show " + r.Connection
+	case "sign_in":
+		return "connectors connect " + r.Connection
+	case "test":
+		return "connectors test " + r.Connection
+	}
+	return "-"
+}
+
+func newConnectorsBrowseCmd(opts *options) *cobra.Command {
+	var filter string
+	c := &cobra.Command{
+		Use:   "browse [words]",
+		Short: "Everything there is to connect: what you added, then what the catalog still offers",
+		Long: "One list of every connector, each with its state and the one thing to do next. " +
+			"A catalog entry you have not added is `available`; one you added is `needs setup`, " +
+			"`needs auth`, `connected` or `error`. --filter narrows it: installed for what you " +
+			"added, catalog for what came from the catalog, custom for what you added by hand.\n\n" +
+			"With --format json each row carries `state` and `action` (add, configure, sign_in, " +
+			"test or none), so a screen draws the list without joining anything itself.",
+		RunE: func(cmd *cobra.Command, args []string) error {
+			var reply struct {
+				Rows []browseRow `json:"rows"`
+			}
+			raw, err := connectorsInto(cmd, opts, "GET", "/browse"+query("filter", filter, "q", strings.Join(args, " ")), nil, &reply)
+			if err != nil {
+				return err
+			}
+			if opts.format == formatJSON {
+				return writeRawJSON(cmd.OutOrStdout(), raw)
+			}
+			if len(reply.Rows) == 0 {
+				cmd.Println("Nothing matches. Add one of your own: `devmachine connectors add --name <name> --mcp <url>`.")
+				return nil
+			}
+			w := newTable(cmd.OutOrStdout())
+			fmt.Fprintln(w, "CONNECTOR\tNAME\tORIGIN\tSTATE\tNEXT")
+			for _, r := range reply.Rows {
+				fmt.Fprintf(w, "%s\t%s\t%s\t%s\t%s\n", r.Title, orDash(r.Connection), r.Origin,
+					strings.ReplaceAll(r.State, "_", " "), nextStep(r))
+			}
+			return w.Flush()
+		},
+	}
+	c.Flags().StringVar(&filter, "filter", "", "installed, catalog or custom")
+	return c
+}
+
 func newConnectorsListCmd(opts *options) *cobra.Command {
 	var origin, status string
 	c := &cobra.Command{

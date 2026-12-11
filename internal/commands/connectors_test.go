@@ -463,3 +463,85 @@ func TestConnectorsOpenPrintsACodeAndRemembersTheAddressOnce(t *testing.T) {
 		t.Fatalf("got %q, %v", out, err)
 	}
 }
+
+func TestConnectorsAGroupCanHoldEveryConnection(t *testing.T) {
+	dir := writeConfigDir(t, connectorsConfig)
+	group := `{"name":"everything","all":true,"url":"https://box.example.ts.net:7480/g/everything/mcp","keys":[],` +
+		`"connections":[{"name":"pets","mode":"all","tools":19}]}`
+	seen := fakeConnectors(t, map[string]string{
+		"POST /api/v1/groups":                            group,
+		"PATCH /api/v1/groups/everything":                group,
+		"GET /api/v1/groups":                             `{"groups":[{"name":"everything","all":true,"url":"https://box.example.ts.net:7480/g/everything/mcp","connections":[{"name":"pets"}],"keys":1},{"name":"work","all":false,"url":"u","connections":[{"name":"pets"}],"keys":0}]}`,
+		"PUT /api/v1/groups/everything/connections/pets": `{"error":{"kind":"holds_all","message":"everything holds every connection, so there is nothing to add or take out by hand: turn that off first with ` + "`devmachine connectors groups edit everything --no-all`" + `"}}`,
+	})
+
+	out, err := connectors(t, dir, "groups", "create", "everything", "--all")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if (*seen)[0].stdin != `{"all":true,"description":"","name":"everything"}` || !strings.Contains(out, "holds    every connection") {
+		t.Fatalf("sent %q, got %q", (*seen)[0].stdin, out)
+	}
+	if _, err := connectors(t, dir, "groups", "edit", "everything", "--no-all"); err != nil || (*seen)[1].stdin != `{"all":false}` {
+		t.Fatalf("sent %q, %v", (*seen)[1].stdin, err)
+	}
+	if _, err := connectors(t, dir, "groups", "edit", "everything", "--all"); err != nil || (*seen)[2].stdin != `{"all":true}` {
+		t.Fatalf("sent %q, %v", (*seen)[2].stdin, err)
+	}
+	if _, err := connectors(t, dir, "groups", "edit", "everything", "--all", "--no-all"); err == nil {
+		t.Fatal("--all with --no-all was accepted")
+	}
+	out, err = connectors(t, dir, "groups", "list")
+	if err != nil || !strings.Contains(out, "everything  all") || !strings.Contains(out, "work        pets") {
+		t.Fatalf("got %q, %v", out, err)
+	}
+	_, err = connectors(t, dir, "groups", "add", "everything", "pets")
+	if err == nil || !strings.Contains(err.Error(), "groups edit everything --no-all") {
+		t.Fatalf("got %v", err)
+	}
+}
+
+func TestConnectorsWithNoGroupNamesTheFirstStep(t *testing.T) {
+	dir := writeConfigDir(t, connectorsConfig)
+	fakeConnectors(t, map[string]string{
+		"status":             strings.Replace(healthyConnectors, `"groups":1`, `"groups":0,"all_groups":[]`, 1),
+		"GET /api/v1/groups": `{"groups":[]}`,
+	})
+	for _, args := range [][]string{{"status"}, {"doctor"}, {"groups", "list"}} {
+		out, err := connectors(t, dir, args...)
+		if err != nil || !strings.Contains(out, "devmachine connectors groups create everything --all") {
+			t.Fatalf("%v: got %q, %v", args, out, err)
+		}
+	}
+}
+
+func TestConnectorsBrowseListsEveryConnectorWithItsNextStep(t *testing.T) {
+	dir := writeConfigDir(t, connectorsConfig)
+	rows := `{"rows":[` +
+		`{"key":"connection:pets","connection":"pets","catalog":null,"title":"pets","origin":"custom","installed":true,"state":"connected","action":"none"},` +
+		`{"key":"connection:slack","connection":"slack","catalog":"slack","title":"Slack","origin":"catalog","installed":true,"state":"needs_setup","action":"configure"},` +
+		`{"key":"connection:linear","connection":"linear","catalog":"linear","title":"Linear","origin":"catalog","installed":true,"state":"needs_auth","action":"sign_in"},` +
+		`{"key":"catalog:notion","connection":null,"catalog":"notion","title":"Notion","origin":"catalog","installed":false,"state":"available","action":"add"}]}`
+	fakeConnectors(t, map[string]string{
+		"GET /api/v1/browse":                        rows,
+		"GET /api/v1/browse?filter=installed&q=lin": `{"rows":[]}`,
+	})
+
+	out, err := connectors(t, dir, "browse")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{"connected    -", "needs setup  connectors setup show slack", "needs auth   connectors connect linear",
+		"available    connectors add notion"} {
+		if !strings.Contains(out, want) {
+			t.Fatalf("missing %q in %q", want, out)
+		}
+	}
+	out, err = execute(t, "--config", dir, "--format", "json", "connectors", "browse")
+	if err != nil || !strings.Contains(out, `"action": "sign_in"`) {
+		t.Fatalf("got %q, %v", out, err)
+	}
+	if out, err = connectors(t, dir, "browse", "--filter", "installed", "lin"); err != nil || !strings.Contains(out, "Nothing matches") {
+		t.Fatalf("got %q, %v", out, err)
+	}
+}

@@ -34,6 +34,7 @@ type groupSummary struct {
 	Name        string            `json:"name"`
 	Description string            `json:"description"`
 	URL         string            `json:"url"`
+	All         bool              `json:"all"`
 	Connections []groupConnection `json:"connections"`
 	Keys        int               `json:"keys"`
 }
@@ -42,6 +43,7 @@ type groupDetail struct {
 	Name        string            `json:"name"`
 	Description string            `json:"description"`
 	URL         string            `json:"url"`
+	All         bool              `json:"all"`
 	Connections []groupConnection `json:"connections"`
 	Keys        []groupKey        `json:"keys"`
 	MCPConfig   mcpConfig         `json:"mcp_config"`
@@ -55,6 +57,9 @@ type madeKey struct {
 	MCPConfig mcpConfig `json:"mcp_config"`
 }
 
+const noGroupsHint = "No groups. For one MCP address with everything: `devmachine connectors groups create everything --all`. " +
+	"For a group you pick: `devmachine connectors groups create <name>`."
+
 func printGroup(cmd *cobra.Command, opts *options, raw []byte, g groupDetail) error {
 	if opts.format == formatJSON {
 		return writeRawJSON(cmd.OutOrStdout(), raw)
@@ -64,12 +69,19 @@ func printGroup(cmd *cobra.Command, opts *options, raw []byte, g groupDetail) er
 		cmd.Printf("about    %s\n", g.Description)
 	}
 	cmd.Printf("address  %s\n", g.URL)
+	if g.All {
+		cmd.Println("holds    every connection, and each new one by itself")
+	}
 	labels := make([]string, len(g.Keys))
 	for i, k := range g.Keys {
 		labels[i] = k.Label
 	}
 	cmd.Printf("keys     %s\n", orDash(strings.Join(labels, ", ")))
 	if len(g.Connections) == 0 {
+		if g.All {
+			cmd.Println("Nothing is connected yet: `devmachine connectors add <id>` puts the first connection in it.")
+			return nil
+		}
 		cmd.Printf("It has no connections yet: `devmachine connectors groups add %s <connection>`.\n", g.Name)
 		return nil
 	}
@@ -112,7 +124,7 @@ func newConnectorsGroupsCmd(opts *options) *cobra.Command {
 				return writeRawJSON(cmd.OutOrStdout(), raw)
 			}
 			if len(reply.Groups) == 0 {
-				cmd.Println("No groups. Make one with `devmachine connectors groups create <name>`.")
+				cmd.Println(noGroupsHint)
 				return nil
 			}
 			w := newTable(cmd.OutOrStdout())
@@ -122,7 +134,11 @@ func newConnectorsGroupsCmd(opts *options) *cobra.Command {
 				for i, c := range g.Connections {
 					names[i] = c.Name
 				}
-				fmt.Fprintf(w, "%s\t%s\t%d\t%s\n", g.Name, orDash(strings.Join(names, ", ")), g.Keys, g.URL)
+				held := orDash(strings.Join(names, ", "))
+				if g.All {
+					held = "all"
+				}
+				fmt.Fprintf(w, "%s\t%s\t%d\t%s\n", g.Name, held, g.Keys, g.URL)
 			}
 			return w.Flush()
 		},
@@ -141,14 +157,20 @@ func newConnectorsGroupsCmd(opts *options) *cobra.Command {
 		},
 	}
 	var description string
+	var everything bool
 	create := &cobra.Command{
 		Use:   "create <name>",
-		Short: "Make a group",
-		Long:  "The name is part of the group's address: lower case letters, digits, dashes and underscores.",
-		Args:  cobra.ExactArgs(1),
+		Short: "Make a group: one that holds every connection with --all, or one you fill yourself",
+		Long: "The name is part of the group's address: lower case letters, digits, dashes and underscores.\n\n" +
+			"With --all the group holds every connection, with every tool that is turned on, and " +
+			"takes each new connection by itself: one MCP address with everything. Nothing is added " +
+			"to it or taken out of it by hand. Without --all it starts empty, and " +
+			"`connectors groups add` fills it.",
+		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			var g groupDetail
-			raw, err := connectorsInto(cmd, opts, "POST", "/groups", map[string]string{"name": args[0], "description": description}, &g)
+			raw, err := connectorsInto(cmd, opts, "POST", "/groups",
+				map[string]any{"name": args[0], "description": description, "all": everything}, &g)
 			if err != nil {
 				return err
 			}
@@ -156,14 +178,25 @@ func newConnectorsGroupsCmd(opts *options) *cobra.Command {
 		},
 	}
 	create.Flags().StringVar(&description, "description", "", "what the group is for")
+	create.Flags().BoolVar(&everything, "all", false, "it holds every connection, now and later")
 	var newName, newDescription string
+	var all, noAll bool
 	edit := &cobra.Command{
 		Use:   "edit <group>",
-		Short: "Change a group's name or description",
-		Long:  "The address keeps the name the group was made with, so agents that use it are not cut off.",
-		Args:  cobra.ExactArgs(1),
+		Short: "Change a group's name or description, or whether it holds every connection",
+		Long: "The address keeps the name the group was made with, so agents that use it are not cut off.\n\n" +
+			"--all makes the group hold every connection from now on, in place of what you chose for " +
+			"it. --no-all stops that: the group keeps the connections it has, with all their tools, " +
+			"takes no new one, and `connectors groups add` and `remove` work on it again.",
+		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			body := map[string]string{}
+			if all && noAll {
+				return errors.New("--all and --no-all say opposite things: give one")
+			}
+			body := map[string]any{}
+			if all || noAll {
+				body["all"] = all
+			}
 			if cmd.Flags().Changed("name") {
 				body["name"] = newName
 			}
@@ -171,7 +204,7 @@ func newConnectorsGroupsCmd(opts *options) *cobra.Command {
 				body["description"] = newDescription
 			}
 			if len(body) == 0 {
-				return errors.New("say what to change: --name or --description")
+				return errors.New("say what to change: --name, --description, --all or --no-all")
 			}
 			var g groupDetail
 			raw, err := connectorsInto(cmd, opts, "PATCH", "/groups/"+seg(args[0]), body, &g)
@@ -183,6 +216,8 @@ func newConnectorsGroupsCmd(opts *options) *cobra.Command {
 	}
 	edit.Flags().StringVar(&newName, "name", "", "the new name")
 	edit.Flags().StringVar(&newDescription, "description", "", "the new description")
+	edit.Flags().BoolVar(&all, "all", false, "it holds every connection, now and later")
+	edit.Flags().BoolVar(&noAll, "no-all", false, "it keeps what it holds and takes no new connection by itself")
 	var yes bool
 	del := &cobra.Command{
 		Use:   "delete <group>",

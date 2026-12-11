@@ -237,6 +237,7 @@ func newConnectorsCmd(opts *options) *cobra.Command {
 		newConnectorsStatusCmd(opts),
 		newConnectorsDoctorCmd(opts),
 		newConnectorsOpenCmd(opts),
+		newConnectorsBrowseCmd(opts),
 		newConnectorsCatalogCmd(opts),
 		newConnectorsListCmd(opts),
 		newConnectorsShowCmd(opts),
@@ -275,12 +276,13 @@ type connectorsReport struct {
 			OK      bool   `json:"ok"`
 			Message string `json:"message"`
 		} `json:"engine"`
-		Connections        int `json:"connections"`
-		Groups             int `json:"groups"`
-		Connected          int `json:"connected"`
-		NeedsAuth          int `json:"needs_auth"`
-		NeedsConfiguration int `json:"needs_configuration"`
-		Error              int `json:"error"`
+		Connections        int      `json:"connections"`
+		Groups             int      `json:"groups"`
+		AllGroups          []string `json:"all_groups"`
+		Connected          int      `json:"connected"`
+		NeedsAuth          int      `json:"needs_auth"`
+		NeedsConfiguration int      `json:"needs_configuration"`
+		Error              int      `json:"error"`
 	} `json:"service,omitempty"`
 }
 
@@ -326,12 +328,27 @@ func connectorsChecks(m config.Machine, r connectorsReport) []connectorsCheck {
 			Note: strings.TrimSpace(r.Service.Engine.Name + " " + r.Service.Engine.Message),
 			Fix:  "read the engine's log on " + m.Name + ": the package's README says where it is"})
 	}
+	if r.Service != nil && r.Service.Engine.OK {
+		checks = append(checks, connectorsCheck{Name: "groups", OK: true, Note: groupsNote(r.Service.Groups, r.Service.AllGroups)})
+	}
 	for i := range checks {
 		if checks[i].OK {
 			checks[i].Fix = ""
 		}
 	}
 	return checks
+}
+
+// groupsNote says how many groups there are, and names the first step when
+// there is none: an agent has nothing to connect to without a group.
+func groupsNote(groups int, all []string) string {
+	switch {
+	case groups == 0:
+		return "none yet: `devmachine connectors groups create everything --all` makes one with everything"
+	case len(all) > 0:
+		return fmt.Sprintf("%d, and %s holds every connection", groups, strings.Join(all, ", "))
+	}
+	return fmt.Sprintf("%d", groups)
 }
 
 func newConnectorsStatusCmd(opts *options) *cobra.Command {
@@ -362,6 +379,9 @@ func newConnectorsStatusCmd(opts *options) *cobra.Command {
 				cmd.Printf("connections  %d (%d connected, %d need auth, %d need configuration, %d in error)\n",
 					s.Connections, s.Connected, s.NeedsAuth, s.NeedsConfiguration, s.Error)
 				cmd.Printf("groups       %d\n", s.Groups)
+				if s.Groups == 0 {
+					cmd.Println(noGroupsHint)
+				}
 			}
 			for _, check := range connectorsChecks(m, r) {
 				if !check.OK {

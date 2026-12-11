@@ -1488,6 +1488,7 @@ devmachine connectors status
 devmachine connectors doctor
 devmachine connectors open [--no-browser]
 
+devmachine connectors browse [words] [--filter installed|catalog|custom]
 devmachine connectors catalog list [words] [--category name]
 devmachine connectors catalog show <id>
 
@@ -1513,8 +1514,8 @@ devmachine connectors tools disable <connection> <tool>... | --all
 
 devmachine connectors groups list
 devmachine connectors groups show <group>
-devmachine connectors groups create <name> [--description text]
-devmachine connectors groups edit <group> [--name name] [--description text]
+devmachine connectors groups create <name> [--all] [--description text]
+devmachine connectors groups edit <group> [--name name] [--description text] [--all | --no-all]
 devmachine connectors groups delete <group> [--yes]
 devmachine connectors groups add <group> <connection> [--tools all|read-only|a,b,c]
 devmachine connectors groups remove <group> <connection>
@@ -1558,6 +1559,21 @@ in the app you type it. It also writes the machine's `connectors.base_url`
 setting the first time, which is where the app reads the address of its
 Connectors place.
 
+**`browse`** is every connector in one list: what you added, then what the
+catalog still offers. Each row has a state and the one thing to do next.
+
+| State | Next |
+| --- | --- |
+| `available` | `connectors add <id>` |
+| `needs setup` | `connectors setup show <connection>` |
+| `needs auth` | `connectors connect <connection>` |
+| `connected` | nothing |
+| `error` | sign in again, set its values again, or `connectors test`, as the row says |
+
+With `--format json` a row carries `state` and `action` (`add`, `configure`,
+`sign_in`, `test` or `none`), its origin, whether it is installed, its tools
+and its groups. It is the one read a screen needs to draw the list.
+
 **`add`** takes a catalog id, or describes a connection of your own. `--name`
 is how one service is added twice, once per account. A `--header` value is
 kept as a secret on the machine and never shown again; `--header Name` alone
@@ -1584,6 +1600,14 @@ it. `--no-wait` prints the page and returns.
 
 **`tools`** turns a connection's tools on and off for everybody. To give one
 group fewer tools than another, choose per group instead.
+
+**`groups create --all`** makes a group that holds every connection, with
+every tool that is turned on: one MCP address with everything. It takes each
+new connection by itself, and follows a refresh, a removed connection and a
+tool turned on or off. `groups add` and `groups remove` are refused on it;
+`groups edit <group> --no-all` turns it back into a group you fill, keeping
+what it holds. No such group is made for you: `status`, `doctor` and an empty
+`groups list` name it as the first step.
 
 **`groups add`** puts a connection in a group. `--tools all` also takes the
 tools a later `refresh` brings. `--tools read-only` takes the tools known to

@@ -23,6 +23,7 @@ devmachine config show
 devmachine config unset
 devmachine connectors
 devmachine connectors add
+devmachine connectors browse
 devmachine connectors catalog
 devmachine connectors catalog list
 devmachine connectors catalog show
