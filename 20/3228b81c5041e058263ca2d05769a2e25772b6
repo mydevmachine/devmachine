@@ -1,0 +1,27 @@
+docs/reference/app-format.md
+  s_b7f9e2e780479f::t_ba6ae9086ac340 274-278
+internal/apps/views.go
+  s_b7f9e2e780479f::t_611972621f8122 644,764
+internal/apps/views_run.go
+  s_b7f9e2e780479f::t_310a78b0e41d19 48-51,69-74,107-111,114,123-135,237-239
+internal/apps/views_run_test.go
+  s_b7f9e2e780479f::t_2477352c62050c 33,37-52,93-95
+internal/apps/views_test.go
+  s_b7f9e2e780479f::t_eb0a74b40c8d9d 119-132
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "203228b81c5041e058263ca2d05769a2e25772b6",
+  "prompts": {},
+  "sessions": {
+    "s_b7f9e2e780479f": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "07a44eab-1b2c-4d1c-b84c-95d0310ae1e5",
+        "model": "claude-fable-5-2"
+      },
+      "human_author": "Djalma Araujo <djalma@nossomos.cc>"
+    }
+  }
+}
