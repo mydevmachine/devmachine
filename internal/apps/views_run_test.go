@@ -1,0 +1,103 @@
+package apps
+
+import (
+	"errors"
+	"strings"
+	"testing"
+)
+
+func TestAContextFillsTextFromTheItemAndTheForm(t *testing.T) {
+	ctx, err := ParseViewContext(`{"item": {"id": "mail", "owner": {"name": "alice"}, "installed": true, "groups": ["a", "b"], "count": 3},
+		"values": {"label": "My mail", "token": "s3cret"}}`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := ctx.Fill("{id} of {owner.name}: {installed}, {groups}, {count}, {form.label}, [{nothing}]"); got != "mail of alice: true, a, b, 3, My mail, []" {
+		t.Fatalf("got %q", got)
+	}
+	if !ctx.Holds("installed == true") || ctx.Holds("id in [tracker, wiki]") || !ctx.Holds("form.label != other") || !ctx.Holds("") || ctx.Holds("not a condition") {
+		t.Fatal("a condition does not hold where it should")
+	}
+	empty, err := ParseViewContext("  ")
+	if err != nil || empty.Item == nil || empty.Values == nil {
+		t.Fatalf("%v %+v", err, empty)
+	}
+	if _, err := ParseViewContext("[1]"); err == nil {
+		t.Fatal("a list read as a context")
+	}
+}
+
+func TestACommandLineIsSplitBeforeItIsFilled(t *testing.T) {
+	ctx, _ := ParseViewContext(`{"item": {"id": "a b; rm -rf /"}, "values": {"label": "x y", "token": "s3cret"}}`)
+	allowed := func(field string) bool { return field == "label" }
+	words, err := ctx.Words("configure {id} --label {form.label} {missing}", allowed)
+	if err != nil || strings.Join(words, "|") != "configure|a b; rm -rf /|--label|x y" {
+		t.Fatalf("%v %q", err, words)
+	}
+	if _, err := ctx.Words("configure {form.token}", allowed); err == nil || !strings.Contains(err.Error(), "never a secret") {
+		t.Fatalf("got %v", err)
+	}
+	if _, err := ctx.Words("   ", allowed); err == nil {
+		t.Fatal("an empty command ran")
+	}
+}
+
+func TestAnActionIsFoundByWhereItIsWritten(t *testing.T) {
+	views := hubApp(t).Screen.Views
+	for path, title := range map[string]string{
+		"tabs.connectors.primary": "Add custom", "tabs.connectors.row.5": "Disconnect",
+		"details.connector.1": "Refresh", "forms.new-key.submit": "Make key",
+	} {
+		action, form, err := views.FindAction(path)
+		if err != nil || action.Title != title || (form != nil) != strings.HasPrefix(path, "forms.") {
+			t.Errorf("%s: got %+v %v", path, action, err)
+		}
+	}
+	for _, path := range []string{"tabs.connectors.row.6", "tabs.nothing.primary", "details.connector.x", "forms.nothing.submit", "tabs"} {
+		if _, _, err := views.FindAction(path); err == nil {
+			t.Errorf("%s was found", path)
+		}
+	}
+	form := views.Forms["configure"]
+	allowed := form.ArgumentFields()
+	if !allowed["label"] || allowed["token"] || (*ViewForm)(nil).ArgumentFields()["label"] {
+		t.Fatalf("got %v", allowed)
+	}
+}
+
+func TestACommandsAnswerIsReadOrIsAFailureThatSaysWhy(t *testing.T) {
+	ok := ParseViewResult(`{"ok": true, "message": "Saved.", "refresh": ["a"], "result": {"title": "Key", "fields": [{"title": "Key", "value": "k", "copy": true}]}}`, "", nil)
+	if !ok.OK || ok.Message != "Saved." || ok.Result == nil || !ok.Result.Fields[0].Copy {
+		t.Fatalf("got %+v", ok)
+	}
+	refused := ParseViewResult(`{"ok": false, "errors": {"label": "taken"}}`, "", errors.New("exit status 1"))
+	if refused.OK || refused.Errors["label"] != "taken" {
+		t.Fatalf("got %+v", refused)
+	}
+	for name, got := range map[string]ViewResult{
+		"stderr":  ParseViewResult("", "no route to host\n", errors.New("exit status 255")),
+		"text":    ParseViewResult("plain words", "", nil),
+		"nothing": ParseViewResult("", "", nil),
+		"exit":    ParseViewResult("", "", errors.New("exit status 2")),
+		"bad url": ParseViewResult(`{"ok": true, "url": "file:///etc/passwd"}`, "", nil),
+	} {
+		if got.OK || got.Message == "" {
+			t.Errorf("%s: got %+v", name, got)
+		}
+	}
+}
+
+func TestASourcesListIsReadFromWhereItSays(t *testing.T) {
+	list, err := SourceItems(ViewSource{Items: "keys"}, `{"keys": [{"id": "k1"}]}`)
+	if got, _ := list.([]any); err != nil || len(got) != 1 {
+		t.Fatalf("%v %v", list, err)
+	}
+	if whole, err := SourceItems(ViewSource{}, `[1, 2]`); err != nil || len(whole.([]any)) != 2 {
+		t.Fatalf("%v %v", whole, err)
+	}
+	for _, text := range []string{"not json", `[1]`, `{"keys": 3}`} {
+		if _, err := SourceItems(ViewSource{Items: "keys"}, text); err == nil {
+			t.Errorf("%q read", text)
+		}
+	}
+}
