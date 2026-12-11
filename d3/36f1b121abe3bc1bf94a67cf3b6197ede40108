@@ -1,5 +1,6 @@
 docs/reference/app-format.md
   s_b7f9e2e780479f::t_1e92fbfffbf699 127-128,149-162,164-165,208-211,236,238-241
+  s_b7f9e2e780479f::t_78830fb2711361 165
 docs/reference/package-format.md
   s_b7f9e2e780479f::t_e235c7cdfc0096 303-306
 internal/apps/app.go
@@ -18,6 +19,7 @@ internal/commands/apps.go
   s_b7f9e2e780479f::t_318f46a7cf5ed6 313-331,352-354,426-427
 internal/packages/apps_test.go
   s_b7f9e2e780479f::t_082748f866ff87 63-85
+  s_b7f9e2e780479f::t_f67f5d61c496c9 63,65,69-71,74-78,83-85
 internal/packages/validate.go
   s_b7f9e2e780479f::t_1f58183ed954d0 306-313
 internal/commands/connectors.go
@@ -45,6 +47,7 @@ internal/dns/exec_test.go
   s_b7f9e2e780479f::t_b2875cd5166d7e 120-169
 internal/dns/external.go
   s_b7f9e2e780479f::t_f0cff1b5fea29b 247-273
+  s_b7f9e2e780479f::t_5d8812f6273044 247-273
 ---
 {
   "schema_version": "authorship/3.0.0",
