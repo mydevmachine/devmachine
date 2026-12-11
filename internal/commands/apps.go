@@ -34,6 +34,8 @@ func newAppsCmd(opts *options) *cobra.Command {
 		newAppsEditCmd(opts),
 		newAppsRemoveCmd(opts),
 		newAppsSchemaCmd(opts),
+		newAppsDataCmd(opts),
+		newAppsRunCmd(opts),
 	)
 	return cmd
 }
@@ -89,6 +91,9 @@ func screenLine(s apps.ScreenEntry) string {
 	if s.Kind == apps.KindBoard {
 		return "board " + apps.BoardSurface + "/" + s.Page
 	}
+	if s.Kind == apps.KindViews {
+		return s.Kind
+	}
 	return s.Kind + " " + s.URL
 }
 
@@ -102,11 +107,11 @@ type appChange struct {
 // appFlags are the keys add and edit both take.
 type appFlags struct {
 	title, summary, icon, url, page string
-	rail                            bool
+	rail, chrome                    bool
 	order                           int
 }
 
-var appFlagNames = []string{"title", "summary", "icon", "sidebar", "order", "url", "page"}
+var appFlagNames = []string{"title", "summary", "icon", "sidebar", "order", "url", "page", "chrome"}
 
 // oldSidebarFlag is --sidebar under the name it first had. It still works,
 // and is left out of the help.
@@ -121,6 +126,7 @@ func (f *appFlags) register(c *cobra.Command) {
 	c.Flags().BoolVar(&f.rail, "sidebar", true, "whether it sits in the app's sidebar; --sidebar=false leaves it to the command palette")
 	c.Flags().BoolVar(&f.rail, oldSidebarFlag, true, "the old name of --sidebar")
 	_ = c.Flags().MarkHidden(oldSidebarFlag)
+	c.Flags().BoolVar(&f.chrome, "chrome", true, "a web screen: whether the page is drawn under an address bar with back, forward and reload; --chrome=false shows the page alone")
 	c.Flags().IntVar(&f.order, "order", 0, "its place among the apps in the sidebar, lowest first")
 }
 
@@ -141,6 +147,13 @@ func (f *appFlags) apply(cmd *cobra.Command, app *apps.App) error {
 	}
 	if given("order") {
 		app.Order = f.order
+	}
+	if given("chrome") {
+		if app.Screen.Kind != apps.KindWeb {
+			return fmt.Errorf("--chrome is for a web app: %s opens a %s screen", app.Name, app.Screen.Kind)
+		}
+		chrome := f.chrome
+		app.Screen.Chrome = &chrome
 	}
 	switch {
 	case given("url") && app.Screen.Kind != apps.KindWeb:
