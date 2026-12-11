@@ -1,0 +1,23 @@
+internal/commands/connectors.go
+  s_b7f9e2e780479f::t_32bf4f9b220bf3 54-56,327
+docs/reference/app-format.md
+  s_b7f9e2e780479f::t_63380bd57a9531 163
+internal/apps/catalog.go
+  s_b7f9e2e780479f::t_1a5d65e4227ef4 154
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "156932958072f8ecb3dc4d087c5f5026d759dd31",
+  "prompts": {},
+  "sessions": {
+    "s_b7f9e2e780479f": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "07a44eab-1b2c-4d1c-b84c-95d0310ae1e5",
+        "model": "claude-fable-5-2"
+      },
+      "human_author": "Djalma Araujo <djalma@nossomos.cc>"
+    }
+  }
+}
