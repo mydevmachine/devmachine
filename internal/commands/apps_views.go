@@ -32,6 +32,13 @@ type viewsAnswer struct {
 // runViewCommand runs one command of a screen and returns what it printed.
 // A seam, so a test answers for the machine.
 var runViewCommand = func(ctx context.Context, _ *options, dir string, entry apps.Entry, words []string, stdin string) (string, string, error) {
+	return runViewCommandOn(ctx, dir, entry, viewMachine, words, stdin)
+}
+
+// viewMachine is the --machine of the command that is running.
+var viewMachine string
+
+func runViewCommandOn(ctx context.Context, dir string, entry apps.Entry, on string, words []string, stdin string) (string, string, error) {
 	var out, errOut bytes.Buffer
 	if entry.Package == "" {
 		// One of your own apps: a program on this computer, with no shell.
@@ -44,7 +51,7 @@ var runViewCommand = func(ctx context.Context, _ *options, dir string, entry app
 	if err != nil {
 		return "", "", err
 	}
-	machine, workspace, user, err := packageHome(cfg, entry.Package)
+	machine, workspace, user, err := packageHome(cfg, entry.Package, on)
 	if err != nil {
 		return "", "", err
 	}
@@ -71,16 +78,36 @@ var runViewCommand = func(ctx context.Context, _ *options, dir string, entry app
 	return out.String(), errOut.String(), err
 }
 
-// packageHome is where a package's commands run: the first machine that has
-// it, else the first workspace that does.
-func packageHome(cfg config.Config, pkg string) (config.Machine, string, string, error) {
+// packageMachines are the machines a package's commands can run on: each
+// one that has it, then each one with a workspace that does.
+func packageMachines(cfg config.Config, pkg string) []string {
+	var names []string
 	for _, m := range cfg.Machines {
 		if slices.Contains(m.Packages, pkg) {
+			names = append(names, m.Name)
+		}
+	}
+	for _, w := range cfg.Workspaces {
+		if slices.Contains(w.Packages, pkg) && !slices.Contains(names, w.Machine) {
+			names = append(names, w.Machine)
+		}
+	}
+	return names
+}
+
+// packageHome is where a package's commands run: the first machine that has
+// it, else the first workspace that does; with on, only that machine.
+func packageHome(cfg config.Config, pkg, on string) (config.Machine, string, string, error) {
+	if on != "" && !slices.Contains(packageMachines(cfg, pkg), on) {
+		return config.Machine{}, "", "", fmt.Errorf("machine %q does not have the %s package", on, pkg)
+	}
+	for _, m := range cfg.Machines {
+		if slices.Contains(m.Packages, pkg) && (on == "" || m.Name == on) {
 			return m, "", "", nil
 		}
 	}
 	for _, w := range cfg.Workspaces {
-		if !slices.Contains(w.Packages, pkg) {
+		if !slices.Contains(w.Packages, pkg) || (on != "" && w.Machine != on) {
 			continue
 		}
 		for _, m := range cfg.Machines {
@@ -120,7 +147,7 @@ func readViewContext(in io.Reader) (apps.ViewContext, string, error) {
 }
 
 func newAppsDataCmd(opts *options) *cobra.Command {
-	return &cobra.Command{
+	c := &cobra.Command{
 		Use:   "data <app> <source>",
 		Short: "Read one source of a views screen, as the app does",
 		Long: "Runs the source's command and prints {\"ok\": true, \"data\": ...}, or " +
@@ -157,6 +184,8 @@ func newAppsDataCmd(opts *options) *cobra.Command {
 			return writeJSON(cmd.OutOrStdout(), viewsAnswer{OK: true, Data: data})
 		},
 	}
+	c.Flags().StringVar(&viewMachine, "machine", "", "the machine to run a package's command on, when more than one has the package")
+	return c
 }
 
 func failureOf(stdout, stderr string, err error) string {
@@ -229,5 +258,6 @@ func newAppsRunCmd(opts *options) *cobra.Command {
 		},
 	}
 	c.Flags().BoolVar(&await, "await", false, "run the action's second command once, and say whether what it waits for is done")
+	c.Flags().StringVar(&viewMachine, "machine", "", "the machine to run a package's command on, when more than one has the package")
 	return c
 }

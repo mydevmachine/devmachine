@@ -1113,7 +1113,10 @@ $ echo '{"item": {"id": "mail"}}' | devmachine apps run acme-hub/hub forms.conne
 ```
 
 A package's command runs on the first machine that has the package, else
-on the first workspace that does, the way `run --package` reaches it. One
+on the first workspace that does, the way `run --package` reaches it.
+`--machine <name>` names another one that has it. `apps list --format
+json` says which one is used, as `screen.machine`, and every one that could
+be, as `screen.machines`. One
 of your own apps' runs on this computer, in the configuration folder. An
 action that only opens, copies or refreshes runs nothing, and `apps run`
 says so. See [the app format](app-format.md#views).

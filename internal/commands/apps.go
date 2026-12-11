@@ -436,5 +436,14 @@ func appsFrom(dir string, cfg config.Config, store *packages.Store) (apps.Catalo
 	installed := installedState(cfg, lock)
 	catalog := apps.Resolve(dir, store.Version(), pkgs, func(pkg string) bool { return installed(pkg).Added })
 	catalog.Problems = append(problems, catalog.Problems...)
+	for i, entry := range catalog.Apps {
+		if entry.Screen.Views == nil || entry.Package == "" {
+			continue
+		}
+		homes := packageMachines(cfg, entry.Package)
+		if len(homes) > 0 {
+			catalog.Apps[i].Screen.Machine, catalog.Apps[i].Screen.Machines = homes[0], homes
+		}
+	}
 	return catalog, nil
 }
