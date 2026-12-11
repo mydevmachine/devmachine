@@ -331,7 +331,7 @@ func TestAppsSchemaPrintsTheFormat(t *testing.T) {
 		t.Fatal(err)
 	}
 	var contract apps.Contract
-	if err := json.Unmarshal([]byte(out), &contract); err != nil || contract.Format != 1 || len(contract.Screens) != 2 {
+	if err := json.Unmarshal([]byte(out), &contract); err != nil || contract.Format != 1 || len(contract.Screens) != 3 || len(contract.Views.Parts) == 0 {
 		t.Fatalf("%v\n%s", err, out)
 	}
 	if out, err = execute(t, "apps", "schema"); err != nil || !strings.HasPrefix(out, "App format **1**.") {

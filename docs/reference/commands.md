@@ -1029,6 +1029,8 @@ devmachine apps add <name> (--url <address> | --board) [--title t] [--summary s]
 devmachine apps edit <name> [--title t] [--summary s] [--icon symbol] [--sidebar=true|false] [--order n] [--url address] [--page p]
 devmachine apps remove <name>
 devmachine apps schema [--json]
+devmachine apps data <app> <source>
+devmachine apps run <app> <action> [--await]
 ```
 
 The places the macOS app adds to its sidebar, after its own. Local only:
@@ -1078,8 +1080,47 @@ packages cannot be read, your own apps are still listed. `--format json`
 is what the macOS app reads: see [what the commands
 print](app-format.md#what-the-commands-print).
 
-`apps schema` prints the format: every key, and each kind of screen with
-the keys it takes. `--json` (or `--format json`) prints the same as data.
+`apps data` and `apps run` are how the macOS app draws a `views` screen,
+and the way to try one from a terminal. Both read
+`{"item": {...}, "values": {...}}` on their input, both leave it out when
+there is nothing to send, and both always print one JSON object.
+
+`apps data <app> <source>` runs a source's command and prints
+`{"ok": true, "data": ...}`: the list, or the one object, the source
+printed. When the command fails it prints
+`{"ok": false, "message": "..."}` and still succeeds, so a reader handles a
+failure the way it handles data. A `{field}` in the source's command is
+read from `item`.
+
+```text
+$ devmachine apps data acme-hub/hub connectors
+$ echo '{"item": {"id": "mail"}}' | devmachine apps data acme-hub/hub connector
+```
+
+`apps run <app> <action>` runs one action. The action is named by where it
+is written: `tabs.<id>.primary`, `tabs.<id>.row.<n>`, `details.<name>.<n>`
+or `forms.<name>.submit`, counting from 0. What came on the input goes on
+to the command on its input, word for word; the command's answer is printed
+as it is, `{"ok": true, ...}` or `{"ok": false, "errors": {...}}`. Output
+that is not that JSON is `{"ok": false, "message": <what the command
+said>}`. `--await` runs the action's second command once and prints
+`{"ok": true, "done": true|false, "item": {...}}`: the app calls it every
+few seconds until `done`, so the waiting, and giving up, are the caller's.
+
+```text
+$ echo '{"values": {"label": "phone"}}' | devmachine apps run acme-hub/hub forms.new-key.submit
+$ echo '{"item": {"id": "mail"}}' | devmachine apps run acme-hub/hub forms.connect.submit --await
+```
+
+A package's command runs on the first machine that has the package, else
+on the first workspace that does, the way `run --package` reaches it. One
+of your own apps' runs on this computer, in the configuration folder. An
+action that only opens, copies or refreshes runs nothing, and `apps run`
+says so. See [the app format](app-format.md#views).
+
+`apps schema` prints the format: every key, each kind of screen with
+the keys it takes, every part of a views screen, and what a command reads
+and prints. `--json` (or `--format json`) prints the same as data.
 
 ## aliases
 

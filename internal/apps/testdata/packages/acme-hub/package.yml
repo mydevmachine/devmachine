@@ -1,0 +1,7 @@
+format: 1
+name: acme-hub
+scope: machine
+summary: The Acme hub, as an app drawn from YAML. It exercises every part of a views screen.
+entrypoint: bin/hub
+commands: [connectors, connector, connector-fields, connect, status, configure, disconnect, keys, key-new, key-revoke, setup]
+apps: apps

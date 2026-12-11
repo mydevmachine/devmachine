@@ -129,6 +129,7 @@ func Validate(dir string) ([]Problem, error) {
 	problems = append(problems, validateWidgets(dir, m)...)
 	problems = append(problems, validateThemes(dir, m)...)
 	problems = append(problems, validateApps(dir, m)...)
+	problems = append(problems, validateViewCommands(dir, m)...)
 	problems = append(problems, validateNetwork(dir, m)...)
 
 	for _, point := range sortedKeys(m.Extends) {
@@ -310,6 +311,41 @@ func validateApps(dir string, m Manifest) []Problem {
 			file = p.Path
 		}
 		problems = append(problems, Problem{File: file, Line: p.Line, What: p.Message})
+	}
+	return problems
+}
+
+// validateViewCommands checks that every command a views screen runs is one
+// the package's entrypoint accepts. A screen that names another would list
+// fine and then fail on the machine, the first time somebody pressed a button.
+func validateViewCommands(dir string, m Manifest) []Problem {
+	root, inside := packageFolder(dir, strings.TrimSpace(m.Apps))
+	if m.Apps == "" || !inside {
+		return nil
+	}
+	var problems []Problem
+	found, _ := apps.LoadAll(m.Name, root)
+	for _, app := range found {
+		if app.Screen.Views == nil {
+			continue
+		}
+		file, err := filepath.Rel(dir, app.Path)
+		if err != nil {
+			file = app.Path
+		}
+		if m.Entrypoint == "" {
+			problems = append(problems, Problem{File: file, What: "a views screen runs commands of the package's `entrypoint`, and this package declares none"})
+			continue
+		}
+		if slices.Contains(m.Commands, AnyCommand) {
+			continue
+		}
+		for _, command := range app.Screen.Views.Commands() {
+			if !slices.Contains(m.Commands, command) {
+				problems = append(problems, Problem{File: file, What: fmt.Sprintf(
+					"the screen runs %q, which is not one of the package's commands: add it to `commands` in %s", command, FileName)})
+			}
+		}
 	}
 	return problems
 }

@@ -3,6 +3,8 @@
 // app is data only; nothing in it runs.
 package apps
 
+import "strings"
+
 // Format is the app file format this CLI reads and writes.
 const Format = 1
 
@@ -69,6 +71,8 @@ type Contract struct {
 	OrderMax    int          `json:"order_max"`
 	Fields      []Field      `json:"fields"`
 	Screens     []ScreenKind `json:"screens"`
+	// Views is everything a views screen is made of.
+	Views ViewsContract `json:"views"`
 }
 
 // CurrentContract returns a fresh copy of the format, so a caller cannot
@@ -99,14 +103,23 @@ func CurrentContract() Contract {
 			{KindBoard, "a page of Home: a board of widgets", defaultIcons[KindBoard], []Field{
 				{"page", "string", false, "the app's name, after the package's for a package app", "the page of Home it opens: <config>/boards/home/<page>.yml"},
 			}},
+			{KindViews, "a screen the app draws itself: tabs, lists, detail panels and forms, fed by commands that print JSON", defaultIcons[KindViews], viewsContract().Parts[0].Fields[1:]},
 		},
+		Views: viewsContract(),
 	}
 }
 
 var defaultIcons = map[string]string{
 	KindWeb:   "globe",
 	KindBoard: "square.grid.2x2",
+	KindViews: "rectangle.3.group",
+}
+
+// kindList is the kinds as a sentence names them.
+func kindList() string {
+	kinds := Kinds()
+	return strings.Join(kinds[:len(kinds)-1], ", ") + " or " + kinds[len(kinds)-1]
 }
 
 // Kinds is every screen kind, in the order the contract lists them.
-func Kinds() []string { return []string{KindWeb, KindBoard} }
+func Kinds() []string { return []string{KindWeb, KindBoard, KindViews} }

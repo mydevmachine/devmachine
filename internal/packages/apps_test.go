@@ -60,3 +60,37 @@ func TestSchemaListsApps(t *testing.T) {
 	}
 	t.Fatal("the schema does not list apps")
 }
+
+func writeHubPackage(t *testing.T, change func(string) string) string {
+	t.Helper()
+	dir := filepath.Join(t.TempDir(), "acme-hub")
+	if err := os.CopyFS(dir, os.DirFS(filepath.Join("..", "apps", "testdata", "packages", "acme-hub"))); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chmod(filepath.Join(dir, "bin", "hub"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	manifest := filepath.Join(dir, "package.yml")
+	body, err := os.ReadFile(manifest)
+	if err != nil {
+		t.Fatal(err)
+	}
+	write(t, manifest, change(string(body)))
+	return dir
+}
+
+func TestValidateAcceptsThePackageWhoseScreenUsesEveryPart(t *testing.T) {
+	problems, err := Validate(writeHubPackage(t, func(s string) string { return s }))
+	if err != nil || len(problems) != 0 {
+		t.Fatalf("%v %#v", err, problems)
+	}
+}
+
+func TestValidateRefusesAScreenThatRunsACommandThePackageDoesNotHave(t *testing.T) {
+	dir := writeHubPackage(t, func(s string) string { return strings.Replace(s, "key-revoke, ", "", 1) })
+	problems, err := Validate(dir)
+	if err != nil || len(problems) != 1 || problems[0].File != filepath.Join("apps", "hub", "app.yml") ||
+		problems[0].What != "the screen runs \"key-revoke\", which is not one of the package's commands: add it to `commands` in package.yml" {
+		t.Fatalf("%v %#v", err, problems)
+	}
+}

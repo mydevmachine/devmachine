@@ -1,0 +1,123 @@
+format: 1
+name: hub
+title: Hub
+summary: Connect services, hand out keys.
+icon: point.3.connected.trianglepath.dotted
+screen:
+  kind: views
+  sources:
+    connectors: {run: connectors, every: 60s}
+    connector: {run: "connector {id}"}
+    connector-fields: {run: "connector-fields {id}"}
+    keys: {run: keys, items: keys}
+    setup: {run: setup}
+  tabs:
+    - id: connectors
+      title: Connectors
+      view: list
+      source: connectors
+      search: true
+      group: category
+      filters:
+        - field: installed
+          title: Show
+          options: [{value: "true", title: Installed}, {value: "false", title: Not installed}]
+        - {field: origin, options: [catalog, custom]}
+      row:
+        title: "{name}"
+        detail: "{description}"
+        icon: "{icon}"
+        badges:
+          - text: "{status}"
+            when: "installed == true"
+            tones: {connected: ok, needs-auth: warn, error: bad}
+          - "{origin}"
+      open: connector
+      empty: {title: No connectors, detail: Nothing matches what you typed.}
+      actions:
+        primary: {title: Add custom, icon: plus, open: add-custom}
+        row:
+          - {title: Connect, style: primary, open: connect, when: "installed == false"}
+          - {title: Sign in, style: primary, open: connect, when: "status == needs-auth"}
+          - {title: Configure, open: configure, when: "status in [connected, error]"}
+          - {title: Copy address, copy: "{url}", when: "installed == true"}
+          - {title: Open docs, url: "{docs}"}
+          - title: Disconnect
+            style: destructive
+            run: "disconnect {id}"
+            when: "installed == true"
+            confirm: {title: "Disconnect {name}?", detail: Agents that use it stop working., destructive: true}
+    - id: keys
+      title: Keys
+      view: list
+      source: keys
+      row: {title: "{label}", detail: "Made {created}", badges: ["{scope}"]}
+      empty: {title: No keys yet, detail: A key lets an agent reach the hub.}
+      actions:
+        primary: {title: New key, style: primary, open: new-key}
+        row:
+          - {title: Revoke, style: destructive, run: "key-revoke {id}", confirm: true}
+    - id: setup
+      title: Setup
+      badge: {source: setup, when: "done == false"}
+      view: list
+      source: setup
+      row:
+        title: "{title}"
+        detail: "{detail}"
+        badges: [{text: "{state}", tones: {done: ok, todo: warn}}]
+      actions:
+        primary: {title: Check again, refresh: [setup]}
+  details:
+    connector:
+      title: "{name}"
+      source: connector
+      fields:
+        - {title: Status, value: "{status}"}
+        - {title: Address, value: "{url}", copy: true, when: "installed == true"}
+        - {title: Token, value: "{token}", copy: true, secret: true, when: "installed == true"}
+        - {title: About, value: "{description}"}
+      actions:
+        - {title: Connect, style: primary, open: connect, when: "installed == false"}
+        - {title: Refresh, refresh: [connector]}
+  forms:
+    connect:
+      title: "Connect {name}"
+      steps:
+        - note: "{name} asks you to sign in with your own account. A browser page opens, and this window waits for it."
+          when: "auth == oauth"
+        - title: Settings
+          when: "needs_setup == true"
+          fields_from: connector-fields
+      submit:
+        title: Connect
+        run: "connect {id}"
+        await: {run: "status {id}", until: "status == connected", every: 3s, timeout: 5m}
+    configure:
+      title: "Configure {name}"
+      steps:
+        - fields:
+            - {id: label, title: Label, type: text, required: true, default: "{name}"}
+            - {id: endpoint, title: Endpoint, type: url, placeholder: "https://api.example.com"}
+            - {id: token, title: API token, type: secret, help: "Kept on the machine, never shown again."}
+            - {id: scope, title: Scope, type: select, options: [{value: read, title: Read only}, {value: write, title: Read and write}], default: read}
+            - {id: groups, title: Groups, type: multi-select, options: [engineering, support, everyone]}
+            - {id: enabled, title: Enabled, type: toggle, default: "true"}
+            - {id: notes, title: Notes, type: textarea, when: "form.scope == write"}
+      submit: {title: Save, run: "configure {id}"}
+    add-custom:
+      title: Add a custom connector
+      steps:
+        - title: Start from
+          pick: {source: connectors, title: "{name}", detail: "{description}", search: true}
+        - fields:
+            - {id: name, title: Name, type: text, required: true}
+            - {id: url, title: Address, type: url, required: true}
+      submit: {title: Add, run: "configure {id} --custom"}
+    new-key:
+      title: New key
+      steps:
+        - fields:
+            - {id: label, title: Label, type: text, required: true}
+            - {id: scope, title: Scope, type: select, options: [read, write], default: read}
+      submit: {title: Make key, run: key-new}

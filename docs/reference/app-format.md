@@ -3,8 +3,10 @@
 An app is a named place in the macOS app: it may sit in the sidebar, the
 column of icons at the window's left edge, after Home, Sessions and the
 other built-in places, and it opens one screen that
-fills the page. The screen is a web page that stays logged in, or a board
-of widgets. Nothing in an app runs: it is one small file.
+fills the page. The screen is a web page that stays logged in, a board of
+widgets, or a screen the app draws itself from a description: tabs, lists,
+forms and buttons, fed by commands. A web page and a board run nothing. A
+views screen runs the commands it names, and only those.
 
 There are two ways to have one. You add your own with `devmachine apps
 add`, and a package can carry some, the same way a package carries widgets
@@ -126,6 +128,7 @@ would otherwise leave an app in the sidebar that somebody meant to hide.
 | --- | --- | --- | --- |
 | `url` | string | yes | the `https://` or `http://` address it opens on |
 | `profile` | string | no | the UUID its cookies and storage are kept under |
+| `chrome` | boolean | no | whether the page is drawn under an address bar |
 
 The page fills the app's centre, with back, forward and reload above it.
 A link followed inside the page stays in the app.
@@ -144,6 +147,13 @@ a login of their own without the package inventing an identity.
 
 Removing an app removes its profile: the macOS app deletes the cookies
 and storage of a profile that no listed app uses any more.
+
+**`chrome` says whether the page has a browser's bar above it**: back,
+forward, reload and the address. One of your own apps has it unless the
+file says `chrome: false` (`devmachine apps edit <name> --chrome=false`). A
+package's app is the page alone unless it says `chrome: true`: a package
+ships a screen, not a browser. Without the bar a page that fails to load
+still offers "Try again", and the trackpad still goes back and forward.
 
 An address with a user or a password in it is refused. The file is in a
 git repository, and that is not where a password goes: sign in on the
@@ -179,6 +189,288 @@ check that the widgets it names exist: a package is validated alone,
 without the catalog its board draws from. A widget the app cannot resolve
 says so in its own frame.
 
+### `views`
+
+A screen the macOS app draws itself, with its own lists, buttons, sheets,
+fonts and theme, from a description. There is no web page behind it and no
+sign-in of its own: every piece of data and every button goes through the
+`devmachine` CLI, which runs a command and reads the JSON it prints.
+
+```yaml
+format: 1
+name: hub
+title: Hub
+screen:
+  kind: views
+  sources:
+    connectors: {run: connectors, every: 60s}
+    keys: {run: keys, items: keys}
+  tabs:
+    - id: connectors
+      title: Connectors
+      view: list
+      source: connectors
+      search: true
+      filters:
+        - field: installed
+          options: [{value: "true", title: Installed}, {value: "false", title: Not installed}]
+      row:
+        title: "{name}"
+        detail: "{description}"
+        badges: [{text: "{status}", tones: {connected: ok, needs-auth: warn, error: bad}}]
+      actions:
+        row:
+          - {title: Connect, style: primary, open: connect, when: "installed == false"}
+          - {title: Sign in, style: primary, open: connect, when: "status == needs-auth"}
+          - {title: Disconnect, style: destructive, run: "disconnect {id}", confirm: true}
+    - id: keys
+      title: Keys
+      view: list
+      source: keys
+      row: {title: "{label}", badges: ["{scope}"]}
+      actions:
+        primary: {title: New key, style: primary, open: new-key}
+  forms:
+    connect:
+      title: "Connect {name}"
+      steps:
+        - note: "A browser page opens, and this window waits for it."
+      submit:
+        title: Connect
+        run: "connect {id}"
+        await: {run: "status {id}", until: "status == connected", timeout: 5m}
+    new-key:
+      title: New key
+      steps:
+        - fields:
+            - {id: label, title: Label, type: text, required: true}
+      submit: {title: Make key, run: key-new}
+```
+
+The whole of it, with every part in use, is the package in
+`internal/apps/testdata/packages/acme-hub`. [Build an app](../guides/build-an-app.md)
+walks through one of your own.
+
+**The set of parts is closed.** A screen is tabs; a tab is a list or the
+fields of one item; a row has a title, a line of detail, an icon, badges and
+buttons; a button runs a command, opens a form or a detail panel, opens an
+address, copies text or reads sources again. That is all, and it is the
+point: the app can draw every one of them well, in every theme and at every
+text size, and a screen that needs something else is a `web` screen. A new
+part comes with a new `format`.
+
+**There is no language in it.** Text takes `{field}`, and a `when` is one
+comparison. There are no loops, no functions and no arithmetic. Anything
+that needs deciding is decided by the command, which answers in JSON.
+
+**Where the commands run.** In a package, `run` is a command of the
+package's `entrypoint`, run on the machine or workspace that has the
+package, the way `devmachine run --package` runs it. Every command a screen
+names has to be in the package's `commands`, and `packages validate` says
+so when one is not. In one of your own apps, `run` is a program on this
+computer, started in your configuration folder. Either way no shell reads
+the line: it is split into words first, and each `{field}` is put into its
+word afterwards, so a value with a space or a quote in it stays one
+argument and can never become a second command.
+
+**One of your own apps runs your own commands**, so the macOS app asks
+before the first run of each, exactly as it does for a widget that runs a
+command, and again when the command changes.
+
+**A row's button.** A row action with `style: primary` is drawn as a
+button on the row itself: the first one whose `when` holds. So a list of
+every connector can say "Connect" on one row and "Sign in" on the next,
+with nothing hidden. The other actions are in the row's menu.
+
+**A form is a sheet of steps.** A step is a `pick` from a source, `fields`,
+or a `note` to read; a step whose `when` does not hold is skipped. A form
+opened from a row has that row as its item, so it needs no pick. The last
+step's button is `submit`. With `await`, the sheet then waits: the command
+answers with a `url`, the app opens it in the browser, and it runs the
+second command every few seconds until `until` holds or the time is up. That
+is a sign-in finished in the browser, with the sheet saying so when it is
+done.
+
+**A secret never goes in an argument.** A form's values travel to the
+command on its input, as JSON, never on its command line: an argument can
+be read by every account on the machine while the command runs.
+`{form.<id>}` of a `secret` field in a `run` is refused. The app keeps a
+secret only until the command has answered.
+
+**Validation is the command's.** `required` is the one rule the app checks
+by itself. For every other rule the command answers `ok: false` with
+`errors` by field, and the form draws each message under its field.
+
+### The parts
+
+#### screen
+
+The whole screen.
+
+| Key | Type | Required | Default | What it is |
+| --- | --- | --- | --- | --- |
+| `kind` | string | yes | — | views |
+| `sources` | mapping | yes | — | the commands the screen reads, by name |
+| `tabs` | list | yes | — | one or more tabs; a single tab draws no tab bar |
+| `details` | mapping | no | — | detail panels, by name |
+| `forms` | mapping | no | — | forms, by name: a sheet of one or more steps |
+
+#### source
+
+A command that prints JSON: a list of items, or one item.
+
+| Key | Type | Required | Default | What it is |
+| --- | --- | --- | --- | --- |
+| `run` | string | yes | — | the command and its arguments, as words; no shell reads it. In a package, a command of the package's entrypoint, run where the package is. In one of your own apps, a program on this computer |
+| `items` | string | no | — | the key that holds the list when the JSON is an object |
+| `every` | string | no | — | read again on this interval while on screen, such as 60s; at least 5s |
+
+#### tab
+
+A list of a source's items, or the fields of one item.
+
+| Key | Type | Required | Default | What it is |
+| --- | --- | --- | --- | --- |
+| `id` | string | yes | — | its name |
+| `title` | string | yes | — | what the tab says |
+| `badge` | mapping | no | — | a count on the tab: {source, when}; the items of the source, or those `when` holds for |
+| `view` | string | yes | — | list or detail |
+| `source` | string | yes | — | the source it draws |
+| `search` | boolean | no | false | list: a field that narrows the rows by their text |
+| `filters` | list | no | — | list: {field, title, options, default}; a row shows when its field is the chosen value |
+| `group` | string | no | — | list: the field whose value puts a row under a heading |
+| `row` | mapping | no | — | list: {title, detail, icon, badges} |
+| `open` | string | no | — | list: the detail panel a press on a row opens |
+| `empty` | mapping | no | — | {title, detail}: what it says with no item |
+| `fields` | list | no | — | detail: {title, value, copy, secret, when} |
+| `actions` | mapping | no | — | {primary, row}: the button at the top right, and each row's |
+
+#### badge
+
+A small label on a row; written as text alone it is neutral.
+
+| Key | Type | Required | Default | What it is |
+| --- | --- | --- | --- | --- |
+| `text` | string | yes | — | what it says |
+| `tones` | mapping | no | — | a tone by what the text is: {connected: ok, error: bad} |
+| `when` | string | no | — | drawn only while this holds |
+
+#### detail
+
+A panel for one item: the row it was opened on, or what its own source prints for that row.
+
+| Key | Type | Required | Default | What it is |
+| --- | --- | --- | --- | --- |
+| `title` | string | yes | — | the panel's heading |
+| `source` | string | no | — | a source read for this row; left out, the row itself |
+| `fields` | list | yes | — | {title, value, copy, secret, when} |
+| `actions` | list | no | — | the panel's buttons |
+
+#### form
+
+A sheet of steps that ends with a command.
+
+| Key | Type | Required | Default | What it is |
+| --- | --- | --- | --- | --- |
+| `title` | string | yes | — | the sheet's heading |
+| `steps` | list | no | — | pages, in order; with none, the sheet only confirms and submits |
+| `submit` | mapping | yes | — | the action it ends with; it has a run |
+
+#### step
+
+One page of a form: exactly one of pick, fields, fields_from and note.
+
+| Key | Type | Required | Default | What it is |
+| --- | --- | --- | --- | --- |
+| `title` | string | no | — | the page's heading |
+| `when` | string | no | — | the page is skipped unless this holds |
+| `pick` | mapping | no | — | {source, title, detail, search}: choose one item of a source |
+| `fields` | list | no | — | the fields, written here |
+| `fields_from` | string | no | — | a source that prints {"fields": [...]} with the same keys |
+| `note` | string | no | — | text to read before going on |
+
+#### field
+
+One field of a form.
+
+| Key | Type | Required | Default | What it is |
+| --- | --- | --- | --- | --- |
+| `id` | string | yes | — | its name in the values the command reads |
+| `title` | string | yes | — | its label |
+| `type` | string | yes | — | text, secret, select, multi-select, toggle, url or textarea |
+| `required` | boolean | no | false | the only rule the app checks; every other rule is the command's |
+| `default` | string | no | — | what it starts as; a secret has none |
+| `placeholder` | string | no | — | shown while it is empty |
+| `help` | string | no | — | a line under it |
+| `options` | list | no | — | select and multi-select: values, or {value, title} |
+| `when` | string | no | — | shown only while this holds |
+
+#### action
+
+A button; it does exactly one of run, open, url, copy and refresh.
+
+| Key | Type | Required | Default | What it is |
+| --- | --- | --- | --- | --- |
+| `title` | string | yes | — | what the button says |
+| `icon` | string | no | — | an SF Symbol name |
+| `style` | string | no | plain | plain, primary or destructive; on a row, the first primary action whose `when` holds is drawn as a button on the row, and the rest go in the row's menu |
+| `when` | string | no | — | the action is offered only while this holds |
+| `confirm` | boolean or mapping | no | — | ask first: true, or {title, detail, destructive} |
+| `run` | string | no | — | a command and its arguments; a form's values go to it on its input |
+| `await` | mapping | no | — | after run, look again with {run, until, every, timeout} until `until` holds: a sign-in finished in the browser |
+| `open` | string | no | — | a form or a detail panel, opened on the row the action is on |
+| `url` | string | no | — | an address opened in the browser |
+| `copy` | string | no | — | text put on the clipboard |
+| `refresh` | boolean or list | no | — | sources read again: true for every one |
+
+#### Text and conditions
+
+{field} is a field of the item at hand: the row, the detail's item, or in a form the item picked, else the row it was opened on. {form.id} is a field of the form. A dot reaches into an object: {owner.name}. A name that is not there is empty text.
+
+A `when` is one of: `field == value`, `field != value`, `field in [a, b]`. There is nothing else: no and, no or, no arithmetic.
+
+#### What a command reads and prints
+
+A source prints JSON: a list of objects, or an object holding the list under `items`. Every item has an `id`. A detail's source prints one object.
+
+A command run by an action reads one JSON object on its input:
+
+| Key | Type | Required | Default | What it is |
+| --- | --- | --- | --- | --- |
+| `values` | object | yes | — | the form's values by field id: text for most, true or false for a toggle, a list for a multi-select; {} outside a form |
+| `item` | object | yes | — | the item at hand, as its source printed it; {} when there is none |
+
+and prints one JSON object:
+
+| Key | Type | Required | Default | What it is |
+| --- | --- | --- | --- | --- |
+| `ok` | boolean | yes | — | whether it worked |
+| `message` | string | no | — | one line said to the person |
+| `errors` | object | no | — | with ok false: a message by field id, drawn under that field |
+| `refresh` | list | no | — | sources to read again; left out, the ones on screen |
+| `result` | object | no | — | shown once in a panel: {title, note, fields: [{title, value, copy, secret}]} |
+| `url` | string | no | — | an address the app opens in the browser |
+
+A command's whole answer is one line of JSON on its output. What it writes
+to its error output is shown only when it printed no JSON, as the reason it
+failed. Examples:
+
+```json
+{"ok": true, "message": "Saved.", "refresh": ["connectors"]}
+{"ok": false, "errors": {"label": "There is already a key called laptop."}}
+{"ok": true, "result": {"title": "Your new key", "note": "It is shown once.",
+  "fields": [{"title": "Key", "value": "hub_live_…", "copy": true, "secret": true}]}}
+{"ok": true, "message": "Finish signing in in your browser.", "url": "https://example.com/signin/mail"}
+```
+
+A problem in a views screen is reported at its key, with the line:
+
+```text
+apps/hub/app.yml:19: screen.tabs[0].serach: unknown key: it takes id, title, badge, view, source, search, filters, group, row, open, empty, fields, actions
+apps/hub/app.yml:41: screen.tabs[0].actions.row[1].when: "status = needs-auth" does not read: write it as `field == value`, `field != value` or `field in [a, b]`
+apps/hub/app.yml: the screen runs "key-revoke", which is not one of the package's commands: add it to `commands` in package.yml
+```
+
 ## When a package's app shows
 
 `apps list` lists every app of every package it can reach, in the pinned
@@ -209,9 +501,9 @@ its list, so a package with apps needs no `requires.cli`.
 | `sidebar` and its old name `rail` together | `sidebar is written twice: rail is its old name, so keep only sidebar` |
 | `order` out of range | `order is a whole number from 0 to 9999` |
 | a key the format does not have | `unknown key "color": an app takes format, name, title, summary, icon, sidebar, order, screen` |
-| no `screen`, or no `kind` | `screen is missing: write screen: {kind: web, url: https://example.com}`, `screen.kind is missing: web or board` |
-| a `kind` this CLI does not know | `screen.kind "native" is not one this CLI knows: web or board` |
-| a key of another kind | `unknown key "page": a web screen takes kind, url, profile` |
+| no `screen`, or no `kind` | `screen is missing: write screen: {kind: web, url: https://example.com}`, `screen.kind is missing: web, board or views` |
+| a `kind` this CLI does not know | `screen.kind "native" is not one this CLI knows: web, board or views` |
+| a key of another kind | `unknown key "page": a web screen takes kind, url, profile, chrome` |
 | `url` missing or not a web address | `screen.url is missing: the address a web screen opens on`, `screen.url "chat.example.com" must start with https:// or http://` |
 | `url` with a user or password | `screen.url "…" must not carry a user or a password` |
 | `profile` is not a UUID | ``screen.profile "mine" is not a lower case UUID: `devmachine apps add` writes one`` |

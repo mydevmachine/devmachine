@@ -2,9 +2,11 @@ devmachine
 devmachine aliases
 devmachine apps
 devmachine apps add
+devmachine apps data
 devmachine apps edit
 devmachine apps list
 devmachine apps remove
+devmachine apps run
 devmachine apps schema
 devmachine chat
 devmachine chat ask
