@@ -47,10 +47,12 @@ type App struct {
 	Name    string
 	Title   string
 	Summary string
-	Icon    string
-	Rail    bool
-	Order   int
-	Screen  Screen
+	// Icon is an SF Symbol somebody picked, and "" when the app is left to
+	// find its own: a web page's favicon, else a tile with its initials.
+	Icon   string
+	Rail   bool
+	Order  int
+	Screen Screen
 
 	// Path is the file the app was read from.
 	Path string
@@ -106,7 +108,7 @@ func Parse(body []byte, path, name string) (App, []Problem) {
 		app.Summary, _ = c.text(f, "summary")
 	}
 	app.Screen = c.screen(fields["screen"])
-	app.Icon = c.icon(fields["icon"], app.Screen.Kind)
+	app.Icon = c.icon(fields["icon"])
 	if f := fields["rail"]; f.set {
 		if err := f.value.Decode(&app.Rail); err != nil || f.value.Tag != "!!bool" {
 			c.at(f.line, "rail is true or false")
@@ -200,12 +202,12 @@ func (c *checker) title(f field) string {
 	return got
 }
 
-func (c *checker) icon(f field, kind string) string {
+func (c *checker) icon(f field) string {
 	if !f.set {
-		return defaultIcons[kind]
+		return ""
 	}
 	got, ok := c.text(f, "icon")
-	if ok && !iconPattern.MatchString(got) {
+	if ok && got != "" && !iconPattern.MatchString(got) {
 		c.at(f.line, "icon %q is not an SF Symbol name, such as globe or bubble.left.and.bubble.right", got)
 	}
 	return got
@@ -354,7 +356,9 @@ func Encode(app App) ([]byte, error) {
 	if app.Summary != "" {
 		add(root, "summary", text(app.Summary))
 	}
-	add(root, "icon", text(app.Icon))
+	if app.Icon != "" {
+		add(root, "icon", text(app.Icon))
+	}
 	add(root, "rail", boolean(app.Rail))
 	add(root, "order", number(app.Order))
 	screen := &yaml.Node{Kind: yaml.MappingNode, Tag: "!!map"}

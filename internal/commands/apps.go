@@ -111,7 +111,7 @@ var appFlagNames = []string{"title", "summary", "icon", "rail", "order", "url", 
 func (f *appFlags) register(c *cobra.Command) {
 	c.Flags().StringVar(&f.title, "title", "", "what the rail calls it")
 	c.Flags().StringVar(&f.summary, "summary", "", "one line saying what it is for")
-	c.Flags().StringVar(&f.icon, "icon", "", "an SF Symbol name, such as globe")
+	c.Flags().StringVar(&f.icon, "icon", "", `an SF Symbol name, such as globe; left out, or "" on edit, the app finds its own icon`)
 	c.Flags().StringVar(&f.url, "url", "", "a web screen: the address it opens on")
 	c.Flags().StringVar(&f.page, "page", "", "a board screen: the page of Home it opens, <config>/boards/home/<page>.yml")
 	c.Flags().BoolVar(&f.rail, "rail", true, "whether it sits on the rail; --rail=false leaves it to the command palette")
@@ -185,7 +185,6 @@ func newAppsAddCmd(opts *options) *cobra.Command {
 					return err
 				}
 			}
-			app.Icon = apps.DefaultIcon(app.Screen.Kind)
 			if err := flags.apply(cmd, &app); err != nil {
 				return err
 			}

@@ -39,7 +39,7 @@ func ReferenceTables() string {
 		line("")
 		line("### `screen.kind: %s`", screen.Kind)
 		line("")
-		line("%s. Its icon, when none is written, is `%s`.", strings.ToUpper(screen.Summary[:1])+screen.Summary[1:], screen.Icon)
+		line("%s. Where only a symbol fits it is drawn as `%s`.", strings.ToUpper(screen.Summary[:1])+screen.Summary[1:], screen.Icon)
 		line("")
 		header()
 		for _, f := range screen.Fields {
