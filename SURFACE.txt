@@ -1,5 +1,11 @@
 devmachine
 devmachine aliases
+devmachine apps
+devmachine apps add
+devmachine apps edit
+devmachine apps list
+devmachine apps remove
+devmachine apps schema
 devmachine chat
 devmachine chat ask
 devmachine chat delete

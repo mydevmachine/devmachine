@@ -156,6 +156,7 @@ func newRoot() (*cobra.Command, *options) {
 		newSkillsCmd(opts),
 		newWidgetsCmd(opts),
 		newThemesCmd(opts),
+		newAppsCmd(opts),
 		newSyncCmd(opts),
 		newUpdateCmd(opts),
 		newCredentialsCmd(opts),

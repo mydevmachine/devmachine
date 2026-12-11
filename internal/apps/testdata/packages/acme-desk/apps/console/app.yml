@@ -1,0 +1,9 @@
+format: 1
+name: console
+title: Console
+summary: The Acme console, signed in once.
+icon: terminal
+order: 20
+screen:
+  kind: web
+  url: https://console.example.com

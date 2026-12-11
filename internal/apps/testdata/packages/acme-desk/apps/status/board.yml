@@ -1,0 +1,10 @@
+format: 1
+surface: home
+widgets:
+  - id: clock
+    type: devmachine-app/clock
+    with: {}
+    frame: {x: 24, y: 24, w: 336, h: 168}
+    size: medium
+    minimized: false
+    z: 0

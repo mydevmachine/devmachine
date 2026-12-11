@@ -12,6 +12,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/mydevmachine/devmachine/internal/apps"
 	"github.com/mydevmachine/devmachine/internal/skills"
 	"github.com/mydevmachine/devmachine/internal/themes"
 	"github.com/mydevmachine/devmachine/internal/widgets"
@@ -127,6 +128,7 @@ func Validate(dir string) ([]Problem, error) {
 	problems = append(problems, validateSkills(dir, m)...)
 	problems = append(problems, validateWidgets(dir, m)...)
 	problems = append(problems, validateThemes(dir, m)...)
+	problems = append(problems, validateApps(dir, m)...)
 	problems = append(problems, validateNetwork(dir, m)...)
 
 	for _, point := range sortedKeys(m.Extends) {
@@ -279,6 +281,30 @@ func validateThemes(dir string, m Manifest) []Problem {
 	var problems []Problem
 	_, themeProblems := themes.LoadAll(root)
 	for _, p := range themeProblems {
+		file, err := filepath.Rel(dir, p.Path)
+		if err != nil {
+			file = p.Path
+		}
+		problems = append(problems, Problem{File: file, Line: p.Line, What: p.Message})
+	}
+	return problems
+}
+
+// validateApps checks the folder `apps:` names and every app in it. As with
+// themes there is no requires.cli rule: a CLI that ignores the field only
+// fails to list the apps, which breaks nothing on a machine.
+func validateApps(dir string, m Manifest) []Problem {
+	if m.Apps == "" {
+		return nil
+	}
+	root, inside := packageFolder(dir, strings.TrimSpace(m.Apps))
+	if !inside {
+		return []Problem{{File: FileName, Line: m.Lines["apps"],
+			What: fmt.Sprintf("apps %q must stay inside the package", m.Apps)}}
+	}
+	var problems []Problem
+	_, appProblems := apps.LoadAll(m.Name, root)
+	for _, p := range appProblems {
 		file, err := filepath.Rel(dir, p.Path)
 		if err != nil {
 			file = p.Path
