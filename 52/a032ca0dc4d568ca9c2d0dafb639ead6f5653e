@@ -1,0 +1,19 @@
+docs/changelog.md
+  s_6d53b8bada73bf::t_269cf362980675 11-36
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "52a032ca0dc4d568ca9c2d0dafb639ead6f5653e",
+  "prompts": {},
+  "sessions": {
+    "s_6d53b8bada73bf": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "57353f24-397b-4318-b68a-c26d58f3b620",
+        "model": "claude-fable-5-2"
+      },
+      "human_author": "Djalma Araujo <djalma@nossomos.cc>"
+    }
+  }
+}
