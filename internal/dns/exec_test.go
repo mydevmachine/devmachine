@@ -117,3 +117,53 @@ func TestCallOnYourOwnComputerRunsTheWordsDirectly(t *testing.T) {
 		t.Fatalf("got %q, want %q", out.String(), wantPrinted(hostileArgs))
 	}
 }
+
+const hostileInput = `{"value":"it's $(id) ` + "`id`" + ` \\ ; rm -rf ~"}`
+
+func TestCallInputOverSSHHandsTheTextToTheExternalAndKeepsItOutOfTheWords(t *testing.T) {
+	client := &shClient{}
+	ext := NewExternal("mine", client, "/bin/cat", "", []string{"-"})
+
+	var out bytes.Buffer
+	if err := ext.CallInput(context.Background(), []string{"-"}, hostileInput, &out, io.Discard); err != nil {
+		t.Fatal(err)
+	}
+	if len(client.commands) != 1 || client.commands[0] != "/bin/sh -s" {
+		t.Fatalf("ran %q, want exactly /bin/sh -s", client.commands)
+	}
+	if strings.TrimRight(out.String(), "\n") != hostileInput {
+		t.Fatalf("got %q, want %q", out.String(), hostileInput)
+	}
+}
+
+func TestCallInputOnYourOwnComputerHandsTheTextToTheExternal(t *testing.T) {
+	client, _, err := remote.Dial(context.Background(), config.Machine{Name: "here", Self: true}, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	ext := NewExternal("mine", client, "/bin/cat", "", []string{"-"})
+
+	var out bytes.Buffer
+	if err := ext.CallInput(context.Background(), []string{"-"}, hostileInput, &out, io.Discard); err != nil {
+		t.Fatal(err)
+	}
+	if out.String() != hostileInput {
+		t.Fatalf("got %q, want %q", out.String(), hostileInput)
+	}
+}
+
+func TestCallInputRefusesTextThatWouldEndItsOwnInput(t *testing.T) {
+	ext := NewExternal("mine", &shClient{}, "/bin/cat", "", []string{"-"})
+	err := ext.CallInput(context.Background(), []string{"-"}, "a\n"+inputEnd+"\nb", io.Discard, io.Discard)
+	if err == nil || !strings.Contains(err.Error(), inputEnd) {
+		t.Fatalf("got %v", err)
+	}
+}
+
+func TestCallInputKeepsTheCommandList(t *testing.T) {
+	ext := NewExternal("mine", &shClient{}, "/bin/cat", "", []string{"-"})
+	err := ext.CallInput(context.Background(), []string{"/etc/passwd"}, "x", io.Discard, io.Discard)
+	if err == nil || !strings.Contains(err.Error(), "does not accept") {
+		t.Fatalf("got %v", err)
+	}
+}

@@ -21,6 +21,44 @@ devmachine config path
 devmachine config set
 devmachine config show
 devmachine config unset
+devmachine connectors
+devmachine connectors add
+devmachine connectors catalog
+devmachine connectors catalog list
+devmachine connectors catalog show
+devmachine connectors connect
+devmachine connectors doctor
+devmachine connectors groups
+devmachine connectors groups add
+devmachine connectors groups create
+devmachine connectors groups delete
+devmachine connectors groups edit
+devmachine connectors groups list
+devmachine connectors groups remove
+devmachine connectors groups show
+devmachine connectors keys
+devmachine connectors keys create
+devmachine connectors keys list
+devmachine connectors keys revoke
+devmachine connectors keys rotate
+devmachine connectors list
+devmachine connectors mcp-config
+devmachine connectors open
+devmachine connectors refresh
+devmachine connectors remove
+devmachine connectors rename
+devmachine connectors setup
+devmachine connectors setup list
+devmachine connectors setup set
+devmachine connectors setup show
+devmachine connectors show
+devmachine connectors status
+devmachine connectors test
+devmachine connectors tools
+devmachine connectors tools disable
+devmachine connectors tools enable
+devmachine connectors tools list
+devmachine connectors url
 devmachine credentials
 devmachine credentials list
 devmachine credentials push

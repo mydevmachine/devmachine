@@ -3103,3 +3103,42 @@ says why, with the same kinds as `chat send`: `harness-missing`,
 kinds](#chat-error-kinds).
 
 **What to do:** fix what the kind says and start the session again.
+
+## `connectors was not installed. Tailscale is installed but this machine has not joined your tailnet`
+
+**What it means:** the `connectors` package is only reachable through your
+tailnet, so its sync checks Tailscale before it installs anything. Here the
+machine has Tailscale and never logged in. The other two forms say that
+Tailscale is missing, or that your tailnet has HTTPS certificates turned
+off: a sign-in redirect needs HTTPS.
+
+**What to do:** `devmachine login tailscale --machine <machine>`, then sync
+again. For certificates, turn on MagicDNS and HTTPS Certificates in the
+Tailscale admin console, under DNS.
+
+## `this machine has no admin token yet`
+
+**What it means:** Connectors is running and refuses every call, because
+nobody delivered its admin token. Being in the tailnet is not enough to
+manage it.
+
+**What to do:** `devmachine secrets set connectors`, with any long random
+text, then `devmachine credentials push`. The service reads the token by
+itself; no sync is needed.
+
+## A connection stays in `needs auth` after I signed in
+
+**What it means:** the provider sent the browser back to the Connectors
+machine's `ts.net` address, and the browser could not reach it. That address
+only answers devices in your tailnet.
+
+**What to do:** sign in from a browser on a device that is in the tailnet,
+with `devmachine connectors connect <connection>` again.
+
+## The app's Connectors place says it has no address yet
+
+**What it means:** the app opens the address in the machine's
+`connectors.base_url` setting, and it is empty.
+
+**What to do:** run `devmachine connectors open` once. It writes the
+setting.

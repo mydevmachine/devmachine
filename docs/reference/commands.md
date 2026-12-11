@@ -1481,6 +1481,122 @@ It answers nothing that changes how a machine is set up: there is no call for
 `sync`, `expose`, `dns` or `credentials`, and nothing runs as the
 administrative account.
 
+## connectors
+
+```
+devmachine connectors status
+devmachine connectors doctor
+devmachine connectors open [--no-browser]
+
+devmachine connectors catalog list [words] [--category name]
+devmachine connectors catalog show <id>
+
+devmachine connectors list [words] [--origin catalog|custom] [--status state]
+devmachine connectors show <connection>
+devmachine connectors add <catalog-id> [--name name]
+devmachine connectors add --name name --mcp <url> [--oauth] [--transport http|sse] [--header Name[=value]]...
+devmachine connectors add --name name --openapi <spec-url> [--base-url url] [--header Name[=value]]...
+devmachine connectors add --name name --http <base-url> --endpoint name="METHOD /path"... [--header Name[=value]]...
+devmachine connectors rename <connection> <name>
+devmachine connectors remove <connection> [--yes]
+devmachine connectors test <connection>
+devmachine connectors refresh <connection>
+devmachine connectors connect <connection> [--no-browser] [--no-wait] [--timeout 5m]
+
+devmachine connectors setup list
+devmachine connectors setup show <connection>
+devmachine connectors setup set <connection> <field>[=<value>]... [--stdin]
+
+devmachine connectors tools list <connection>
+devmachine connectors tools enable <connection> <tool>... | --all
+devmachine connectors tools disable <connection> <tool>... | --all
+
+devmachine connectors groups list
+devmachine connectors groups show <group>
+devmachine connectors groups create <name> [--description text]
+devmachine connectors groups edit <group> [--name name] [--description text]
+devmachine connectors groups delete <group> [--yes]
+devmachine connectors groups add <group> <connection> [--tools all|read-only|a,b,c]
+devmachine connectors groups remove <group> <connection>
+
+devmachine connectors keys list <group>
+devmachine connectors keys create <group> [--label text]
+devmachine connectors keys rotate <group> <key> [--yes]
+devmachine connectors keys revoke <group> <key> [--yes]
+
+devmachine connectors url <group>
+devmachine connectors mcp-config <group> [--client claude-code|codex|json]
+```
+
+Connectors holds the accounts your agents use on one machine of your
+tailnet, the one with the `connectors` package, and gives each group of them
+an MCP address and keys of its own. See [Connectors](../how-it-works/connectors.md)
+for how the pieces fit, and the package's README for what a sync installs.
+
+Every command asks that machine over SSH. With one machine that has the
+package, `--machine` is not needed; with several, it says which. Every
+command that reads prints the API's own answer with `--format json`.
+
+**Setting it up.** Add the package to a machine that is in your tailnet and
+stays on, sync it, and give it an admin token: any long random text.
+
+```
+devmachine packages add connectors --machine box
+devmachine sync --machine box
+openssl rand -hex 32 | devmachine secrets set connectors --stdin
+devmachine credentials push
+devmachine connectors doctor
+```
+
+`doctor` checks each thing it needs and names the command that fixes what is
+missing; it ends with an error when a check fails. `status` says where it
+runs and how many connections wait for you.
+
+**`open`** makes a sign-in code for the screen and opens it. The code works
+once, for five minutes: in a terminal the page opens already signed in, and
+in the app you type it. It also writes the machine's `connectors.base_url`
+setting the first time, which is where the app reads the address of its
+Connectors place.
+
+**`add`** takes a catalog id, or describes a connection of your own. `--name`
+is how one service is added twice, once per account. A `--header` value is
+kept as a secret on the machine and never shown again; `--header Name` alone
+asks for the value without echoing it, so it stays out of your shell history.
+
+A connection is in one of four states:
+
+| State | What it waits for |
+| --- | --- |
+| `needs configuration` | values only you have: `connectors setup show <connection>` says which |
+| `needs auth` | a sign-in: `connectors connect <connection>` |
+| `connected` | nothing |
+| `error` | the service refused the stored account; the note says why, and `connect` signs in again |
+
+**`setup`** is for a service that only answers an app or a token of your
+own, such as Slack, Google or GitHub. `setup show` lists the steps, with the
+exact redirect URL to register, and the fields. `setup set` stores them:
+`<field>=<value>`, or `<field>` alone to be asked without echo.
+
+**`connect`** prints the provider's sign-in page, opens it, and waits until
+the account is stored. The provider sends the browser back to the Connectors
+machine over HTTPS inside your tailnet, so sign in from a device that is in
+it. `--no-wait` prints the page and returns.
+
+**`tools`** turns a connection's tools on and off for everybody. To give one
+group fewer tools than another, choose per group instead.
+
+**`groups add`** puts a connection in a group. `--tools all` also takes the
+tools a later `refresh` brings. `--tools read-only` takes the tools known to
+only read: an OpenAPI or HTTP connection says so through each call's method.
+An MCP server does not say, so there the tools are named: `--tools a,b,c`.
+
+**`keys create`** prints the key once, with the Claude Code command that
+already holds it. The machine keeps a hash. `rotate` replaces a key under
+the same label and `revoke` takes it away; both act at once.
+
+**`mcp-config`** prints the configuration for Claude Code, Codex and any
+client that reads an `mcpServers` JSON, with `<KEY>` where a key goes.
+
 ## scheduled
 
 ```
