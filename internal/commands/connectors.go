@@ -51,6 +51,9 @@ var askConnectors = func(ctx context.Context, opts *options, m config.Machine, s
 		return "", err
 	}
 	defer client.Close()
+	// The admin token is root's alone, and an admin login is not always
+	// root: on a Mac it never is.
+	client = elevate(client)
 	base, err := provision.Base(m)
 	if err != nil {
 		return "", err
@@ -321,7 +324,7 @@ func connectorsChecks(m config.Machine, r connectorsReport) []connectorsCheck {
 	if r.Service != nil {
 		checks = append(checks, connectorsCheck{Name: "engine", OK: r.Service.Engine.OK,
 			Note: strings.TrimSpace(r.Service.Engine.Name + " " + r.Service.Engine.Message),
-			Fix:  "devmachine run --machine " + m.Name + " \"journalctl -u devmachine-connectors-engine -n 50\""})
+			Fix:  "read the engine's log on " + m.Name + ": the package's README says where it is"})
 	}
 	for i := range checks {
 		if checks[i].OK {
