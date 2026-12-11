@@ -63,7 +63,7 @@ func TestAppsListCarriesAViewsScreenWhole(t *testing.T) {
 	dir, _ := hubConfig(t)
 	hub, ok := listApps(t, dir).Find("acme-hub/hub")
 	if !ok || !hub.Available || hub.Screen.Kind != "views" || hub.Screen.Views == nil || len(hub.Screen.Views.Tabs) != 3 ||
-		hub.Screen.Views.Forms["connect"].Submit.Await == nil {
+		hub.Screen.Views.Forms["connect"].Submit.Await == nil || hub.Screen.Machine != "main" || len(hub.Screen.Machines) != 1 {
 		t.Fatalf("got %+v", hub)
 	}
 }

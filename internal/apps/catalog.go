@@ -57,6 +57,11 @@ type ScreenEntry struct {
 	Chrome *bool `json:"chrome,omitempty"`
 	// Views is a views screen whole, as the app draws it.
 	Views *Views `json:"views,omitempty"`
+	// Machine is where a package's views screen runs its commands, and
+	// Machines every machine that could: the app says which in the screen's
+	// heading, and names one back with --machine.
+	Machine  string   `json:"machine,omitempty"`
+	Machines []string `json:"machines,omitempty"`
 }
 
 // Entry is one app, as `apps list --format json` prints it.
