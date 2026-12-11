@@ -1,0 +1,25 @@
+docs/how-it-works/connectors.md
+  s_b7f9e2e780479f::t_56af89ea2c24e4 8-9,67,76,78-83,85-92
+docs/reference/commands.md
+  s_b7f9e2e780479f::t_c0d043c9deee7b 1553-1556
+internal/commands/connectors.go
+  s_b7f9e2e780479f::t_31c682123907c3 440-444,452-453,457,459
+internal/commands/connectors_test.go
+  s_b7f9e2e780479f::t_135a292d8588c9 445,454,458
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "7be1da431498db44ef05ac6b64722a48cb9168bd",
+  "prompts": {},
+  "sessions": {
+    "s_b7f9e2e780479f": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "07a44eab-1b2c-4d1c-b84c-95d0310ae1e5",
+        "model": "claude-fable-5-2"
+      },
+      "human_author": "Djalma Araujo <djalma@nossomos.cc>"
+    }
+  }
+}
