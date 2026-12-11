@@ -49,7 +49,9 @@ type Field struct {
 	Summary  string `json:"summary"`
 }
 
-// ScreenKind is one kind of screen and the keys it takes beside `kind`.
+// ScreenKind is one kind of screen and the keys it takes beside `kind`. Icon
+// is the symbol that stands for it where only a symbol fits, such as a row of
+// the command palette.
 type ScreenKind struct {
 	Kind    string  `json:"kind"`
 	Summary string  `json:"summary"`
@@ -84,7 +86,7 @@ func CurrentContract() Contract {
 			{"name", "string", true, "", "the app's name, which is its file or folder name"},
 			{"title", "string", true, "", "what the rail and the command palette call it"},
 			{"summary", "string", false, "", "one line saying what it is for"},
-			{"icon", "string", false, "the screen kind's own", "an SF Symbol name"},
+			{"icon", "string", false, "", "an SF Symbol name; left out, the app finds its own: a web page's favicon, else a tile with its initials"},
 			{"rail", "boolean", false, "true", "whether it sits on the rail; off, it opens from the command palette"},
 			{"order", "number", false, "0", "its place among the apps on the rail, lowest first; a tie goes by title"},
 			{"screen", "mapping", true, "", "the one screen it opens"},
@@ -105,9 +107,6 @@ var defaultIcons = map[string]string{
 	KindWeb:   "globe",
 	KindBoard: "square.grid.2x2",
 }
-
-// DefaultIcon is the icon of an app that writes none.
-func DefaultIcon(kind string) string { return defaultIcons[kind] }
 
 // Kinds is every screen kind, in the order the contract lists them.
 func Kinds() []string { return []string{KindWeb, KindBoard} }

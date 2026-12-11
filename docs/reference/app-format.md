@@ -85,7 +85,7 @@ screen:
 | `name` | string | yes | — | the app's name, which is its file or folder name |
 | `title` | string | yes | — | what the rail and the command palette call it |
 | `summary` | string | no | — | one line saying what it is for |
-| `icon` | string | no | the screen kind's own | an SF Symbol name |
+| `icon` | string | no | — | an SF Symbol name; left out, the app finds its own |
 | `rail` | boolean | no | true | whether it sits on the rail; off, it opens from the command palette |
 | `order` | number | no | 0 | its place among the apps on the rail, lowest first; a tie goes by title |
 | `screen` | mapping | yes | — | the one screen it opens |
@@ -95,10 +95,17 @@ is at most 32 long. A title is at most 40 characters; the rail has room
 for about eight before it shrinks the text. `order` goes from 0 to 9999.
 The apps always come after the built-in places, whatever their order.
 
-`icon` is the name of an [SF Symbol](https://developer.apple.com/sf-symbols/),
-such as `globe` or `chart.bar`. The CLI checks only how the name is
-written; a name macOS does not have is drawn as the screen kind's own
-icon.
+**An app with no `icon` finds its own.** A web app is drawn with the
+favicon of its site: the macOS app fetches it once, keeps it on disk and
+looks again after a week. Until it arrives, and for a site that has none
+or for a board, the app is a tile with the initials of its title. Nothing
+on the rail waits for the network.
+
+Write `icon` to choose instead. It is the name of an
+[SF Symbol](https://developer.apple.com/sf-symbols/), such as `globe` or
+`chart.bar`, and it wins over the favicon. The CLI checks only how the
+name is written; a name macOS does not have is drawn as the tile.
+`devmachine apps edit <name> --icon ""` takes the choice back out.
 
 An unknown key is a problem, not something skipped. A typo in `rail`
 would otherwise leave an app on the rail that somebody meant to hide.
@@ -246,7 +253,7 @@ its list, so a package with apps needs no `requires.cli`.
 ```
 
 `id` is the app's name for one of your own and `<package>/<app>` for a
-package's. `origin` is `config`, `release` or `local`. The apps are in
+package's. `icon` is `""` for an app that wrote none. `origin` is `config`, `release` or `local`. The apps are in
 rail order. Nothing is left for the reader to work out: a web screen
 always has its `profile`, and a board screen has its `page`, the `board`
 file behind it and, when the package ships one, the `default_board` the

@@ -78,7 +78,7 @@ func TestAppsListIsWhatTheAppReads(t *testing.T) {
 	}
 	chat := catalog.Apps[0]
 	abs, _ := filepath.Abs(dir)
-	if chat.ID != "chat" || chat.Title != "chat" || chat.Icon != "globe" || chat.Rail || chat.Origin != "config" ||
+	if chat.ID != "chat" || chat.Title != "chat" || chat.Icon != "" || chat.Rail || chat.Origin != "config" ||
 		chat.Trust != "local" || !chat.Available || chat.Screen.Kind != "web" || len(chat.Screen.Profile) != 36 ||
 		chat.Path != filepath.Join(abs, "apps", "chat.yml") {
 		t.Fatalf("got %+v", chat)
@@ -175,6 +175,23 @@ func TestAppsEditChangesOnlyWhatWasGivenAndKeepsTheLogin(t *testing.T) {
 		if err == nil || !strings.Contains(err.Error(), tc.want) {
 			t.Errorf("%s: got %v", name, err)
 		}
+	}
+}
+
+func TestAppsEditWithAnEmptyIconGoesBackToTheAppsOwn(t *testing.T) {
+	dir := widgetConfig(t)
+	if _, err := execute(t, "--config", dir, "apps", "add", "chat", "--url", "https://chat.example.com", "--icon", "globe"); err != nil {
+		t.Fatal(err)
+	}
+	if got := listApps(t, dir).Apps[0].Icon; got != "globe" {
+		t.Fatalf("got %q", got)
+	}
+	if _, err := execute(t, "--config", dir, "apps", "edit", "chat", "--icon", ""); err != nil {
+		t.Fatal(err)
+	}
+	body, _ := os.ReadFile(filepath.Join(dir, "apps", "chat.yml"))
+	if got := listApps(t, dir).Apps[0].Icon; got != "" || strings.Contains(string(body), "icon") {
+		t.Fatalf("got %q\n%s", got, body)
 	}
 }
 
@@ -320,6 +337,8 @@ func goldenAppConfig(t *testing.T) string {
 		"summary: The team chat, signed in once.\nicon: bubble.left.and.bubble.right\norder: 10\n"+
 		"screen:\n  kind: web\n  url: https://chat.example.com\n  profile: 0b9d6a1e-6f0c-4c58-9d5e-2f1a7c3b4d5e\n")
 	writeCommandFile(t, filepath.Join(dir, "apps", "broken.yml"), "format: 1\nname: broken\ntitle: Broken\n")
+	writeCommandFile(t, filepath.Join(dir, "apps", "notes.yml"), "format: 1\nname: notes\ntitle: Team Notes\norder: 30\n"+
+		"screen:\n  kind: web\n  url: https://notes.example.com\n  profile: 5e4d3c2b-1a0f-4e9d-8c7b-6a5f4e3d2c1b\n")
 	return dir
 }
 

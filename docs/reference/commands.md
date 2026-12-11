@@ -1041,7 +1041,9 @@ own that the command makes. `--board` makes a board app: a page of Home
 with a place of its own, on the page named after the app unless `--page`
 says another; `widgets add --board home --page <page>` fills it. One of
 the two is required. `--title` is what the rail calls it, the name when
-left out. `--icon` is an SF Symbol name. `--rail=false` keeps it off the
+left out. `--icon` is an SF Symbol name; without it the app draws the
+site's favicon, or a tile with the title's initials. On `edit`,
+`--icon ""` goes back to that. `--rail=false` keeps it off the
 rail, to be opened from the command palette. `--order` sorts the apps on
 the rail, lowest first.
 

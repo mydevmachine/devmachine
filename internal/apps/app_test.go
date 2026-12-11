@@ -46,7 +46,7 @@ func TestParseFillsWhatAnAppLeavesOut(t *testing.T) {
 	if len(problems) != 0 {
 		t.Fatalf("%v", problems)
 	}
-	if !app.Rail || app.Order != 0 || app.Icon != "square.grid.2x2" || app.Screen.Page != "" {
+	if !app.Rail || app.Order != 0 || app.Icon != "" || app.Screen.Page != "" {
 		t.Fatalf("got %+v", app)
 	}
 }
@@ -88,6 +88,25 @@ func TestEncodeWritesWhatParseReadsBack(t *testing.T) {
 	back, problems := Parse(body, "apps/chat.yml", "chat")
 	if len(problems) != 0 || back != app {
 		t.Fatalf("%v %+v", problems, back)
+	}
+}
+
+func TestAnAppWithNoIconIsWrittenWithoutOne(t *testing.T) {
+	app, _ := Parse([]byte(webApp), "apps/chat.yml", "chat")
+	app.Icon = ""
+	body, err := Encode(app)
+	if err != nil || strings.Contains(string(body), "icon") {
+		t.Fatalf("%v\n%s", err, body)
+	}
+	if back, problems := Parse(body, "apps/chat.yml", "chat"); len(problems) != 0 || back.Icon != "" {
+		t.Fatalf("%v %+v", problems, back)
+	}
+}
+
+func TestAnEmptyIconWrittenByHandMeansTheAppsOwn(t *testing.T) {
+	app, problems := Parse([]byte(strings.Replace(webApp, "icon: bubble.left.and.bubble.right", `icon: ""`, 1)), "apps/chat.yml", "chat")
+	if len(problems) != 0 || app.Icon != "" {
+		t.Fatalf("%v %+v", problems, app)
 	}
 }
 
