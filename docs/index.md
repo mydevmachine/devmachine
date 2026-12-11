@@ -235,7 +235,7 @@ these when something behaves in a way that surprises you.
   the colour tokens, radii, terminal and syntax colours, and the contrast
   rules.
 - [The app format](reference/app-format.md) — how to add a place to the
-  app's rail: a web page that stays logged in, or a board of widgets.
+  app's sidebar: a web page that stays logged in, or a board of widgets.
 - [Settings](reference/settings.md) — every option the built-in packages
   accept.
 - [App keyboard shortcuts](reference/app-keyboard-shortcuts.md) — every

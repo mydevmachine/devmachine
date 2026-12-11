@@ -20,7 +20,7 @@ import (
 func newAppsCmd(opts *options) *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "apps",
-		Short: "The places the app adds to its rail: web pages and boards",
+		Short: "The places the app adds to its sidebar: web pages and boards",
 		Long: "An app is a named place that opens one full-page screen: a web page " +
 			"that stays logged in, or a board of widgets. Your own live in " +
 			"<config>/apps/, one file each; a package can carry some too. Local " +
@@ -66,9 +66,9 @@ func newAppsListCmd(opts *options) *cobra.Command {
 						origin += " from " + e.PackageSource.URL
 					}
 				}
-				where := "rail"
-				if !e.Rail {
-					where = "palette"
+				where := "sidebar"
+				if !e.Sidebar {
+					where = "command palette"
 				}
 				state := "available"
 				if !e.Available {
@@ -106,16 +106,22 @@ type appFlags struct {
 	order                           int
 }
 
-var appFlagNames = []string{"title", "summary", "icon", "rail", "order", "url", "page"}
+var appFlagNames = []string{"title", "summary", "icon", "sidebar", "order", "url", "page"}
+
+// oldSidebarFlag is --sidebar under the name it first had. It still works,
+// and is left out of the help.
+const oldSidebarFlag = "rail"
 
 func (f *appFlags) register(c *cobra.Command) {
-	c.Flags().StringVar(&f.title, "title", "", "what the rail calls it")
+	c.Flags().StringVar(&f.title, "title", "", "what the sidebar calls it")
 	c.Flags().StringVar(&f.summary, "summary", "", "one line saying what it is for")
 	c.Flags().StringVar(&f.icon, "icon", "", `an SF Symbol name, such as globe; left out, or "" on edit, the app finds its own icon`)
 	c.Flags().StringVar(&f.url, "url", "", "a web screen: the address it opens on")
 	c.Flags().StringVar(&f.page, "page", "", "a board screen: the page of Home it opens, <config>/boards/home/<page>.yml")
-	c.Flags().BoolVar(&f.rail, "rail", true, "whether it sits on the rail; --rail=false leaves it to the command palette")
-	c.Flags().IntVar(&f.order, "order", 0, "its place among the apps on the rail, lowest first")
+	c.Flags().BoolVar(&f.rail, "sidebar", true, "whether it sits in the app's sidebar; --sidebar=false leaves it to the command palette")
+	c.Flags().BoolVar(&f.rail, oldSidebarFlag, true, "the old name of --sidebar")
+	_ = c.Flags().MarkHidden(oldSidebarFlag)
+	c.Flags().IntVar(&f.order, "order", 0, "its place among the apps in the sidebar, lowest first")
 }
 
 // apply writes every flag that was given onto app.
@@ -130,7 +136,7 @@ func (f *appFlags) apply(cmd *cobra.Command, app *apps.App) error {
 	if given("icon") {
 		app.Icon = strings.TrimSpace(f.icon)
 	}
-	if given("rail") {
+	if given("sidebar") || given(oldSidebarFlag) {
 		app.Rail = f.rail
 	}
 	if given("order") {
@@ -218,7 +224,7 @@ func newAppsEditCmd(opts *options) *cobra.Command {
 			if err != nil {
 				return err
 			}
-			if !slices.ContainsFunc(appFlagNames, cmd.Flags().Changed) {
+			if !slices.ContainsFunc(append([]string{oldSidebarFlag}, appFlagNames...), cmd.Flags().Changed) {
 				return fmt.Errorf("nothing to change: give at least one of --%s", strings.Join(appFlagNames, ", --"))
 			}
 			if err := flags.apply(cmd, &app); err != nil {

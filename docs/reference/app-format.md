@@ -1,7 +1,8 @@
 # The app format
 
-An app is a named place in the macOS app: it may sit on the rail, after
-Home, Sessions and the other built-in places, and it opens one screen that
+An app is a named place in the macOS app: it may sit in the sidebar, the
+column of icons at the window's left edge, after Home, Sessions and the
+other built-in places, and it opens one screen that
 fills the page. The screen is a web page that stays logged in, or a board
 of widgets. Nothing in an app runs: it is one small file.
 
@@ -57,7 +58,7 @@ name: chat
 title: Chat
 summary: The team chat, signed in once.
 icon: bubble.left.and.bubble.right
-rail: true
+sidebar: true
 order: 10
 screen:
   kind: web
@@ -83,15 +84,15 @@ screen:
 | --- | --- | --- | --- | --- |
 | `format` | number | yes | — | the shape of this file; this CLI reads format 1 |
 | `name` | string | yes | — | the app's name, which is its file or folder name |
-| `title` | string | yes | — | what the rail and the command palette call it |
+| `title` | string | yes | — | what the sidebar and the command palette call it |
 | `summary` | string | no | — | one line saying what it is for |
 | `icon` | string | no | — | an SF Symbol name; left out, the app finds its own |
-| `rail` | boolean | no | true | whether it sits on the rail; off, it opens from the command palette |
-| `order` | number | no | 0 | its place among the apps on the rail, lowest first; a tie goes by title |
+| `sidebar` | boolean | no | true | whether it sits in the sidebar; off, it opens from the command palette |
+| `order` | number | no | 0 | its place among the apps in the sidebar, lowest first; a tie goes by title |
 | `screen` | mapping | yes | — | the one screen it opens |
 
 A name is lower case letters, digits and dashes, starts with a letter and
-is at most 32 long. A title is at most 40 characters; the rail has room
+is at most 32 long. A title is at most 40 characters; the sidebar has room
 for about eight before it shrinks the text. `order` goes from 0 to 9999.
 The apps always come after the built-in places, whatever their order.
 
@@ -99,7 +100,7 @@ The apps always come after the built-in places, whatever their order.
 favicon of its site: the macOS app fetches it once, keeps it on disk and
 looks again after a week. Until it arrives, and for a site that has none
 or for a board, the app is a tile with the initials of its title. Nothing
-on the rail waits for the network.
+in the sidebar waits for the network.
 
 Write `icon` to choose instead. It is the name of an
 [SF Symbol](https://developer.apple.com/sf-symbols/), such as `globe` or
@@ -107,8 +108,12 @@ Write `icon` to choose instead. It is the name of an
 name is written; a name macOS does not have is drawn as the tile.
 `devmachine apps edit <name> --icon ""` takes the choice back out.
 
-An unknown key is a problem, not something skipped. A typo in `rail`
-would otherwise leave an app on the rail that somebody meant to hide.
+`sidebar` was first called `rail`. A file written with `rail`, and the
+`--rail` flag, still work; `devmachine apps edit` writes the file back with
+`sidebar`. Writing both is a problem.
+
+An unknown key is a problem, not something skipped. A typo in `sidebar`
+would otherwise leave an app in the sidebar that somebody meant to hide.
 
 ## The screens
 
@@ -179,7 +184,7 @@ says so in its own frame.
 `apps list` lists every app of every package it can reach, in the pinned
 release and in your own packages. An app of a package that is not on any
 machine or workspace is listed as unavailable, with the command that adds
-the package, and the macOS app leaves it off the rail. Add the package and
+the package, and the macOS app leaves it off the sidebar. Add the package and
 it appears.
 
 Your own apps are always available.
@@ -198,11 +203,12 @@ its list, so a package with apps needs no `requires.cli`.
 | no `format`, or one this CLI does not read | `format is missing: write format: 1`, `format 2 is not one this CLI reads: it reads format 1` |
 | `name` is not the file or folder name | `name "talk" does not match where the app lives: it is "chat" there` |
 | `name` is not written as a name | `name "My_App": use lower case letters, digits and dashes, starting with a letter, at most 32` |
-| no `title`, an empty one, or one too long | `title is missing: it is what the rail calls the app`, `title is 52 characters long: at most 40` |
+| no `title`, an empty one, or one too long | `title is missing: it is what the sidebar calls the app`, `title is 52 characters long: at most 40` |
 | `icon` is not written as an SF Symbol name | `icon "Not A Symbol" is not an SF Symbol name, such as globe or bubble.left.and.bubble.right` |
-| `rail` is not a boolean | `rail is true or false` |
+| `sidebar` is not a boolean | `sidebar is true or false` |
+| `sidebar` and its old name `rail` together | `sidebar is written twice: rail is its old name, so keep only sidebar` |
 | `order` out of range | `order is a whole number from 0 to 9999` |
-| a key the format does not have | `unknown key "color": an app takes format, name, title, summary, icon, rail, order, screen` |
+| a key the format does not have | `unknown key "color": an app takes format, name, title, summary, icon, sidebar, order, screen` |
 | no `screen`, or no `kind` | `screen is missing: write screen: {kind: web, url: https://example.com}`, `screen.kind is missing: web or board` |
 | a `kind` this CLI does not know | `screen.kind "native" is not one this CLI knows: web or board` |
 | a key of another kind | `unknown key "page": a web screen takes kind, url, profile` |
@@ -233,6 +239,7 @@ its list, so a package with apps needs no `requires.cli`.
       "title": "Chat",
       "summary": "",
       "icon": "bubble.left.and.bubble.right",
+      "sidebar": true,
       "rail": true,
       "order": 10,
       "origin": "config",
@@ -253,8 +260,9 @@ its list, so a package with apps needs no `requires.cli`.
 ```
 
 `id` is the app's name for one of your own and `<package>/<app>` for a
-package's. `icon` is `""` for an app that wrote none. `origin` is `config`, `release` or `local`. The apps are in
-rail order. Nothing is left for the reader to work out: a web screen
+package's. `icon` is `""` for an app that wrote none. `rail` repeats
+`sidebar` for a macOS app built before the key was renamed. `origin` is `config`, `release` or `local`. The apps are in
+sidebar order. Nothing is left for the reader to work out: a web screen
 always has its `profile`, and a board screen has its `page`, the `board`
 file behind it and, when the package ships one, the `default_board` the
 page starts as.

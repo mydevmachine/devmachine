@@ -55,7 +55,7 @@ func TestAppsAddWritesAWebAppWithAProfileOfItsOwn(t *testing.T) {
 name: chat
 title: Chat
 icon: bubble\.left\.and\.bubble\.right
-rail: true
+sidebar: true
 order: 10
 screen:
   kind: web
@@ -78,7 +78,7 @@ func TestAppsListIsWhatTheAppReads(t *testing.T) {
 	}
 	chat := catalog.Apps[0]
 	abs, _ := filepath.Abs(dir)
-	if chat.ID != "chat" || chat.Title != "chat" || chat.Icon != "" || chat.Rail || chat.Origin != "config" ||
+	if chat.ID != "chat" || chat.Title != "chat" || chat.Icon != "" || chat.Sidebar || chat.Rail || chat.Origin != "config" ||
 		chat.Trust != "local" || !chat.Available || chat.Screen.Kind != "web" || len(chat.Screen.Profile) != 36 ||
 		chat.Path != filepath.Join(abs, "apps", "chat.yml") {
 		t.Fatalf("got %+v", chat)
@@ -152,12 +152,12 @@ func TestAppsEditChangesOnlyWhatWasGivenAndKeepsTheLogin(t *testing.T) {
 		t.Fatal(err)
 	}
 	before := listApps(t, dir).Apps[0]
-	out, err := execute(t, "--config", dir, "apps", "edit", "chat", "--url", "https://talk.example.com", "--rail=false")
+	out, err := execute(t, "--config", dir, "apps", "edit", "chat", "--url", "https://talk.example.com", "--sidebar=false")
 	if err != nil || out != "updated chat: web https://talk.example.com\n" {
 		t.Fatalf("%v\n%s", err, out)
 	}
 	after := listApps(t, dir).Apps[0]
-	if after.Title != "Chat" || after.Rail || after.Screen.URL != "https://talk.example.com" ||
+	if after.Title != "Chat" || after.Sidebar || after.Screen.URL != "https://talk.example.com" ||
 		after.Screen.Profile != before.Screen.Profile {
 		t.Fatalf("got %+v", after)
 	}
@@ -192,6 +192,27 @@ func TestAppsEditWithAnEmptyIconGoesBackToTheAppsOwn(t *testing.T) {
 	body, _ := os.ReadFile(filepath.Join(dir, "apps", "chat.yml"))
 	if got := listApps(t, dir).Apps[0].Icon; got != "" || strings.Contains(string(body), "icon") {
 		t.Fatalf("got %q\n%s", got, body)
+	}
+}
+
+func TestAppsHelpSaysSidebarAndTheOldFlagStillWorks(t *testing.T) {
+	out, err := execute(t, "apps", "add", "--help")
+	if err != nil || !strings.Contains(out, "--sidebar") || strings.Contains(out, "rail") {
+		t.Fatalf("%v\n%s", err, out)
+	}
+	dir := widgetConfig(t)
+	if _, err := execute(t, "--config", dir, "apps", "add", "chat", "--url", "https://chat.example.com"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := execute(t, "--config", dir, "apps", "edit", "chat", "--rail=false"); err != nil {
+		t.Fatal(err)
+	}
+	body, _ := os.ReadFile(filepath.Join(dir, "apps", "chat.yml"))
+	if !strings.Contains(string(body), "sidebar: false") || strings.Contains(string(body), "rail") {
+		t.Fatalf("got\n%s", body)
+	}
+	if out, _ := execute(t, "--config", dir, "apps", "list"); !strings.Contains(out, "command palette  order 0") {
+		t.Fatalf("got\n%s", out)
 	}
 }
 
@@ -253,7 +274,7 @@ func TestAppsListShowsAPackagesAppsOnceThePackageIsInUse(t *testing.T) {
 		}
 	}
 	status, _ := catalog.Find("acme-desk/status")
-	if status.Rail || status.Screen.Page != "acme-desk-status" || filepath.Base(status.Screen.DefaultBoard) != "board.yml" {
+	if status.Sidebar || status.Screen.Page != "acme-desk-status" || filepath.Base(status.Screen.DefaultBoard) != "board.yml" {
 		t.Fatalf("got %+v", status)
 	}
 }
@@ -281,7 +302,7 @@ func TestAppsListKeepsGoingPastABrokenApp(t *testing.T) {
 	}
 	writeCommandFile(t, filepath.Join(dir, "apps", "broken.yml"), "format: 1\nname: broken\ntitle: Broken\n")
 	out, err := execute(t, "--config", dir, "apps", "list")
-	if err != nil || !strings.HasPrefix(out, "chat  (config)  chat\n  web https://chat.example.com  rail  order 0  available\n") ||
+	if err != nil || !strings.HasPrefix(out, "chat  (config)  chat\n  web https://chat.example.com  sidebar  order 0  available\n") ||
 		!strings.Contains(out, "problem: ") || !strings.Contains(out, "broken.yml: screen is missing") {
 		t.Fatalf("%v\n%s", err, out)
 	}

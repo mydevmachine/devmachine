@@ -288,7 +288,7 @@ not have to be added to a machine.
 
 ### `apps`
 
-A package can ship apps for the app's rail:
+A package can ship apps for the app's sidebar:
 
 ```yaml
 apps: apps
@@ -297,7 +297,7 @@ apps: apps
 The path is relative to the package root and cannot leave it. Each folder
 directly inside it that holds an `app.yml` is one app, named
 `<package>/<folder>`: a web page that stays logged in, or a board of
-widgets, with a place of its own on the rail. See
+widgets, with a place of its own in the sidebar. See
 [the app format](app-format.md).
 
 A CLI from before apps ignores `apps:`. That only keeps the apps out of

@@ -173,7 +173,7 @@ type Manifest struct {
 	// the app.
 	Themes string `yaml:"themes"`
 	// Apps is a package-relative folder whose direct children holding an
-	// app.yml are apps for the app's rail.
+	// app.yml are apps for the app's sidebar.
 	Apps    string   `yaml:"apps"`
 	Network *Network `yaml:"network"`
 

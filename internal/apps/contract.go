@@ -1,5 +1,5 @@
 // Package apps reads, checks and lists the apps the Devmachine app can show:
-// a named place that may sit on the rail and opens one full-page screen. An
+// a named place that may sit in the app's sidebar and opens one full-page screen. An
 // app is data only; nothing in it runs.
 package apps
 
@@ -84,11 +84,11 @@ func CurrentContract() Contract {
 		Fields: []Field{
 			{"format", "number", true, "", "the shape of this file; this CLI reads format 1"},
 			{"name", "string", true, "", "the app's name, which is its file or folder name"},
-			{"title", "string", true, "", "what the rail and the command palette call it"},
+			{"title", "string", true, "", "what the sidebar and the command palette call it"},
 			{"summary", "string", false, "", "one line saying what it is for"},
 			{"icon", "string", false, "", "an SF Symbol name; left out, the app finds its own: a web page's favicon, else a tile with its initials"},
-			{"rail", "boolean", false, "true", "whether it sits on the rail; off, it opens from the command palette"},
-			{"order", "number", false, "0", "its place among the apps on the rail, lowest first; a tie goes by title"},
+			{"sidebar", "boolean", false, "true", "whether it sits in the sidebar, the column of icons at the window's left edge; off, it opens from the command palette"},
+			{"order", "number", false, "0", "its place among the apps in the sidebar, lowest first; a tie goes by title"},
 			{"screen", "mapping", true, "", "the one screen it opens"},
 		},
 		Screens: []ScreenKind{

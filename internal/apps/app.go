@@ -49,7 +49,9 @@ type App struct {
 	Summary string
 	// Icon is an SF Symbol somebody picked, and "" when the app is left to
 	// find its own: a web page's favicon, else a tile with its initials.
-	Icon   string
+	Icon string
+	// Rail is the `sidebar` key: whether the app sits in the app's sidebar,
+	// the column of icons at the window's left edge.
 	Rail   bool
 	Order  int
 	Screen Screen
@@ -63,12 +65,16 @@ var (
 	iconPattern = regexp.MustCompile(IconPattern)
 	uuidPattern = regexp.MustCompile(`^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$`)
 
-	topLevel     = []string{"format", "name", "title", "summary", "icon", "rail", "order", "screen"}
+	topLevel     = []string{"format", "name", "title", "summary", "icon", "sidebar", "order", "screen"}
 	screenFields = map[string][]string{
 		KindWeb:   {"kind", "url", "profile"},
 		KindBoard: {"kind", "page"},
 	}
 )
+
+// oldSidebarKey is what `sidebar` was called before anybody had to read it:
+// a file written with it still reads, and is written back as `sidebar`.
+const oldSidebarKey = "rail"
 
 // ValidName says whether name can be an app's.
 func ValidName(name string) bool { return namePattern.MatchString(name) && len(name) <= NameMax }
@@ -99,7 +105,7 @@ func Parse(body []byte, path, name string) (App, []Problem) {
 		return app, []Problem{{Path: path, Message: "an app is a mapping: it starts with format: 1"}}
 	}
 	c := &checker{path: path}
-	fields := c.mapping(root.Content[0], topLevel, "an app takes "+strings.Join(topLevel, ", "))
+	fields := c.mapping(root.Content[0], append([]string{oldSidebarKey}, topLevel...), "an app takes "+strings.Join(topLevel, ", "))
 
 	c.format(fields["format"])
 	app.Name = c.name(fields["name"], name)
@@ -109,9 +115,16 @@ func Parse(body []byte, path, name string) (App, []Problem) {
 	}
 	app.Screen = c.screen(fields["screen"])
 	app.Icon = c.icon(fields["icon"])
-	if f := fields["rail"]; f.set {
-		if err := f.value.Decode(&app.Rail); err != nil || f.value.Tag != "!!bool" {
-			c.at(f.line, "rail is true or false")
+	for _, key := range []string{oldSidebarKey, "sidebar"} {
+		f := fields[key]
+		switch {
+		case !f.set:
+		case key == "sidebar" && fields[oldSidebarKey].set:
+			c.at(f.line, "sidebar is written twice: %s is its old name, so keep only sidebar", oldSidebarKey)
+		default:
+			if err := f.value.Decode(&app.Rail); err != nil || f.value.Tag != "!!bool" {
+				c.at(f.line, "%s is true or false", key)
+			}
 		}
 	}
 	app.Order = c.order(fields["order"])
@@ -188,14 +201,14 @@ func (c *checker) name(f field, want string) string {
 
 func (c *checker) title(f field) string {
 	if !f.set {
-		c.at(0, "title is missing: it is what the rail calls the app")
+		c.at(0, "title is missing: it is what the sidebar calls the app")
 		return ""
 	}
 	got, ok := c.text(f, "title")
 	switch {
 	case !ok:
 	case got == "":
-		c.at(f.line, "title is empty: it is what the rail calls the app")
+		c.at(f.line, "title is empty: it is what the sidebar calls the app")
 	case utf8.RuneCountInString(got) > TitleMax:
 		c.at(f.line, "title is %d characters long: at most %d", utf8.RuneCountInString(got), TitleMax)
 	}
@@ -359,7 +372,7 @@ func Encode(app App) ([]byte, error) {
 	if app.Icon != "" {
 		add(root, "icon", text(app.Icon))
 	}
-	add(root, "rail", boolean(app.Rail))
+	add(root, "sidebar", boolean(app.Rail))
 	add(root, "order", number(app.Order))
 	screen := &yaml.Node{Kind: yaml.MappingNode, Tag: "!!map"}
 	add(screen, "kind", text(app.Screen.Kind))

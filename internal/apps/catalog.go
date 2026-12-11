@@ -55,12 +55,15 @@ type ScreenEntry struct {
 
 // Entry is one app, as `apps list --format json` prints it.
 type Entry struct {
-	ID                string                 `json:"id"`
-	Package           string                 `json:"package"`
-	App               string                 `json:"app"`
-	Title             string                 `json:"title"`
-	Summary           string                 `json:"summary"`
-	Icon              string                 `json:"icon"`
+	ID      string `json:"id"`
+	Package string `json:"package"`
+	App     string `json:"app"`
+	Title   string `json:"title"`
+	Summary string `json:"summary"`
+	Icon    string `json:"icon"`
+	Sidebar bool   `json:"sidebar"`
+	// Rail is Sidebar under its old name, for an app built before the
+	// rename.
 	Rail              bool                   `json:"rail"`
 	Order             int                    `json:"order"`
 	Origin            string                 `json:"origin"`
@@ -159,7 +162,7 @@ func (c Catalog) Find(id string) (Entry, bool) {
 
 func entryFor(app App, id string) Entry {
 	return Entry{ID: id, App: app.Name, Title: app.Title, Summary: app.Summary, Icon: app.Icon,
-		Rail: app.Rail, Order: app.Order, Path: app.Path}
+		Sidebar: app.Rail, Rail: app.Rail, Order: app.Order, Path: app.Path}
 }
 
 // screenEntry resolves what the file leaves out: the profile of a web screen
