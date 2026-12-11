@@ -8,6 +8,32 @@ page](https://github.com/mydevmachine/devmachine/releases).
 
 To get the latest version, see [Upgrade](upgrade.md).
 
+## App v0.16.0 — 2026-12-11
+
+### Added
+
+- **Group the session list your way.** Settings → Appearance → "Group
+  sessions by" has three choices. Workspaces is the list as it was.
+  Machines puts each machine's workspaces under its name. Projects drops
+  the workspace headers: you make the groups, and the list is "All" (every
+  session in no project) and then each project. A session goes to a project
+  from its menu, local sessions too, and a whole workspace can go to one,
+  so its new sessions land there. Each row shows which workspace it is
+  from. The "+" on a project starts a session in the workspace you pick.
+- **Focus the list on the workspaces you are working in.** A workspace's
+  menu has "Focus on this workspace", and the list then shows only the
+  focused ones until you show the others again. The choice is kept.
+
+### Changed
+
+- **A preview is a tab** in the session's strip and takes the terminal's
+  place. "Show beside the terminal" (⇧⌘↩) puts it next to the terminal
+  instead, and the choice is kept.
+
+### Fixed
+
+- The fill under a tab you point at stays inside the rounded group.
+
 ## v0.21.0 — 2026-12-09
 
 ### Added
