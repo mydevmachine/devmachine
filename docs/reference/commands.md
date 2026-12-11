@@ -1025,13 +1025,13 @@ json`) prints the same as data.
 
 ```text
 devmachine apps list
-devmachine apps add <name> (--url <address> | --board) [--title t] [--summary s] [--icon symbol] [--rail=false] [--order n] [--page p]
-devmachine apps edit <name> [--title t] [--summary s] [--icon symbol] [--rail=true|false] [--order n] [--url address] [--page p]
+devmachine apps add <name> (--url <address> | --board) [--title t] [--summary s] [--icon symbol] [--sidebar=false] [--order n] [--page p]
+devmachine apps edit <name> [--title t] [--summary s] [--icon symbol] [--sidebar=true|false] [--order n] [--url address] [--page p]
 devmachine apps remove <name>
 devmachine apps schema [--json]
 ```
 
-The places the macOS app adds to its rail, after its own. Local only:
+The places the macOS app adds to its sidebar, after its own. Local only:
 these commands never connect to a machine. See [the app
 format](app-format.md).
 
@@ -1040,12 +1040,12 @@ page that fills the centre and stays logged in, under a profile of its
 own that the command makes. `--board` makes a board app: a page of Home
 with a place of its own, on the page named after the app unless `--page`
 says another; `widgets add --board home --page <page>` fills it. One of
-the two is required. `--title` is what the rail calls it, the name when
+the two is required. `--title` is what the sidebar calls it, the name when
 left out. `--icon` is an SF Symbol name; without it the app draws the
 site's favicon, or a tile with the title's initials. On `edit`,
-`--icon ""` goes back to that. `--rail=false` keeps it off the
-rail, to be opened from the command palette. `--order` sorts the apps on
-the rail, lowest first.
+`--icon ""` goes back to that. `--sidebar=false` keeps it out of the
+sidebar, to be opened from the command palette. `--order` sorts the apps in
+the sidebar, lowest first.
 
 `apps edit` changes only the flags given, and writes the file again in
 the format's own key order, so a comment written by hand in it is lost. A
@@ -1060,13 +1060,13 @@ repository, as `chore(config): add app <name>`, `update app` or `remove
 app`.
 
 `apps list` shows your own apps and those of the pinned packages release
-and your own packages, in rail order:
+and your own packages, in sidebar order:
 
 ```text
 chat  (config)  Chat
-  web https://chat.example.com  rail  order 10  available
+  web https://chat.example.com  sidebar  order 10  available
 acme-desk/console  (release v0.20.0)  Console
-  web https://console.example.com  rail  order 20  unavailable: add the package: devmachine packages add acme-desk --machine <name>
+  web https://console.example.com  sidebar  order 20  unavailable: add the package: devmachine packages add acme-desk --machine <name>
 ```
 
 In parentheses is where it came from: `config` for your own, `release`

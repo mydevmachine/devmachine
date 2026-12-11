@@ -11,7 +11,7 @@ const webApp = `format: 1
 name: chat
 title: Chat
 icon: bubble.left.and.bubble.right
-rail: true
+sidebar: true
 order: 10
 screen:
   kind: web
@@ -55,15 +55,17 @@ func TestParseSaysWhatIsWrongAndWhere(t *testing.T) {
 	cases := map[string]struct{ body, want string }{
 		"format":   {strings.Replace(webApp, "format: 1", "format: 2", 1), "apps/chat.yml:1: format 2 is not one this CLI reads: it reads format 1"},
 		"name":     {strings.Replace(webApp, "name: chat", "name: talk", 1), `apps/chat.yml:2: name "talk" does not match where the app lives: it is "chat" there`},
-		"title":    {strings.Replace(webApp, "title: Chat", "title: ''", 1), "apps/chat.yml:3: title is empty: it is what the rail calls the app"},
+		"title":    {strings.Replace(webApp, "title: Chat", "title: ''", 1), "apps/chat.yml:3: title is empty: it is what the sidebar calls the app"},
 		"icon":     {strings.Replace(webApp, "icon: bubble.left.and.bubble.right", "icon: Not A Symbol", 1), `apps/chat.yml:4: icon "Not A Symbol" is not an SF Symbol name, such as globe or bubble.left.and.bubble.right`},
-		"rail":     {strings.Replace(webApp, "rail: true", "rail: sometimes", 1), "apps/chat.yml:5: rail is true or false"},
+		"sidebar":  {strings.Replace(webApp, "sidebar: true", "sidebar: sometimes", 1), "apps/chat.yml:5: sidebar is true or false"},
+		"oldkey":   {strings.Replace(webApp, "sidebar: true", "rail: sometimes", 1), "apps/chat.yml:5: rail is true or false"},
+		"twice":    {strings.Replace(webApp, "sidebar: true\n", "sidebar: true\nrail: false\n", 1), "apps/chat.yml:5: sidebar is written twice: rail is its old name, so keep only sidebar"},
 		"order":    {strings.Replace(webApp, "order: 10", "order: -1", 1), "apps/chat.yml:6: order is a whole number from 0 to 9999"},
 		"kind":     {strings.Replace(webApp, "kind: web", "kind: native", 1), `apps/chat.yml:7: screen.kind "native" is not one this CLI knows: web or board`},
 		"scheme":   {strings.Replace(webApp, "https://chat.example.com", "file:///etc/passwd", 1), `apps/chat.yml:9: screen.url "file:///etc/passwd" must start with https:// or http://`},
 		"password": {strings.Replace(webApp, "https://chat.example.com", "https://alice:secret@chat.example.com", 1), `apps/chat.yml:9: screen.url "https://alice:secret@chat.example.com" must not carry a user or a password`},
 		"profile":  {strings.Replace(webApp, "0b9d6a1e-6f0c-4c58-9d5e-2f1a7c3b4d5e", "mine", 1), "apps/chat.yml:10: screen.profile \"mine\" is not a lower case UUID: `devmachine apps add` writes one"},
-		"unknown":  {webApp + "color: red\n", `apps/chat.yml:11: unknown key "color": an app takes format, name, title, summary, icon, rail, order, screen`},
+		"unknown":  {webApp + "color: red\n", `apps/chat.yml:11: unknown key "color": an app takes format, name, title, summary, icon, sidebar, order, screen`},
 		"mixed":    {strings.Replace(webApp, "  profile:", "  page: chat\n  profile:", 1), `apps/chat.yml:10: unknown key "page": a web screen takes kind, url, profile`},
 		"page":     {"format: 1\nname: chat\ntitle: Chat\nscreen:\n  kind: board\n  page: home\n", `apps/chat.yml:6: screen.page "home": use lower case letters, digits and dashes, at most 32, and not "home"`},
 		"noscreen": {"format: 1\nname: chat\ntitle: Chat\n", "apps/chat.yml: screen is missing: write screen: {kind: web, url: https://example.com}"},
@@ -107,6 +109,18 @@ func TestAnEmptyIconWrittenByHandMeansTheAppsOwn(t *testing.T) {
 	app, problems := Parse([]byte(strings.Replace(webApp, "icon: bubble.left.and.bubble.right", `icon: ""`, 1)), "apps/chat.yml", "chat")
 	if len(problems) != 0 || app.Icon != "" {
 		t.Fatalf("%v %+v", problems, app)
+	}
+}
+
+func TestAnAppWrittenWithTheOldRailKeyStillReadsAndIsWrittenBackAsSidebar(t *testing.T) {
+	old := strings.Replace(webApp, "sidebar: true", "rail: false", 1)
+	app, problems := Parse([]byte(old), "apps/chat.yml", "chat")
+	if len(problems) != 0 || app.Rail {
+		t.Fatalf("%v %+v", problems, app)
+	}
+	body, err := Encode(app)
+	if err != nil || string(body) != strings.Replace(webApp, "sidebar: true", "sidebar: false", 1) {
+		t.Fatalf("%v\n%s", err, body)
 	}
 }
 
@@ -208,7 +222,7 @@ func TestLoadAllSaysWhenTheFolderHoldsNoApp(t *testing.T) {
 	}
 }
 
-func TestResolveListsYourAppsAndAPackagesInRailOrder(t *testing.T) {
+func TestResolveListsYourAppsAndAPackagesInSidebarOrder(t *testing.T) {
 	config := t.TempDir()
 	chat, _ := Parse([]byte(webApp), Path(config, "chat"), "chat")
 	if err := Write(config, chat); err != nil {
@@ -259,7 +273,7 @@ func TestResolveWithNoAppsFolderIsEmptyNotAProblem(t *testing.T) {
 
 func TestTheReferenceNamesEveryKeyAndKind(t *testing.T) {
 	text := ReferenceTables()
-	for _, want := range []string{"`format`", "`name`", "`title`", "`icon`", "`rail`", "`order`", "`screen`",
+	for _, want := range []string{"`format`", "`name`", "`title`", "`icon`", "`sidebar`", "`order`", "`screen`",
 		"`screen.kind: web`", "`url`", "`profile`", "`screen.kind: board`", "`page`"} {
 		if !strings.Contains(text, want) {
 			t.Errorf("the reference does not name %s", want)

@@ -1,5 +1,5 @@
 format: 1
 name: acme-desk
 scope: machine
-summary: The Acme console and a status board, as apps on the rail.
+summary: The Acme console and a status board, as apps in the sidebar.
 apps: apps
