@@ -1,0 +1,71 @@
+SURFACE.txt
+  s_b7f9e2e780479f::t_b956735b2cfb59 5,9
+docs/guides/build-an-app.md
+  s_b7f9e2e780479f::t_dfe0432a01d395 1-153
+docs/guides/index.md
+  s_b7f9e2e780479f::t_2dd31f08142a0d 115-116
+docs/index.md
+  s_b7f9e2e780479f::t_887a3b9dbb50b1 237-238
+docs/reference/app-format.md
+  s_b7f9e2e780479f::t_78830fb2711361 6-9,131,151-157,192-473,504-506
+docs/reference/commands.md
+  s_b7f9e2e780479f::t_e2a5c9c393c314 1032-1033,1083-1123
+internal/apps/app.go
+  s_b7f9e2e780479f::t_69c95fed3af6ac 42-50,79,256,265-269,273,275,291-298,400-404,411-413
+internal/apps/app_test.go
+  s_b7f9e2e780479f::t_90e87a06e50e49 64,69
+internal/apps/catalog.go
+  s_b7f9e2e780479f::t_0efb7dcc256fad 54-59,184-190
+internal/apps/contract.go
+  s_b7f9e2e780479f::t_fe8d88a1ed807c 6-7,74-75,106,108,115-121,125
+internal/apps/reference.go
+  s_b7f9e2e780479f::t_17dc18c7a90865 49-86
+internal/apps/testdata/apps-list.json
+  s_b7f9e2e780479f::t_4e2b28e8f55b48 45-46,68-69,91-92
+internal/apps/testdata/packages/acme-hub/apps/hub/app.yml
+  s_b7f9e2e780479f::t_f850fdd1a802ef 1-123
+internal/apps/testdata/packages/acme-hub/bin/hub
+  s_b7f9e2e780479f::t_4971c6475ac63d 1-114
+internal/apps/testdata/packages/acme-hub/package.yml
+  s_b7f9e2e780479f::t_582191beb22b5a 1-7
+internal/apps/testdata/packages/acme-hub/tasks/main.yml
+  s_b7f9e2e780479f::t_e8005f8d7afdc4 1-2
+internal/apps/views.go
+  s_b7f9e2e780479f::t_ee075e6f74a4c0 1-810
+internal/apps/views_contract.go
+  s_b7f9e2e780479f::t_1c287e0142e46c 1-126
+internal/apps/views_run.go
+  s_b7f9e2e780479f::t_70e61b37edb631 1-235
+internal/apps/views_test.go
+  s_b7f9e2e780479f::t_bf8a929ad70d6c 1-199
+internal/commands/apps.go
+  s_b7f9e2e780479f::t_ce9ebecc950bd9 37-38,94-96,110,114,129,151-157
+internal/commands/apps_test.go
+  s_b7f9e2e780479f::t_21ebbcfd411ab3 334
+internal/commands/apps_views.go
+  s_b7f9e2e780479f::t_0fb7fca873e7b0 1-233
+internal/commands/apps_views_test.go
+  s_b7f9e2e780479f::t_a54fbe6f2a4984 1-169
+internal/dns/external.go
+  s_b7f9e2e780479f::t_5d8812f6273044 247-273
+internal/packages/apps_test.go
+  s_b7f9e2e780479f::t_f67f5d61c496c9 63-96
+internal/packages/validate.go
+  s_b7f9e2e780479f::t_8c485f6377e2c2 132,318-352
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "f86089d89702a8e88f6627c8b1980ea773cebeb8",
+  "prompts": {},
+  "sessions": {
+    "s_b7f9e2e780479f": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "07a44eab-1b2c-4d1c-b84c-95d0310ae1e5",
+        "model": "claude-fable-5-2"
+      },
+      "human_author": "Djalma Araujo <djalma@nossomos.cc>"
+    }
+  }
+}
