@@ -1,0 +1,65 @@
+SURFACE.txt
+  s_b7f9e2e780479f::t_be4b278be8b275 3-8
+docs/index.md
+  s_b7f9e2e780479f::t_666e545a1ed079 237-238
+docs/reference/app-format.md
+  s_b7f9e2e780479f::t_02f9b79fec6f88 1-260
+docs/reference/commands.md
+  s_b7f9e2e780479f::t_28aa9637c3e895 1024-1081
+docs/reference/package-format.md
+  s_b7f9e2e780479f::t_4639180862cca7 289-307,461-463
+internal/apps/app.go
+  s_b7f9e2e780479f::t_90c41be0293d88 1-423
+internal/apps/app_test.go
+  s_b7f9e2e780479f::t_87039102ae12e2 1-249
+internal/apps/catalog.go
+  s_b7f9e2e780479f::t_187ade6981b768 1-184
+internal/apps/contract.go
+  s_b7f9e2e780479f::t_ed01bd9ac7897e 1-113
+internal/apps/discover.go
+  s_b7f9e2e780479f::t_ff03b9e08f4ad2 1-138
+internal/apps/reference.go
+  s_b7f9e2e780479f::t_1fd86150a160de 1-50
+internal/apps/testdata/apps-list.json
+  s_b7f9e2e780479f::t_ab8fbda9f2df52 1-76
+internal/apps/testdata/packages/acme-desk/apps/console/app.yml
+  s_b7f9e2e780479f::t_aaa77d5e8f0593 1-9
+internal/apps/testdata/packages/acme-desk/apps/status/app.yml
+  s_b7f9e2e780479f::t_3e4222f5f2da19 1-7
+internal/apps/testdata/packages/acme-desk/apps/status/board.yml
+  s_b7f9e2e780479f::t_7a403dd2269481 1-10
+internal/apps/testdata/packages/acme-desk/package.yml
+  s_b7f9e2e780479f::t_39d760082f76ba 1-5
+internal/apps/testdata/packages/acme-desk/tasks/main.yml
+  s_b7f9e2e780479f::t_c951b09bff2ecc 1-2
+internal/commands/apps.go
+  s_b7f9e2e780479f::t_8fad1c5a25cb89 1-404
+internal/commands/apps_test.go
+  s_b7f9e2e780479f::t_0ddc27e60ff807 1-346
+internal/commands/root.go
+  s_b7f9e2e780479f::t_950d3f4aa7d184 159
+internal/packages/apps_test.go
+  s_b7f9e2e780479f::t_71496a5076226e 1-62
+internal/packages/manifest.go
+  s_b7f9e2e780479f::t_157aa215aed287 174-177,283-291
+internal/packages/skeleton.go
+  s_b7f9e2e780479f::t_8b72e543512d5e 46
+internal/packages/validate.go
+  s_b7f9e2e780479f::t_6364c031b0bbf4 15,131,293-316
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "6254c2cc810ea9752d0a876884cc3481cddb911c",
+  "prompts": {},
+  "sessions": {
+    "s_b7f9e2e780479f": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "07a44eab-1b2c-4d1c-b84c-95d0310ae1e5",
+        "model": "claude-fable-5-2"
+      },
+      "human_author": "Djalma Araujo <djalma@nossomos.cc>"
+    }
+  }
+}
