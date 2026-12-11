@@ -641,6 +641,7 @@ func (c *viewChecker) form(v *Views, key, name string, form ViewForm) {
 	}
 	if form.Submit.Title == "" {
 		form.Submit.Title = "Save"
+		v.Forms[name] = form
 	}
 	c.action(v, key+".submit", form.Submit, secrets)
 }
@@ -760,7 +761,7 @@ func (c *viewChecker) run(key, run string, secrets map[string]bool) {
 
 func (c *viewChecker) text(key, text string) {
 	for _, name := range Placeholders(text) {
-		if !viewField.MatchString(name) {
+		if !viewField.MatchString(name) || IsNamespace(name) {
 			c.at(key, "{%s} is not a field: write {name}, or {form.name} for a field of the form", name)
 		}
 	}
