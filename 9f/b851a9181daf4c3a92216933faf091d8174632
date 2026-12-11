@@ -1,0 +1,31 @@
+SURFACE.txt
+  s_b7f9e2e780479f::t_0aecf0f0eb87ee 24
+docs/how-it-works/connectors.md
+  s_b7f9e2e780479f::t_2756e4edccacad 25-29
+docs/reference/commands.md
+  s_b7f9e2e780479f::t_6308c43ca0f1d6 1440,1466-1467,1511-1525,1553-1560
+internal/commands/connectors.go
+  s_b7f9e2e780479f::t_5a6af9245f0be9 240,279-285,331-333,342-353,382-384
+internal/commands/connectors_connections.go
+  s_b7f9e2e780479f::t_95f4efeacb3b3a 205-270
+internal/commands/connectors_groups.go
+  s_b7f9e2e780479f::t_b3ee4821eb76b9 37,46,60-62,72-74,81-84,127,137-141,160,163-169,172-173,181,183,186-191,193-199,207,219-220
+internal/commands/connectors_test.go
+  s_b7f9e2e780479f::t_8613de65b82b71 466-547
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "9fb851a9181daf4c3a92216933faf091d8174632",
+  "prompts": {},
+  "sessions": {
+    "s_b7f9e2e780479f": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "07a44eab-1b2c-4d1c-b84c-95d0310ae1e5",
+        "model": "claude-fable-5-2"
+      },
+      "human_author": "Djalma Araujo <djalma@nossomos.cc>"
+    }
+  }
+}
