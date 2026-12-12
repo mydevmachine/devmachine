@@ -1,0 +1,39 @@
+docs/reference/app-format.md
+  s_b7f9e2e780479f::t_d14955f234f9e5 320-365,413,509,529-530
+docs/reference/commands.md
+  s_b7f9e2e780479f::t_b614b7a6c87aa0 1097-1100
+internal/apps/testdata/packages/acme-hub/apps/hub/app.yml
+  s_b7f9e2e780479f::t_442f49a5632e6a 9-12,23
+internal/apps/testdata/packages/acme-hub/bin/hub
+  s_b7f9e2e780479f::t_beb44b96535676 19-21,50-66,68-69,79,96-97,109-110
+internal/apps/views.go
+  s_b7f9e2e780479f::t_7525e82ff36dba 76-78,548,653-676
+internal/apps/views_contract.go
+  s_b7f9e2e780479f::t_07493250295655 63,127-128,130
+internal/apps/views_run.go
+  s_b7f9e2e780479f::t_34af387cf991e9 19-24,64-67,82,229-233,273-288,291,294,298,302-312,314
+internal/apps/views_run_test.go
+  s_b7f9e2e780479f::t_3d99ebeb12c366 109-135
+internal/apps/views_test.go
+  s_b7f9e2e780479f::t_0ef88daa51d849 30,95,106-108
+internal/commands/apps_views.go
+  s_b7f9e2e780479f::t_ac01d88b4c21dd 30-31,191,195
+internal/commands/apps_views_test.go
+  s_b7f9e2e780479f::t_27eb35553d8263 76,79,82-86,97,188
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "ab70068f34f79d969c9e24c7fc015b7601e74593",
+  "prompts": {},
+  "sessions": {
+    "s_b7f9e2e780479f": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "07a44eab-1b2c-4d1c-b84c-95d0310ae1e5",
+        "model": "claude-fable-5-2"
+      },
+      "human_author": "Djalma Araujo <djalma@nossomos.cc>"
+    }
+  }
+}
