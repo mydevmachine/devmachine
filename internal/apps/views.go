@@ -73,6 +73,9 @@ type ViewTab struct {
 	Source  string       `yaml:"source" json:"source"`
 	Search  bool         `yaml:"search" json:"search,omitempty"`
 	Filters []ViewFilter `yaml:"filters" json:"filters,omitempty"`
+	// PageSize makes the list ask its source for a page at a time: the
+	// source's command takes {list.page} and {list.limit}, or {list.cursor}.
+	PageSize int `yaml:"page_size" json:"page_size,omitempty"`
 	// Group is the field whose value puts a row under a heading.
 	Group string   `yaml:"group" json:"group,omitempty"`
 	Row   *ViewRow `yaml:"row" json:"row,omitempty"`
@@ -542,6 +545,7 @@ func (c *viewChecker) check(v *Views) {
 			if tab.Group != "" {
 				c.field(key+".group", tab.Group)
 			}
+			c.paging(v, key, tab)
 			if tab.Open != "" {
 				if _, ok := v.Details[tab.Open]; !ok {
 					c.at(key+".open", "%q is not a detail panel: the details are %s", tab.Open, namesOf(v.Details))
@@ -644,6 +648,30 @@ func (c *viewChecker) form(v *Views, key, name string, form ViewForm) {
 		v.Forms[name] = form
 	}
 	c.action(v, key+".submit", form.Submit, secrets)
+}
+
+// ViewPageMax is the most rows a list asks its source for at once.
+const ViewPageMax = 500
+
+// paging checks a list that reads a page at a time: the size, and that its
+// source's command takes what says which page is wanted.
+func (c *viewChecker) paging(v *Views, key string, tab ViewTab) {
+	if _, known := v.Sources[tab.Source]; !known {
+		return
+	}
+	run := v.Sources[tab.Source].Run
+	pages := strings.Contains(run, "{list.page}") || strings.Contains(run, "{list.cursor}")
+	switch {
+	case tab.PageSize < 0 || tab.PageSize > ViewPageMax:
+		c.at(key+".page_size", "it is a number of rows from 1 to %d", ViewPageMax)
+	case tab.PageSize > 0 && !pages:
+		c.at(key+".page_size", "the source %q does not ask for a page: its run takes {list.page} and {list.limit}, or {list.cursor}", tab.Source)
+	case tab.PageSize == 0 && pages:
+		c.at(key+".page_size", "the source %q asks for a page, so the list says how many rows one holds: page_size: 50", tab.Source)
+	}
+	if tab.PageSize > 0 && v.Sources[tab.Source].Items == "" {
+		c.at(key+".page_size", "a source read a page at a time prints an object, so it names the key of its list: items: items")
+	}
 }
 
 func (c *viewChecker) input(key string, input ViewInput) {

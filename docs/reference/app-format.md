@@ -317,6 +317,52 @@ pressed.
 as one control, and each option may carry its own `when`, so one filter can
 say Installed, Catalog and Custom though those are two fields.
 
+**A long list is read a page at a time.** A list that holds thousands of
+rows should not print them all, nor be searched on your computer. Give the
+tab a `page_size`, and let the source's command take what the list is
+asking for:
+
+```yaml
+sources:
+  connectors:
+    run: "connectors --search={list.search} --installed={filter.installed} --page={list.page} --limit={list.limit}"
+    items: items
+tabs:
+  - id: connectors
+    source: connectors
+    search: true
+    page_size: 50
+```
+
+`{list.search}` is the text typed, `{filter.<field>}` the value chosen in
+that filter (empty for all), `{list.page}` the page counted from 1 and
+`{list.limit}` the rows of one page; `{list.cursor}` is the `next` of the
+answer before, for a source that pages by cursor. Write an option and its
+value as one word, as above: an empty value then stays in its place. The
+source answers with an object:
+
+```json
+{"items": [{"id": "mail"}], "total": 3486, "more": true}
+```
+
+`total` is how many rows there are in all, shown above the list. `more`
+(or a non-empty `next`) says another page follows; with neither, a page
+shorter than the limit is the last. The app asks for the next page when the
+last row comes on screen, waits a quarter of a second after the last key
+before it searches, and drops the answer to a search nobody is waiting for
+any more. A source that takes `{list.search}`, or a `{filter.<field>}`,
+does that narrowing itself, and the app does not do it again; a filter
+whose options carry a `when` is still the app's, over the rows it has. A
+tab with none of this is read whole and searched on your computer, as
+before.
+
+**An action can change one row.** Reading a long list again after every
+button is slow. An action's command may answer with the row as it is now,
+`{"ok": true, "item": {...}}`: the list replaces the row with the same
+`id` in place, and an open detail panel of that row follows. `"removed":
+"<id>"` drops a row. Nothing is read again unless the answer also names
+sources in `refresh`.
+
 **A secret never goes in an argument.** A form's values travel to the
 command on its input, as JSON, never on its command line: an argument can
 be read by every account on the machine while the command runs.
@@ -364,6 +410,7 @@ A list of a source's items, or the fields of one item.
 | `source` | string | yes | — | the source it draws |
 | `search` | boolean | no | false | list: a field that narrows the rows by their text |
 | `filters` | list | no | — | list: {field, title, style, options, default}; a row shows when its field is the chosen value, or when the chosen option's own `when` holds. style is menu or segmented |
+| `page_size` | number | no | — | list: the rows of one page, up to 500; the list then asks its source for a page at a time, and for the next when the last row comes on screen. The source's run takes {list.page} and {list.limit}, or {list.cursor}, and names its `items` |
 | `group` | string | no | — | list: the field whose value puts a row under a heading |
 | `row` | mapping | no | — | list: {title, detail, icon, badges} |
 | `open` | string | no | — | list: the detail panel a press on a row opens |
@@ -459,7 +506,7 @@ A `when` is one of: `field == value`, `field != value`, `field in [a, b]`. There
 
 #### What a command reads and prints
 
-A source prints JSON: a list of objects, or an object holding the list under `items`. Every item has an `id`. A detail's source prints one object.
+A source prints JSON: a list of objects, or an object holding the list under `items`. Every item has an `id`. A detail's source prints one object. A list's source may take what the list is asking for: {list.search} is the text typed, {filter.<field>} the value chosen in that filter (empty for all), {list.page} the page counted from 1, {list.limit} the rows of one page and {list.cursor} the `next` of the answer before. A source that takes {list.search} or a {filter.<field>} does that narrowing itself, and the app does not do it again. Beside its list such a source may print `total`, how many rows there are in all, and `more` (true or false) or `next` (a cursor, empty at the end) to say whether another page follows; with neither, a page shorter than the limit is the last. Write an option and its value as one word, --search={list.search}, so an empty value does not move the next argument into its place.
 
 A command run by an action reads one JSON object on its input:
 
@@ -479,6 +526,8 @@ and prints one JSON object:
 | `refresh` | list | no | — | sources to read again; left out, the ones on screen |
 | `result` | object | no | — | shown once in a panel: {title, note, fields: [{title, value, copy, secret}]} |
 | `url` | string | no | — | an address the app opens in the browser |
+| `item` | object | no | — | one row as it is now: the list replaces the row with the same id in place, and reads nothing again unless `refresh` names a source |
+| `removed` | string | no | — | the id of a row that is gone: the list drops it in place |
 
 A command's whole answer is one line of JSON on its output. What it writes
 to its error output is shown only when it printed no JSON, as the reason it

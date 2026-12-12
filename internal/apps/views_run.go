@@ -16,6 +16,12 @@ type ViewContext struct {
 	// {field} then reads it, and {item.field} still reads the row the form
 	// was opened on.
 	Pick map[string]any `json:"pick,omitempty"`
+	// List is what a list asks its source for: `search`, the text typed;
+	// `page`, counted from 1; `limit`, the rows of one page; `cursor`, the
+	// `next` of the answer before. Filter is the value chosen in each filter,
+	// by its field.
+	List   map[string]any `json:"list,omitempty"`
+	Filter map[string]any `json:"filter,omitempty"`
 }
 
 // ParseViewContext reads the context the app sends on a command's input.
@@ -55,6 +61,10 @@ func (c ViewContext) Lookup(name string) string {
 		at, parts = c.Item, parts[1:]
 	case parts[0] == "pick" && len(parts) > 1:
 		at, parts = c.Pick, parts[1:]
+	case parts[0] == "list" && len(parts) > 1:
+		at, parts = c.List, parts[1:]
+	case parts[0] == "filter" && len(parts) > 1:
+		at, parts = c.Filter, parts[1:]
 	}
 	for _, part := range parts {
 		object, ok := at.(map[string]any)
@@ -69,7 +79,7 @@ func (c ViewContext) Lookup(name string) string {
 // IsNamespace says whether name is one of the prefixes alone, with no field
 // after it.
 func IsNamespace(name string) bool {
-	return name == "form" || name == "item" || name == "pick" || name == "step"
+	return name == "form" || name == "item" || name == "pick" || name == "step" || name == "list" || name == "filter"
 }
 
 // TextOf is a JSON value as a screen shows and compares it.
@@ -216,6 +226,11 @@ type ViewResult struct {
 	Refresh []string          `json:"refresh,omitempty"`
 	Result  *ViewShown        `json:"result,omitempty"`
 	URL     string            `json:"url,omitempty"`
+	// Item is one row as it is now: the list replaces the row with the same
+	// id in place, and reads nothing again unless Refresh names a source.
+	Item map[string]any `json:"item,omitempty"`
+	// Removed is the id of a row that is gone: the list drops it in place.
+	Removed string `json:"removed,omitempty"`
 }
 
 // ViewShown is output shown once, in a panel: a new key, an address.
@@ -255,20 +270,46 @@ func ParseViewResult(stdout, stderr string, runErr error) ViewResult {
 // SourceItems is what a source printed, as the screen draws it: the list
 // under `items` when one is named, the JSON as it is otherwise.
 func SourceItems(source ViewSource, stdout string) (any, error) {
+	data, _, err := SourcePage(source, stdout)
+	return data, err
+}
+
+// ViewPage is what a source read a page at a time says beside its rows:
+// how many there are in all, and whether, or from where, there are more.
+type ViewPage struct {
+	Total *int   `json:"total,omitempty"`
+	More  *bool  `json:"more,omitempty"`
+	Next  string `json:"next,omitempty"`
+}
+
+// SourcePage is SourceItems with what the source's object says about pages:
+// `total`, `more` and `next`, each left out when the source does not say.
+func SourcePage(source ViewSource, stdout string) (any, ViewPage, error) {
+	var page ViewPage
 	var data any
 	if err := json.Unmarshal([]byte(strings.TrimSpace(stdout)), &data); err != nil {
-		return nil, fmt.Errorf("the source printed something that is not JSON")
+		return nil, page, fmt.Errorf("the source printed something that is not JSON")
 	}
 	if source.Items == "" {
-		return data, nil
+		return data, page, nil
 	}
 	object, ok := data.(map[string]any)
 	if !ok {
-		return nil, fmt.Errorf("the source printed no object to read %q from", source.Items)
+		return nil, page, fmt.Errorf("the source printed no object to read %q from", source.Items)
 	}
 	list, ok := object[source.Items].([]any)
 	if !ok {
-		return nil, fmt.Errorf("the source printed no list under %q", source.Items)
+		return nil, page, fmt.Errorf("the source printed no list under %q", source.Items)
 	}
-	return list, nil
+	if total, ok := object["total"].(float64); ok && total >= 0 {
+		n := int(total)
+		page.Total = &n
+	}
+	if more, ok := object["more"].(bool); ok {
+		page.More = &more
+	}
+	if next, ok := object["next"].(string); ok {
+		page.Next = next
+	}
+	return list, page, nil
 }

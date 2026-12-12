@@ -27,7 +27,7 @@ func hubApp(t *testing.T) App {
 
 func TestTheExampleScreenReadsWithEveryPart(t *testing.T) {
 	views := hubApp(t).Screen.Views
-	if views == nil || len(views.Tabs) != 3 || len(views.Sources) != 5 || len(views.Details) != 1 || len(views.Forms) != 4 {
+	if views == nil || len(views.Tabs) != 3 || views.Tabs[0].PageSize != 20 || len(views.Sources) != 5 || len(views.Details) != 1 || len(views.Forms) != 4 {
 		t.Fatalf("got %+v", views)
 	}
 	connectors := views.Tabs[0]
@@ -92,7 +92,7 @@ func TestAViewsScreenSaysWhatIsWrongAtItsKeyAndLine(t *testing.T) {
 		change func(string) string
 		want   string
 	}{
-		"unknown key":   {swap("      search: true\n      group: category", "      serach: true\n      group: category"), "19: screen.tabs[0].serach: unknown key: it takes id, title, badge, view, source, search, filters, group, row, open, empty, fields, actions"},
+		"unknown key":   {swap("      search: true\n      page_size: 20", "      serach: true\n      page_size: 20"), "screen.tabs[0].serach: unknown key: it takes id, title, badge, view, source, search, filters, page_size, group, row, open, empty, fields, actions"},
 		"view":          {swap("      view: list\n      source: connectors", "      view: table\n      source: connectors"), `screen.tabs[0].view: "table" is not a view: list or detail`},
 		"source":        {swap("      source: connectors\n      search", "      source: conectors\n      search"), `screen.tabs[0].source: "conectors" is not a source: the sources are connector, connector-fields, connectors, keys, setup`},
 		"open":          {swap("      open: connector\n", "      open: conector\n"), `screen.tabs[0].open: "conector" is not a detail panel: the details are connector`},
@@ -103,6 +103,9 @@ func TestAViewsScreenSaysWhatIsWrongAtItsKeyAndLine(t *testing.T) {
 		"field type":    {swap("{id: endpoint, title: Endpoint, type: url,", "{id: endpoint, title: Endpoint, type: link,"), `screen.forms.configure.steps[0].fields[1].type: "link" is not a field type: text, secret, select, multi-select, toggle, url, textarea`},
 		"secret in arg": {swap(`run: "configure {id}"}`, `run: "configure {id} {form.token}"}`), "screen.forms.configure.submit.run: {form.token} is a secret field: its value goes to the command on its input, never in an argument"},
 		"placeholder":   {swap("title: \"{name}\"\n        detail: \"{description}\"", "title: \"{name + 1}\"\n        detail: \"{description}\""), "screen.tabs[0].row.title: {name + 1} is not a field: write {name}, or {form.name} for a field of the form"},
+		"page size":     {swap("page_size: 20", "page_size: 900"), "screen.tabs[0].page_size: it is a number of rows from 1 to 500"},
+		"no page":       {swap("      page_size: 20\n", ""), `screen.tabs[0].page_size: the source "connectors" asks for a page, so the list says how many rows one holds: page_size: 50`},
+		"not paged":     {swap("      row: {title: \"{label}\"", "      page_size: 10\n      row: {title: \"{label}\""), `screen.tabs[1].page_size: the source "keys" does not ask for a page: its run takes {list.page} and {list.limit}, or {list.cursor}`},
 		"every":         {swap("every: 60s", "every: 1s"), "screen.sources.connectors.every: 1s is below the floor of 5s"},
 		"step":          {swap("          fields_from: connector-fields", "          fields_from: connector-fields\n          note: and a note"), "screen.forms.connect.steps[1]: a step is a pick, fields or a note: write one of pick, fields, fields_from and note"},
 		"await":         {swap(`until: "status == connected", `, ""), `screen.forms.connect.submit.await.until: await stops when a condition holds: until: "status == connected"`},

@@ -1094,7 +1094,10 @@ there is nothing to send.
 printed. When the command fails it prints
 `{"ok": false, "message": "..."}` and still succeeds, so a reader handles a
 failure the way it handles data. A `{field}` in the source's command is
-read from `item`.
+read from `item`. A list that reads a page at a time sends
+`{"list": {"search", "page", "limit", "cursor"}, "filter": {<field>: <value>}}`
+too, and the answer then carries `total`, `more` and `next` when the source
+printed them.
 
 ```text
 $ devmachine apps data acme-hub/hub connectors

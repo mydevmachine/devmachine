@@ -60,6 +60,7 @@ func viewsContract() ViewsContract {
 				{"source", "string", true, "", "the source it draws"},
 				{"search", "boolean", false, "false", "list: a field that narrows the rows by their text"},
 				{"filters", "list", false, "", "list: {field, title, style, options, default}; a row shows when its field is the chosen value, or when the chosen option's own `when` holds. style is menu or segmented"},
+				{"page_size", "number", false, "", "list: the rows of one page, up to 500; the list then asks its source for a page at a time, and for the next when the last row comes on screen. The source's run takes {list.page} and {list.limit}, or {list.cursor}, and names its `items`"},
 				{"group", "string", false, "", "list: the field whose value puts a row under a heading"},
 				{"row", "mapping", false, "", "list: {title, detail, icon, badges}"},
 				{"open", "string", false, "", "list: the detail panel a press on a row opens"},
@@ -123,7 +124,9 @@ func viewsContract() ViewsContract {
 			{"refresh", "list", false, "", "sources to read again; left out, the ones on screen"},
 			{"result", "object", false, "", "shown once in a panel: {title, note, fields: [{title, value, copy, secret}]}"},
 			{"url", "string", false, "", "an address the app opens in the browser"},
+			{"item", "object", false, "", "one row as it is now: the list replaces the row with the same id in place, and reads nothing again unless `refresh` names a source"},
+			{"removed", "string", false, "", "the id of a row that is gone: the list drops it in place"},
 		},
-		Source: "A source prints JSON: a list of objects, or an object holding the list under `items`. Every item has an `id`. A detail's source prints one object.",
+		Source: "A source prints JSON: a list of objects, or an object holding the list under `items`. Every item has an `id`. A detail's source prints one object. A list's source may take what the list is asking for: {list.search} is the text typed, {filter.<field>} the value chosen in that filter (empty for all), {list.page} the page counted from 1, {list.limit} the rows of one page and {list.cursor} the `next` of the answer before. A source that takes {list.search} or a {filter.<field>} does that narrowing itself, and the app does not do it again. Beside its list such a source may print `total`, how many rows there are in all, and `more` (true or false) or `next` (a cursor, empty at the end) to say whether another page follows; with neither, a page shorter than the limit is the last. Write an option and its value as one word, --search={list.search}, so an empty value does not move the next argument into its place.",
 	}
 }
