@@ -1,0 +1,137 @@
+#!/usr/bin/env python3
+"""The fixture's whole service: canned JSON for every command the screen runs,
+so the format can be tried without a real service behind it.
+
+What a form sends arrives on stdin as {"values": {...}, "item": {...}}.
+What it remembers is one file per connector under ACME_HUB_STATE.
+"""
+import json
+import os
+import sys
+import tempfile
+
+STATE = os.environ.get("ACME_HUB_STATE") or os.path.join(tempfile.gettempdir(), "acme-hub-state")
+CATALOG = [
+    ("tracker", "Tracker", "Issues and projects", "Work", "catalog", "checklist", "oauth", False),
+    ("mail", "Mail", "Read and send mail", "Work", "catalog", "envelope", "oauth", False),
+    ("warehouse", "Warehouse", "Query the data warehouse", "Data", "catalog", "cylinder.split.1x2", "token", True),
+    ("wiki", "Wiki", "Search the team wiki", "Data", "custom", "book", "token", True),
+] + [
+    (f"feed-{n}", f"Feed {n}", f"Reads feed number {n}", "Feeds", "catalog", "dot.radiowaves.up.forward", "token", False)
+    for n in range(1, 41)
+]
+
+
+def status_of(name):
+    try:
+        with open(os.path.join(STATE, name)) as f:
+            return f.read().strip()
+    except OSError:
+        return None
+
+
+def remember(name, status):
+    os.makedirs(STATE, exist_ok=True)
+    with open(os.path.join(STATE, name), "w") as f:
+        f.write(status)
+
+
+def connector(row):
+    name, title, description, category, origin, icon, auth, needs_setup = row
+    status = status_of(name)
+    return {
+        "id": name, "name": title, "description": description, "category": category, "origin": origin,
+        "icon": icon, "auth": auth, "needs_setup": needs_setup, "installed": status is not None,
+        "status": status or "none", "url": f"https://hub.example.com/c/{name}",
+        "docs": f"https://example.com/docs/{name}", "token": f"tok_{name}_example",
+    }
+
+
+def page_of(rows, options):
+    """The rows a list asked for: narrowed by its search and filters, then one
+    page of them, with how many there are in all and whether more follow."""
+    words = options.get("search", "").lower().split()
+    if words:
+        rows = [r for r in rows if all(w in (r["name"] + " " + r["description"]).lower() for w in words)]
+    if options.get("installed"):
+        rows = [r for r in rows if str(r["installed"]).lower() == options["installed"]]
+    if options.get("origin"):
+        rows = [r for r in rows if r["origin"] == options["origin"]]
+    if not options.get("limit"):
+        return {"items": rows, "total": len(rows), "more": False}
+    limit = int(options["limit"])
+    start = (int(options.get("page") or 1) - 1) * limit
+    return {"items": rows[start:start + limit], "total": len(rows), "more": start + limit < len(rows)}
+
+
+def main():
+    args = [a for a in sys.argv[1:] if not a.startswith("--")]
+    options = dict(a[2:].split("=", 1) for a in sys.argv[1:] if a.startswith("--") and "=" in a)
+    command = args[0] if args else ""
+    name = args[1] if len(args) > 1 else ""
+    sent = {}
+    if not sys.stdin.isatty():
+        text = sys.stdin.read().strip()
+        sent = json.loads(text) if text else {}
+    values = sent.get("values", {})
+
+    if command == "connectors":
+        answer = page_of([connector(row) for row in CATALOG], options)
+    elif command == "connector":
+        answer = next((connector(row) for row in CATALOG if row[0] == name), None)
+        if answer is None:
+            sys.exit(f"hub: no connector named {name}")
+    elif command == "connector-fields":
+        answer = {"fields": [
+            {"id": "endpoint", "title": "Endpoint", "type": "url", "required": True,
+             "placeholder": f"https://{name}.example.com"},
+            {"id": "token", "title": "API token", "type": "secret", "required": True},
+        ]}
+    elif command == "connect":
+        if "endpoint" in values and not values["endpoint"].startswith("https://"):
+            answer = {"ok": False, "errors": {"endpoint": "The address starts with https://."}}
+        else:
+            remember(name, "needs-auth")
+            answer = {"ok": True, "message": f"Finish signing in to {name} in your browser.",
+                      "url": f"https://example.com/signin/{name}",
+                      "item": next(connector(row) for row in CATALOG if row[0] == name)}
+    elif command == "status":
+        if status_of(name) is not None:
+            remember(name, "connected")
+        answer = {"id": name, "status": status_of(name) or "none"}
+    elif command == "configure":
+        answer = {"ok": True, "message": "Saved.", "refresh": ["connectors", "connector"]}
+    elif command == "disconnect":
+        try:
+            os.remove(os.path.join(STATE, name))
+        except OSError:
+            pass
+        answer = {"ok": True, "message": "Disconnected.",
+                  "item": next((connector(row) for row in CATALOG if row[0] == name), {"id": name})}
+    elif command == "keys":
+        answer = {"keys": [{"id": "k1", "label": "laptop", "scope": "read", "created": "2026-11-02"}]}
+    elif command == "key-new":
+        if values.get("label") == "laptop":
+            answer = {"ok": False, "message": "That key was not made.",
+                      "errors": {"label": "There is already a key called laptop."}}
+        else:
+            answer = {"ok": True, "refresh": ["keys"], "result": {
+                "title": "Your new key", "note": "It is shown once. Copy it now.",
+                "fields": [
+                    {"title": "Key", "value": "hub_live_example_0123456789", "copy": True, "secret": True},
+                    {"title": "Address", "value": "https://hub.example.com/mcp", "copy": True},
+                ]}}
+    elif command == "key-revoke":
+        answer = {"ok": True, "message": "Revoked.", "refresh": ["keys"]}
+    elif command == "setup":
+        answer = [
+            {"id": "dns", "title": "Point a name at the hub", "detail": "hub.example.com", "state": "done", "done": True},
+            {"id": "tls", "title": "Get a certificate", "detail": "Waiting for the name", "state": "todo", "done": False},
+        ]
+    else:
+        sys.exit(f"hub: unknown command {command}")
+    print(json.dumps(answer))
+
+
+if __name__ == "__main__":
+    main()

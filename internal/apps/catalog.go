@@ -51,6 +51,17 @@ type ScreenEntry struct {
 	Page         string `json:"page,omitempty"`
 	Board        string `json:"board,omitempty"`
 	DefaultBoard string `json:"default_board,omitempty"`
+	// Chrome is whether a web screen is drawn under an address bar: what
+	// the file says, else yes for one of your own apps and no for a
+	// package's.
+	Chrome *bool `json:"chrome,omitempty"`
+	// Views is a views screen whole, as the app draws it.
+	Views *Views `json:"views,omitempty"`
+	// Machine is where a package's views screen runs its commands, and
+	// Machines every machine that could: the app says which in the screen's
+	// heading, and names one back with --machine.
+	Machine  string   `json:"machine,omitempty"`
+	Machines []string `json:"machines,omitempty"`
 }
 
 // Entry is one app, as `apps list --format json` prints it.
@@ -175,6 +186,13 @@ func screenEntry(configDir string, app App, id, defaultPage string) ScreenEntry 
 		if screen.Profile == "" {
 			screen.Profile = DerivedProfile(id)
 		}
+		chrome := id == app.Name
+		if app.Screen.Chrome != nil {
+			chrome = *app.Screen.Chrome
+		}
+		screen.Chrome = &chrome
+	case KindViews:
+		screen.Views = app.Screen.Views
 	case KindBoard:
 		screen.Page = app.Screen.Page
 		if screen.Page == "" {

@@ -39,6 +39,15 @@ type Screen struct {
 	URL     string
 	Profile string
 	Page    string
+	// Chrome is a web screen's `chrome` key: whether the page is drawn
+	// under an address bar. Nil is not written.
+	Chrome *bool
+	// Views is what a views screen holds, nil for any other kind.
+	Views *Views
+
+	// node is the screen as it was written, which a views screen is written
+	// back as: it is too much to rebuild key by key.
+	node *yaml.Node
 }
 
 // App is what an app file holds, with every default resolved except the
@@ -67,7 +76,7 @@ var (
 
 	topLevel     = []string{"format", "name", "title", "summary", "icon", "sidebar", "order", "screen"}
 	screenFields = map[string][]string{
-		KindWeb:   {"kind", "url", "profile"},
+		KindWeb:   {"kind", "url", "profile", "chrome"},
 		KindBoard: {"kind", "page"},
 	}
 )
@@ -244,7 +253,7 @@ func (c *checker) screen(f field) Screen {
 		return Screen{}
 	}
 	if f.value.Kind != yaml.MappingNode {
-		c.at(f.line, "screen is a mapping with a kind: %s", strings.Join(Kinds(), " or "))
+		c.at(f.line, "screen is a mapping with a kind: %s", kindList())
 		return Screen{}
 	}
 	var kind string
@@ -253,12 +262,17 @@ func (c *checker) screen(f field) Screen {
 			kind = strings.TrimSpace(f.value.Content[i+1].Value)
 		}
 	}
+	if kind == KindViews {
+		views, problems := parseViews(c.path, f.value)
+		c.problems = append(c.problems, problems...)
+		return Screen{Kind: kind, Views: views, node: f.value}
+	}
 	known, ok := screenFields[kind]
 	if !ok {
 		if kind == "" {
-			c.at(f.line, "screen.kind is missing: %s", strings.Join(Kinds(), " or "))
+			c.at(f.line, "screen.kind is missing: %s", kindList())
 		} else {
-			c.at(f.line, "screen.kind %q is not one this CLI knows: %s", kind, strings.Join(Kinds(), " or "))
+			c.at(f.line, "screen.kind %q is not one this CLI knows: %s", kind, kindList())
 		}
 		return Screen{}
 	}
@@ -273,6 +287,14 @@ func (c *checker) screen(f field) Screen {
 				c.at(p.line, "screen.profile %q is not a lower case UUID: `devmachine apps add` writes one", got)
 			}
 			screen.Profile = got
+		}
+		if p := fields["chrome"]; p.set {
+			var chrome bool
+			if err := p.value.Decode(&chrome); err != nil || p.value.Tag != "!!bool" {
+				c.at(p.line, "screen.chrome is true or false")
+			} else {
+				screen.Chrome = &chrome
+			}
 		}
 	case KindBoard:
 		if p := fields["page"]; p.set {
@@ -375,12 +397,19 @@ func Encode(app App) ([]byte, error) {
 	add(root, "sidebar", boolean(app.Rail))
 	add(root, "order", number(app.Order))
 	screen := &yaml.Node{Kind: yaml.MappingNode, Tag: "!!map"}
-	add(screen, "kind", text(app.Screen.Kind))
+	if app.Screen.Kind == KindViews && app.Screen.node != nil {
+		screen = app.Screen.node
+	} else {
+		add(screen, "kind", text(app.Screen.Kind))
+	}
 	switch app.Screen.Kind {
 	case KindWeb:
 		add(screen, "url", text(app.Screen.URL))
 		if app.Screen.Profile != "" {
 			add(screen, "profile", text(app.Screen.Profile))
+		}
+		if app.Screen.Chrome != nil {
+			add(screen, "chrome", boolean(*app.Screen.Chrome))
 		}
 	case KindBoard:
 		if app.Screen.Page != "" {

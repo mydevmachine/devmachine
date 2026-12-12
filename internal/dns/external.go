@@ -244,6 +244,33 @@ func (e *External) Exec(ctx context.Context, args []string, out, errOut io.Write
 	return e.run(ctx, args, out, errOut)
 }
 
+// inputEnd closes the text CallInput hands the external on its input.
+const inputEnd = "DEVMACHINE_INPUT_EOF"
+
+// CallInput is Call with text for the external's standard input. A value
+// that must not be read by other accounts goes here and never in args:
+// an argument is in `ps` for the whole machine while the command runs.
+func (e *External) CallInput(ctx context.Context, args []string, stdin string, out, errOut io.Writer) error {
+	if len(args) == 0 || !e.accepts(args[0]) {
+		return e.Call(ctx, args, out, errOut)
+	}
+	for _, line := range strings.Split(stdin, "\n") {
+		if line == inputEnd {
+			return fmt.Errorf("the input for %s holds a line that is %s, which ends the input", e.name, inputEnd)
+		}
+	}
+	words := []string{quoteArg(e.entrypoint)}
+	for _, a := range args {
+		words = append(words, quoteArg(a))
+	}
+	line := strings.Join(words, " ")
+	if remote.IsLocal(e.client) {
+		return remote.StreamInput(ctx, e.client, e.withCredential(line), strings.NewReader(stdin), out, errOut)
+	}
+	script := e.withCredential("exec "+line+" <<'"+inputEnd+"'") + "\n" + stdin + "\n" + inputEnd + "\n"
+	return remote.StreamInput(ctx, e.client, remote.ShellOnInput, strings.NewReader(script), out, errOut)
+}
+
 // run streams the external with these arguments word for word. Over SSH the
 // words go on the stdin of remote.ShellOnInput, so the account's login shell
 // never reads them; on this computer bash runs them directly.
