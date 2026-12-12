@@ -46,6 +46,9 @@ devmachine connectors list
 devmachine connectors mcp-config
 devmachine connectors open
 devmachine connectors refresh
+devmachine connectors registry
+devmachine connectors registry refresh
+devmachine connectors registry status
 devmachine connectors remove
 devmachine connectors rename
 devmachine connectors setup

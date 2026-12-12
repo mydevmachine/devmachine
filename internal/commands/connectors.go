@@ -236,6 +236,7 @@ func newConnectorsCmd(opts *options) *cobra.Command {
 		newConnectorsOpenCmd(opts),
 		newConnectorsBrowseCmd(opts),
 		newConnectorsCatalogCmd(opts),
+		newConnectorsRegistryCmd(opts),
 		newConnectorsListCmd(opts),
 		newConnectorsShowCmd(opts),
 		newConnectorsAddCmd(opts),

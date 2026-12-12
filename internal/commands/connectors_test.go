@@ -541,3 +541,36 @@ func TestConnectorsBrowseListsEveryConnectorWithItsNextStep(t *testing.T) {
 		t.Fatalf("got %q, %v", out, err)
 	}
 }
+
+func TestConnectorsRegistryIsListedAddedAndRefreshed(t *testing.T) {
+	dir := writeConfigDir(t, connectorsConfig)
+	status := `{"source":"https://integrations.sh/api.json","fetched_at":1797000000,"entries":3432,"problem":"",` +
+		`"counts":{"mcp":1300,"openapi":2132,"ours":47,"same_address":37,"same_name":2,"api_of_an_mcp":75}}`
+	seen := fakeConnectors(t, map[string]string{
+		"GET /api/v1/browse?filter=registry&q=mail": `{"rows":[{"key":"registry:curated/google-mail","connection":null,"catalog":null,` +
+			`"registry":"curated/google-mail","title":"Mail","origin":"registry","installed":false,"state":"available","action":"add"}]}`,
+		"POST /api/v1/connections":      `{"name":"google-mail","origin":"registry","status":"needs_configuration","tools":{}}`,
+		"GET /api/v1/registry":          status,
+		"POST /api/v1/registry/refresh": strings.Replace(status, `"problem":""`, `"problem":"no route to host"`, 1),
+	})
+
+	out, err := connectors(t, dir, "browse", "--filter", "registry", "mail")
+	if err != nil || !strings.Contains(out, "registry  available  connectors add curated/google-mail") {
+		t.Fatalf("got %q, %v", out, err)
+	}
+	for _, id := range []string{"curated/google-mail", "registry:curated/google-mail"} {
+		*seen = nil
+		out, err = connectors(t, dir, "add", id)
+		if err != nil || (*seen)[0].stdin != `{"registry":"curated/google-mail"}` || !strings.Contains(out, "connectors setup show google-mail") {
+			t.Fatalf("%s: sent %q, got %q, %v", id, (*seen)[0].stdin, out, err)
+		}
+	}
+	out, err = connectors(t, dir, "registry", "status")
+	if err != nil || !strings.Contains(out, "listed     3432 (1300 MCP servers, 2132 APIs)") ||
+		!strings.Contains(out, "47 verified here already, 39 listed twice, 75 APIs of a listed MCP server") {
+		t.Fatalf("got %q, %v", out, err)
+	}
+	if _, err = connectors(t, dir, "registry", "refresh"); err == nil || !strings.Contains(err.Error(), "no route to host") {
+		t.Fatalf("got %v", err)
+	}
+}

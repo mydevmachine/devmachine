@@ -206,6 +206,7 @@ type browseRow struct {
 	Key        string `json:"key"`
 	Connection string `json:"connection"`
 	Catalog    string `json:"catalog"`
+	Registry   string `json:"registry"`
 	Title      string `json:"title"`
 	Category   string `json:"category"`
 	Origin     string `json:"origin"`
@@ -218,6 +219,9 @@ type browseRow struct {
 func nextStep(r browseRow) string {
 	switch r.Action {
 	case "add":
+		if r.Registry != "" {
+			return "connectors add " + r.Registry
+		}
 		return "connectors add " + r.Catalog
 	case "configure":
 		return "connectors setup show " + r.Connection
@@ -264,7 +268,7 @@ func newConnectorsBrowseCmd(opts *options) *cobra.Command {
 			return w.Flush()
 		},
 	}
-	c.Flags().StringVar(&filter, "filter", "", "installed, catalog or custom")
+	c.Flags().StringVar(&filter, "filter", "", "installed, catalog (the verified ones), registry or custom")
 	return c
 }
 
@@ -372,6 +376,9 @@ func newConnectorsAddCmd(opts *options) *cobra.Command {
 		Short: "Add a connection, from the catalog or one of your own",
 		Long: "From the catalog: `connectors add linear`. --name gives it another name, which is how " +
 			"the same service is added twice, once for each account.\n\n" +
+			"From the registry: `connectors add curated/axiom-co-mcp`, with the id that " +
+			"`connectors browse --filter registry` lists. A registry entry is not checked by this " +
+			"project: it says where a service answers, and the connection finds out the rest.\n\n" +
 			"Your own, with --name and one of:\n" +
 			"  --mcp <url>                 an MCP server; --oauth when it signs in through a browser\n" +
 			"  --openapi <spec-url>        an API described by an OpenAPI 3 document, as JSON\n" +
@@ -390,7 +397,11 @@ func newConnectorsAddCmd(opts *options) *cobra.Command {
 				if len(headers)+len(endpoints) > 0 || oauth || baseURL != "" || transport != "" {
 					return errors.New("a catalog entry already knows its address and how it signs in: only --name applies")
 				}
-				body["catalog"] = args[0]
+				if id, isRegistry := strings.CutPrefix(args[0], "registry:"); isRegistry || strings.Contains(args[0], "/") {
+					body["registry"] = id
+				} else {
+					body["catalog"] = args[0]
+				}
 				if name != "" {
 					body["name"] = name
 				}
@@ -867,5 +878,64 @@ func newConnectorsToolsCmd(opts *options) *cobra.Command {
 	c.AddCommand(list,
 		toggle("enable", "enable", "Turn tools of a connection on"),
 		toggle("disable", "disable", "Turn tools of a connection off, for every group"))
+	return c
+}
+
+type registryStatus struct {
+	Source    string         `json:"source"`
+	FetchedAt int64          `json:"fetched_at"`
+	Entries   int            `json:"entries"`
+	Counts    map[string]int `json:"counts"`
+	Problem   string         `json:"problem"`
+}
+
+func newConnectorsRegistryCmd(opts *options) *cobra.Command {
+	c := &cobra.Command{
+		Use:   "registry",
+		Short: "The public registry of connectors, beside the ones this project verified",
+		Long: "The package ships a catalog of connectors it checked against the live services. The " +
+			"machine also fetches the public registry at integrations.sh: thousands more MCP servers " +
+			"and APIs, not checked by this project. One service is listed once, and a verified entry " +
+			"wins. The machine reads the registry again every day; with no network it keeps the copy " +
+			"it has, and with no copy it lists the verified ones only.",
+		Args: cobra.NoArgs,
+		RunE: func(cmd *cobra.Command, args []string) error { return cmd.Help() },
+	}
+	show := func(cmd *cobra.Command, method, path string) error {
+		var s registryStatus
+		raw, err := connectorsInto(cmd, opts, method, path, nil, &s)
+		if err != nil {
+			return err
+		}
+		if opts.format == formatJSON {
+			if err := writeRawJSON(cmd.OutOrStdout(), raw); err != nil {
+				return err
+			}
+		} else {
+			read := "never"
+			if s.FetchedAt > 0 {
+				read = time.Unix(s.FetchedAt, 0).UTC().Format("2006-01-02 15:04 UTC")
+			}
+			cmd.Printf("source     %s\n", s.Source)
+			cmd.Printf("read       %s\n", read)
+			cmd.Printf("listed     %d (%d MCP servers, %d APIs)\n", s.Entries, s.Counts["mcp"], s.Counts["openapi"])
+			cmd.Printf("left out   %d verified here already, %d listed twice, %d APIs of a listed MCP server\n",
+				s.Counts["ours"], s.Counts["same_address"]+s.Counts["same_name"], s.Counts["api_of_an_mcp"])
+		}
+		if s.Problem != "" {
+			return fmt.Errorf("the registry was not read: %s. The copy from before, if there is one, is still in use", s.Problem)
+		}
+		return nil
+	}
+	c.AddCommand(
+		&cobra.Command{
+			Use: "status", Short: "When the registry was last read and how many connectors it adds", Args: cobra.NoArgs,
+			RunE: func(cmd *cobra.Command, args []string) error { return show(cmd, "GET", "/registry") },
+		},
+		&cobra.Command{
+			Use: "refresh", Short: "Read the registry again now", Args: cobra.NoArgs,
+			RunE: func(cmd *cobra.Command, args []string) error { return show(cmd, "POST", "/registry/refresh") },
+		},
+	)
 	return c
 }

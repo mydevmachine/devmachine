@@ -1488,7 +1488,9 @@ devmachine connectors status
 devmachine connectors doctor
 devmachine connectors open [--no-browser]
 
-devmachine connectors browse [words] [--filter installed|catalog|custom]
+devmachine connectors browse [words] [--filter installed|catalog|registry|custom]
+devmachine connectors registry status
+devmachine connectors registry refresh
 devmachine connectors catalog list [words] [--category name]
 devmachine connectors catalog show <id>
 
@@ -1572,6 +1574,22 @@ catalog still offers. Each row has a state and the one thing to do next.
 With `--format json` a row carries `state` and `action` (`add`, `configure`,
 `sign_in`, `test` or `none`), its origin, whether it is installed, its tools
 and its groups. It is the one read a screen needs to draw the list.
+
+**`registry`** is the second catalog. Beside the connectors this project
+checked against the live services, the machine fetches the public registry
+at [integrations.sh](https://integrations.sh): thousands more MCP servers and
+APIs, which nobody here checked. One service is listed once, a verified
+entry wins, and `browse --filter registry` lists the rest, most used first.
+The machine reads it again every day. With no network it keeps the copy it
+has, and with none it lists the verified ones only. `registry status` says
+when it was read and what was left out; `registry refresh` reads it now.
+
+`connectors add <registry-id>` adds one, with the id `browse` shows, such as
+`curated/axiom-co-mcp`. How it signs in is found out then: a server that
+says nothing is tried without a login first, then with a sign-in, and only
+when the provider refuses a client it does not know does `setup show` ask
+for a client id of your own, with the redirect URL to register. An API that
+signs in always needs your own OAuth client.
 
 **`add`** takes a catalog id, or describes a connection of your own. `--name`
 is how one service is added twice, once per account. A `--header` value is
