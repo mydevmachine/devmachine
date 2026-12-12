@@ -106,6 +106,33 @@ func TestACommandsAnswerIsReadOrIsAFailureThatSaysWhy(t *testing.T) {
 	}
 }
 
+func TestAListAsksItsSourceForWhatItShows(t *testing.T) {
+	ctx, err := ParseViewContext(`{"list": {"search": "feed two", "page": 2, "limit": 20, "cursor": ""}, "filter": {"installed": "true", "origin": ""}}`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	words, err := ctx.Words("connectors --search={list.search} --installed={filter.installed} --origin={filter.origin} --page={list.page} --limit={list.limit}", func(string) bool { return false })
+	if err != nil || strings.Join(words, "|") != "connectors|--search=feed two|--installed=true|--origin=|--page=2|--limit=20" {
+		t.Fatalf("%v %q", err, words)
+	}
+	if got := ctx.Fill("{list}{filter}"); got != "" {
+		t.Fatalf("got %q", got)
+	}
+
+	rows, page, err := SourcePage(ViewSource{Items: "items"}, `{"items": [{"id": "a"}], "total": 3486, "more": true, "next": "c2"}`)
+	if err != nil || len(rows.([]any)) != 1 || page.Total == nil || *page.Total != 3486 || page.More == nil || !*page.More || page.Next != "c2" {
+		t.Fatalf("%v %v %+v", rows, err, page)
+	}
+	_, silent, _ := SourcePage(ViewSource{Items: "items"}, `{"items": []}`)
+	if silent.Total != nil || silent.More != nil || silent.Next != "" {
+		t.Fatalf("got %+v", silent)
+	}
+	one := ParseViewResult(`{"ok": true, "item": {"id": "mail", "status": "connected"}, "removed": "old"}`, "", nil)
+	if !one.OK || one.Item["status"] != "connected" || one.Removed != "old" {
+		t.Fatalf("got %+v", one)
+	}
+}
+
 func TestASourcesListIsReadFromWhereItSays(t *testing.T) {
 	list, err := SourceItems(ViewSource{Items: "keys"}, `{"keys": [{"id": "k1"}]}`)
 	if got, _ := list.([]any); err != nil || len(got) != 1 {

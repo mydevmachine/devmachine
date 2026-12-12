@@ -27,6 +27,8 @@ type viewsAnswer struct {
 	// command printed.
 	Done *bool `json:"done,omitempty"`
 	Item any   `json:"item,omitempty"`
+	// What a source read a page at a time says beside its rows.
+	apps.ViewPage
 }
 
 // runViewCommand runs one command of a screen and returns what it printed.
@@ -186,11 +188,11 @@ func newAppsDataCmd(opts *options) *cobra.Command {
 			if runErr != nil {
 				return writeJSON(cmd.OutOrStdout(), viewsAnswer{Message: failureOf(stdout, stderr, runErr)})
 			}
-			data, err := apps.SourceItems(source, stdout)
+			data, page, err := apps.SourcePage(source, stdout)
 			if err != nil {
 				return writeJSON(cmd.OutOrStdout(), viewsAnswer{Message: err.Error()})
 			}
-			return writeJSON(cmd.OutOrStdout(), viewsAnswer{OK: true, Data: data})
+			return writeJSON(cmd.OutOrStdout(), viewsAnswer{OK: true, Data: data, ViewPage: page})
 		},
 	}
 	c.Flags().StringVar(&viewMachine, "machine", "", "the machine to run a package's command on, when more than one has the package")

@@ -16,6 +16,9 @@ CATALOG = [
     ("mail", "Mail", "Read and send mail", "Work", "catalog", "envelope", "oauth", False),
     ("warehouse", "Warehouse", "Query the data warehouse", "Data", "catalog", "cylinder.split.1x2", "token", True),
     ("wiki", "Wiki", "Search the team wiki", "Data", "custom", "book", "token", True),
+] + [
+    (f"feed-{n}", f"Feed {n}", f"Reads feed number {n}", "Feeds", "catalog", "dot.radiowaves.up.forward", "token", False)
+    for n in range(1, 41)
 ]
 
 
@@ -44,8 +47,26 @@ def connector(row):
     }
 
 
+def page_of(rows, options):
+    """The rows a list asked for: narrowed by its search and filters, then one
+    page of them, with how many there are in all and whether more follow."""
+    words = options.get("search", "").lower().split()
+    if words:
+        rows = [r for r in rows if all(w in (r["name"] + " " + r["description"]).lower() for w in words)]
+    if options.get("installed"):
+        rows = [r for r in rows if str(r["installed"]).lower() == options["installed"]]
+    if options.get("origin"):
+        rows = [r for r in rows if r["origin"] == options["origin"]]
+    if not options.get("limit"):
+        return {"items": rows, "total": len(rows), "more": False}
+    limit = int(options["limit"])
+    start = (int(options.get("page") or 1) - 1) * limit
+    return {"items": rows[start:start + limit], "total": len(rows), "more": start + limit < len(rows)}
+
+
 def main():
-    args = sys.argv[1:]
+    args = [a for a in sys.argv[1:] if not a.startswith("--")]
+    options = dict(a[2:].split("=", 1) for a in sys.argv[1:] if a.startswith("--") and "=" in a)
     command = args[0] if args else ""
     name = args[1] if len(args) > 1 else ""
     sent = {}
@@ -55,7 +76,7 @@ def main():
     values = sent.get("values", {})
 
     if command == "connectors":
-        answer = [connector(row) for row in CATALOG]
+        answer = page_of([connector(row) for row in CATALOG], options)
     elif command == "connector":
         answer = next((connector(row) for row in CATALOG if row[0] == name), None)
         if answer is None:
@@ -72,7 +93,8 @@ def main():
         else:
             remember(name, "needs-auth")
             answer = {"ok": True, "message": f"Finish signing in to {name} in your browser.",
-                      "url": f"https://example.com/signin/{name}", "refresh": ["connectors"]}
+                      "url": f"https://example.com/signin/{name}",
+                      "item": next(connector(row) for row in CATALOG if row[0] == name)}
     elif command == "status":
         if status_of(name) is not None:
             remember(name, "connected")
@@ -84,7 +106,8 @@ def main():
             os.remove(os.path.join(STATE, name))
         except OSError:
             pass
-        answer = {"ok": True, "message": "Disconnected.", "refresh": ["connectors"]}
+        answer = {"ok": True, "message": "Disconnected.",
+                  "item": next((connector(row) for row in CATALOG if row[0] == name), {"id": name})}
     elif command == "keys":
         answer = {"keys": [{"id": "k1", "label": "laptop", "scope": "read", "created": "2026-11-02"}]}
     elif command == "key-new":

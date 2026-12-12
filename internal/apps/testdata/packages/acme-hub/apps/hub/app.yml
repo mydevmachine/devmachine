@@ -6,7 +6,10 @@ icon: point.3.connected.trianglepath.dotted
 screen:
   kind: views
   sources:
-    connectors: {run: connectors, every: 60s}
+    connectors:
+      run: "connectors --search={list.search} --installed={filter.installed} --origin={filter.origin} --page={list.page} --limit={list.limit}"
+      items: items
+      every: 60s
     connector: {run: "connector {id}"}
     connector-fields: {run: "connector-fields {id}"}
     keys: {run: keys, items: keys}
@@ -17,6 +20,7 @@ screen:
       view: list
       source: connectors
       search: true
+      page_size: 20
       group: category
       filters:
         - field: installed

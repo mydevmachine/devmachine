@@ -73,11 +73,16 @@ func TestAppsDataReadsASourceWhereThePackageIs(t *testing.T) {
 	dir, calls := hubConfig(t)
 	answer := viewsCall(t, dir, "", "data", "acme-hub/hub", "connectors")
 	list, _ := answer["data"].([]any)
-	if answer["ok"] != true || len(list) != 4 || list[0].(map[string]any)["installed"] != false {
+	if answer["ok"] != true || len(list) != 44 || answer["total"] != float64(44) || answer["more"] != false {
 		t.Fatalf("got %v", answer)
 	}
-	if got := (*calls)[0]; strings.Join(got, "|") != "acme-hub||connectors" {
+	if got := (*calls)[0]; strings.Join(got, "|") != "acme-hub||connectors|--search=|--installed=|--origin=|--page=|--limit=" {
 		t.Fatalf("got %q", got)
+	}
+	paged := viewsCall(t, dir, `{"list": {"search": "feed", "page": 2, "limit": 15}, "filter": {"origin": "catalog"}}`, "data", "acme-hub/hub", "connectors")
+	if rows, _ := paged["data"].([]any); len(rows) != 15 || paged["total"] != float64(40) || paged["more"] != true ||
+		rows[0].(map[string]any)["id"] != "feed-16" {
+		t.Fatalf("got %v", paged)
 	}
 
 	keys := viewsCall(t, dir, "", "data", "acme-hub/hub", "keys")
@@ -89,7 +94,7 @@ func TestAppsDataReadsASourceWhereThePackageIs(t *testing.T) {
 	if one["ok"] != false || !strings.Contains(one["message"].(string), "no connector named mail; rm -rf /") {
 		t.Fatalf("got %v", one)
 	}
-	if got := (*calls)[2]; len(got) != 4 || got[3] != "mail; rm -rf /" {
+	if got := (*calls)[3]; len(got) != 4 || got[3] != "mail; rm -rf /" {
 		t.Fatalf("a value did not stay one argument: %q", got)
 	}
 }
@@ -180,7 +185,7 @@ func TestAppsDataDoesNotWaitOnAnInputItDoesNotNeed(t *testing.T) {
 	cmd.SetOut(out)
 	cmd.SetErr(out)
 	cmd.SetIn(neverEnds{})
-	cmd.SetArgs([]string{"--config", dir, "apps", "data", "acme-hub/hub", "connectors"})
+	cmd.SetArgs([]string{"--config", dir, "apps", "data", "acme-hub/hub", "keys"})
 	done := make(chan error, 1)
 	go func() { done <- cmd.Execute() }()
 	select {
