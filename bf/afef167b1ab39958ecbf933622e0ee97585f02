@@ -1,0 +1,27 @@
+SURFACE.txt
+  s_b7f9e2e780479f::t_c71b4f5e979451 49-51
+docs/reference/commands.md
+  s_b7f9e2e780479f::t_f6580e46e0bf28 1491-1493,1578-1593
+internal/commands/connectors.go
+  s_b7f9e2e780479f::t_b693133f743673 239
+internal/commands/connectors_connections.go
+  s_b7f9e2e780479f::t_5f3b911f29ec62 209,222-224,271,379-381,400-404,883-941
+internal/commands/connectors_test.go
+  s_b7f9e2e780479f::t_f8b15da1f8bdad 544-576
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "bfafef167b1ab39958ecbf933622e0ee97585f02",
+  "prompts": {},
+  "sessions": {
+    "s_b7f9e2e780479f": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "07a44eab-1b2c-4d1c-b84c-95d0310ae1e5",
+        "model": "claude-fable-5-2"
+      },
+      "human_author": "Djalma Araujo <djalma@nossomos.cc>"
+    }
+  }
+}
