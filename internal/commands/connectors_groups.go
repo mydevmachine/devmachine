@@ -18,6 +18,8 @@ type groupConnection struct {
 type mcpConfig struct {
 	Name       string `json:"name"`
 	URL        string `json:"url"`
+	PublicURL  string `json:"public_url"`
+	Claude     string `json:"claude"`
 	ClaudeCode string `json:"claude_code"`
 	Codex      string `json:"codex"`
 	JSON       string `json:"json"`
@@ -43,6 +45,7 @@ type groupDetail struct {
 	Name        string            `json:"name"`
 	Description string            `json:"description"`
 	URL         string            `json:"url"`
+	PublicURL   string            `json:"public_url"`
 	All         bool              `json:"all"`
 	Connections []groupConnection `json:"connections"`
 	Keys        []groupKey        `json:"keys"`
@@ -69,6 +72,9 @@ func printGroup(cmd *cobra.Command, opts *options, raw []byte, g groupDetail) er
 		cmd.Printf("about    %s\n", g.Description)
 	}
 	cmd.Printf("address  %s\n", g.URL)
+	if g.PublicURL != "" {
+		cmd.Printf("public   %s\n", g.PublicURL)
+	}
 	if g.All {
 		cmd.Println("holds    every connection, and each new one by itself")
 	}
@@ -287,7 +293,32 @@ func newConnectorsGroupsCmd(opts *options) *cobra.Command {
 			return printGroup(cmd, opts, raw, g)
 		},
 	}
-	c.AddCommand(list, show, create, edit, del, add, remove)
+	publish := func(use, method, short, long string) *cobra.Command {
+		return &cobra.Command{
+			Use: use + " <group>", Short: short, Long: long, Args: cobra.ExactArgs(1),
+			RunE: func(cmd *cobra.Command, args []string) error {
+				var g groupDetail
+				raw, err := connectorsInto(cmd, opts, method, "/groups/"+seg(args[0])+"/public", nil, &g)
+				if err != nil {
+					return err
+				}
+				return printGroup(cmd, opts, raw, g)
+			},
+		}
+	}
+	c.AddCommand(list, show, create, edit, del, add, remove,
+		publish("publish", "PUT", "Give one group an MCP address on the internet",
+			"A group's address answers inside your tailnet only, and a client that runs somewhere else cannot "+
+				"reach it: Claude's own connectors are called from Anthropic's cloud. Publishing gives this one group "+
+				"an address on the machine's public host, set with connectors.public_host. Only that group's MCP "+
+				"endpoint and its own sign-in are there. Every other group, and everything else on the machine, "+
+				"answers 404 on that host.\n\n"+
+				"The public address takes a key of the group, as the tailnet one does. A client that cannot send a "+
+				"key, such as Claude, signs in instead: it opens a page where you paste a key of the group to approve, "+
+				"and gets a token of its own, listed with the group's keys and revoked like one."),
+		publish("unpublish", "DELETE", "Take a group's address off the internet, at once",
+			"Its public address answers 404 from then on and every sign-in approved for it is ended. Its tailnet "+
+				"address and its own keys keep working."))
 	return c
 }
 
@@ -404,22 +435,32 @@ func newConnectorsKeysCmd(opts *options) *cobra.Command {
 }
 
 func newConnectorsURLCmd(opts *options) *cobra.Command {
-	return &cobra.Command{
+	var public bool
+	c := &cobra.Command{
 		Use:   "url <group>",
-		Short: "Print a group's MCP address",
+		Short: "Print a group's MCP address: the tailnet one, or with --public the one on the internet",
 		Args:  cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			var config mcpConfig
 			if _, err := connectorsInto(cmd, opts, "GET", "/groups/"+seg(args[0])+"/mcp-config", nil, &config); err != nil {
 				return err
 			}
+			if public && config.PublicURL == "" {
+				return fmt.Errorf("%s has no public address: `devmachine connectors groups publish %s` gives it one", args[0], args[0])
+			}
 			if opts.format == formatJSON {
-				return writeJSON(cmd.OutOrStdout(), map[string]string{"group": args[0], "url": config.URL})
+				return writeJSON(cmd.OutOrStdout(), map[string]string{"group": args[0], "url": config.URL, "public_url": config.PublicURL})
+			}
+			if public {
+				cmd.Println(config.PublicURL)
+				return nil
 			}
 			cmd.Println(config.URL)
 			return nil
 		},
 	}
+	c.Flags().BoolVar(&public, "public", false, "the address on the internet, for a group that is published")
+	return c
 }
 
 func newConnectorsMCPConfigCmd(opts *options) *cobra.Command {
@@ -438,10 +479,16 @@ func newConnectorsMCPConfigCmd(opts *options) *cobra.Command {
 				return err
 			}
 			snippets := map[string]string{"claude-code": config.ClaudeCode, "codex": config.Codex, "json": config.JSON}
+			if client == "claude" {
+				if config.Claude == "" {
+					return fmt.Errorf("the connectors of Claude need an address on the internet: `devmachine connectors groups publish %s` first", args[0])
+				}
+				snippets["claude"] = config.Claude
+			}
 			if client != "" {
 				snippet, known := snippets[client]
 				if !known {
-					return fmt.Errorf("--client %q: use claude-code, codex or json", client)
+					return fmt.Errorf("--client %q: use claude, claude-code, codex or json", client)
 				}
 				if opts.format == formatJSON {
 					return writeJSON(cmd.OutOrStdout(), map[string]string{"group": args[0], "url": config.URL, "client": client, "config": snippet})
@@ -452,11 +499,14 @@ func newConnectorsMCPConfigCmd(opts *options) *cobra.Command {
 			if opts.format == formatJSON {
 				return writeRawJSON(cmd.OutOrStdout(), raw)
 			}
+			if config.Claude != "" {
+				cmd.Printf("public address: %s\n\nClaude (claude.ai, desktop, mobile):\n%s\n\n", config.PublicURL, config.Claude)
+			}
 			cmd.Printf("address: %s\n\nClaude Code:\n%s\n\nCodex:\n%s\nAny MCP client:\n%s\n",
 				config.URL, config.ClaudeCode, config.Codex, config.JSON)
 			return nil
 		},
 	}
-	c.Flags().StringVar(&client, "client", "", "only one: claude-code, codex or json")
+	c.Flags().StringVar(&client, "client", "", "only one: claude (its own connectors), claude-code, codex or json")
 	return c
 }

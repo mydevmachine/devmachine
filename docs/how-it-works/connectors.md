@@ -43,6 +43,26 @@ So the machine has to be in your tailnet, and so does every client. A sync
 of the package stops before installing anything when Tailscale is missing or
 not logged in, and says which.
 
+## One group on the internet
+
+Some clients are not in your tailnet and never will be. Claude's own
+connectors run in Anthropic's cloud. For those, one group at a time can be
+published: `devmachine connectors groups publish work`.
+
+The decision is per group because the address opens accounts. The public
+host answers a published group's MCP endpoint and that group's own sign-in,
+and nothing else: not the other groups, not the API, not the engine, which
+lets anybody sign up. A second, separate port serves it, and that port has
+no code path to the rest. Caddy forwards only the shape of those paths to
+it. Which groups are published is the port's own decision, because it
+changes without a sync.
+
+Each published group is its own authorization server, at
+`https://<host>/g/<group>/oauth`. A client registers there, sends you to a
+page that asks for a key of the group, and gets tokens that open that group
+alone. Approving mints a key for that client, so it shows among the group's
+keys and is revoked like one. Unpublishing ends all of it at once.
+
 ## Why the CLI goes over SSH
 
 `devmachine connectors` does not call the tailnet address. It reaches the

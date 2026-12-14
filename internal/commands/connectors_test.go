@@ -574,3 +574,40 @@ func TestConnectorsRegistryIsListedAddedAndRefreshed(t *testing.T) {
 		t.Fatalf("got %v", err)
 	}
 }
+
+func TestConnectorsAGroupIsPublishedAloneAndTakenOffAgain(t *testing.T) {
+	dir := writeConfigDir(t, connectorsConfig)
+	published := `{"name":"work","url":"https://box.example.ts.net:7480/g/work/mcp","public_url":"https://connectors.example.com/g/work/mcp","keys":[],"connections":[]}`
+	config := `{"name":"connectors-work","url":"https://box.example.ts.net:7480/g/work/mcp","public_url":"https://connectors.example.com/g/work/mcp",` +
+		`"claude":"In Claude, open Settings > Connectors > Add custom connector and paste https://connectors.example.com/g/work/mcp as the address.","claude_code":"c","codex":"x","json":"{}"}`
+	seen := fakeConnectors(t, map[string]string{
+		"PUT /api/v1/groups/work/public":         published,
+		"DELETE /api/v1/groups/work/public":      strings.Replace(published, `"public_url":"https://connectors.example.com/g/work/mcp"`, `"public_url":""`, 1),
+		"GET /api/v1/groups/work/mcp-config":     config,
+		"GET /api/v1/groups/personal/mcp-config": `{"url":"https://box.example.ts.net:7480/g/personal/mcp","public_url":"","claude":"","claude_code":"c","codex":"x","json":"{}"}`,
+		"PUT /api/v1/groups/personal/public":     `{"error":{"kind":"no_public_host","message":"this machine has no public host: set connectors.public_host on the machine and sync, then publish the group"}}`,
+	})
+
+	out, err := connectors(t, dir, "groups", "publish", "work")
+	if err != nil || !strings.Contains(out, "public   https://connectors.example.com/g/work/mcp") || (*seen)[0].stdin != "" {
+		t.Fatalf("got %q, %v", out, err)
+	}
+	if out, err = connectors(t, dir, "groups", "unpublish", "work"); err != nil || strings.Contains(out, "public ") {
+		t.Fatalf("got %q, %v", out, err)
+	}
+	if out, err = connectors(t, dir, "url", "work", "--public"); err != nil || out != "https://connectors.example.com/g/work/mcp\n" {
+		t.Fatalf("got %q, %v", out, err)
+	}
+	if out, err = connectors(t, dir, "mcp-config", "work", "--client", "claude"); err != nil || !strings.Contains(out, "Add custom connector") {
+		t.Fatalf("got %q, %v", out, err)
+	}
+	if _, err = connectors(t, dir, "url", "personal", "--public"); err == nil || !strings.Contains(err.Error(), "groups publish personal") {
+		t.Fatalf("got %v", err)
+	}
+	if _, err = connectors(t, dir, "mcp-config", "personal", "--client", "claude"); err == nil {
+		t.Fatal("claude config without a public address was printed")
+	}
+	if _, err = connectors(t, dir, "groups", "publish", "personal"); err == nil || !strings.Contains(err.Error(), "connectors.public_host") {
+		t.Fatalf("got %v", err)
+	}
+}

@@ -1521,14 +1521,16 @@ devmachine connectors groups edit <group> [--name name] [--description text] [--
 devmachine connectors groups delete <group> [--yes]
 devmachine connectors groups add <group> <connection> [--tools all|read-only|a,b,c]
 devmachine connectors groups remove <group> <connection>
+devmachine connectors groups publish <group>
+devmachine connectors groups unpublish <group>
 
 devmachine connectors keys list <group>
 devmachine connectors keys create <group> [--label text]
 devmachine connectors keys rotate <group> <key> [--yes]
 devmachine connectors keys revoke <group> <key> [--yes]
 
-devmachine connectors url <group>
-devmachine connectors mcp-config <group> [--client claude-code|codex|json]
+devmachine connectors url <group> [--public]
+devmachine connectors mcp-config <group> [--client claude|claude-code|codex|json]
 ```
 
 Connectors holds the accounts your agents use on one machine of your
@@ -1630,6 +1632,24 @@ what it holds. No such group is made for you: `status`, `doctor` and an empty
 tools a later `refresh` brings. `--tools read-only` takes the tools known to
 only read: an OpenAPI or HTTP connection says so through each call's method.
 An MCP server does not say, so there the tools are named: `--tools a,b,c`.
+
+**`groups publish`** gives one group an MCP address on the internet. A
+group's address answers inside your tailnet only, and Claude's own
+connectors (claude.ai, desktop, mobile) are called from Anthropic's cloud,
+which is not in it. The machine needs a public host first: the
+`connectors.public_host` setting, a name that resolves to the machine, and
+the `caddy` package. Then each group is switched on by itself, and only its
+own MCP endpoint and its own sign-in answer there. Every other path on that
+host, another group's included, is a 404, the same one whether the group
+exists or not.
+
+The public address takes a key of the group, like the tailnet one. A client
+that cannot send a key signs in: it opens a page where you paste a key of
+the group to approve, and gets a token of its own. That token is listed
+with the group's keys under the client's name and revoked like a key.
+`groups unpublish` takes the address away at once and ends every sign-in
+approved for it. `url <group> --public` prints the address, and `mcp-config
+<group> --client claude` says where to paste it in Claude.
 
 **`keys create`** prints the key once, with the Claude Code command that
 already holds it. The machine keeps a hash. `rotate` replaces a key under

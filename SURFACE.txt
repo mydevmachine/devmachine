@@ -35,8 +35,10 @@ devmachine connectors groups create
 devmachine connectors groups delete
 devmachine connectors groups edit
 devmachine connectors groups list
+devmachine connectors groups publish
 devmachine connectors groups remove
 devmachine connectors groups show
+devmachine connectors groups unpublish
 devmachine connectors keys
 devmachine connectors keys create
 devmachine connectors keys list
