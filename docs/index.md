@@ -178,6 +178,8 @@ these when something behaves in a way that surprises you.
   three one-line widgets.
 - [Devmachine Remote](how-it-works/devmachine-remote.md) — where it runs,
   what protects it, and why it stops at sessions.
+- [Connectors](how-it-works/connectors.md) — one place for the accounts
+  your agents use, why it lives in your tailnet, and who may open what.
 - [Choosing and editing a widget](how-it-works/choosing-and-editing-a-widget.md)
   — where a widget's choices come from, and why a machine you removed
   never locks a board.
