@@ -70,14 +70,14 @@ func viewsContract() ViewsContract {
 			}},
 			{"badge", "a small label on a row; written as text alone it is neutral", []Field{
 				{"text", "string", true, "", "what it says"},
-				{"tones", "mapping", false, "", "a tone by what the text is: {connected: ok, error: bad}"},
+				{"tones", "mapping", false, "", "a tone by what the text is: {open: warn, closed: ok}"},
 				{"when", "string", false, "", "drawn only while this holds"},
 			}},
 			{"detail", "a panel for one item: the row it was opened on, or what its own source prints for that row", []Field{
 				{"title", "string", true, "", "the panel's heading"},
 				{"source", "string", false, "", "a source read for this row; left out, the row itself"},
 				{"fields", "list", false, "", "{title, value, copy, secret, when}"},
-				{"lists", "list", false, "", "{title, source, row, empty}: a short list a source prints for this item, such as the keys of a group"},
+				{"lists", "list", false, "", "{title, source, row, empty}: a short list a source prints for this item, such as the replies to a ticket"},
 				{"actions", "list", false, "", "the panel's buttons"},
 			}},
 			{"form", "a sheet of steps that ends with a command", []Field{
