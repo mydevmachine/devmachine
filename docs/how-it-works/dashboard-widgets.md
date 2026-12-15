@@ -302,6 +302,10 @@ a workspace called `acme`, with a project in `~/acme-web`.
 A widget that runs a command waits for your **Allow** in the app. The ones
 that read a web address, or that ship in a package, do not ask.
 
+To open a page from the sidebar, one press away, make it a [board
+app](../apps/board-apps.md): `devmachine apps add <name> --board` opens
+the page `boards/home/<name>.yml`.
+
 ### A server at a glance
 
 ![A Home page with stat cards for load and memory, a disk ring, a load chart, a grid of services, an uptime bar, a log, a top list of containers, a toggle, a grid of buttons and a launcher](images/dashboard-server.svg)

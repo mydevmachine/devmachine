@@ -21,6 +21,38 @@ devmachine apps add ops --board --icon chart.bar
 devmachine apps list
 ```
 
+![A sidebar with Home, Sessions and the other built-in places, then three apps: Chat opens a web page, Status opens a board of widgets, and Notes opens a views screen with a list, a detail panel and buttons](images/what-an-app-is.svg)
+
+Here is Home in the macOS app with three apps in the sidebar, under the
+built-in places: Chat, Status and Team Notes. The plus under them shows
+when the pointer is over it, and adds another.
+
+![Home in the macOS app, with the apps Chat, Status and Team Notes in the sidebar under the built-in places, and a plus to add one](images/apps-in-the-sidebar.png)
+
+## Widgets, a board app or a views app
+
+[Widgets](../concepts/widgets.md) and apps work together. A widget is
+one tile: a value, a list or a button, beside other tiles on Home, the
+sidebar, the Context tab or the menu bar. A board app is a whole page of
+those widgets with a place of its own in the sidebar. A views app is a
+tool you work in: you search a list, open one item and change it.
+
+![Three columns. A widget: a tile you glance at, on Home, the sidebar, the Context tab or the menu bar. A board app: a page of widgets with its own place in the sidebar. A views app: a list, a detail panel and buttons, from a YAML file and a command](images/widget-board-or-views.svg)
+
+- **A widget** when one value or one button is enough, and you want it
+  next to your other widgets. See [the widgets you can
+  add](../concepts/widgets.md#the-widgets-you-can-add) and [the views you
+  can write](../concepts/widgets.md#the-views-you-can-write).
+- **A board app** when you have many widgets about one thing, such as a
+  server, a project or a customer, and want them one press away. It is a
+  page of Home: `devmachine apps add ops --board`, then `devmachine
+  widgets add <widget> --board home --page ops`. See [a board of
+  widgets](board-apps.md) and [whole pages to start
+  from](../how-it-works/dashboard-widgets.md#whole-pages-to-start-from).
+- **A views app** when you need to act on the data: search it, open one
+  row, fill in a form, press a button that changes something. See [a
+  screen drawn from YAML](views-apps.md).
+
 ## Why apps
 
 **Your own tools, inside the app.** The things you check every day stop

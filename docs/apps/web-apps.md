@@ -8,6 +8,8 @@ dashboard, an admin page, a service running in one of your workspaces.
 devmachine apps add chat --title Chat --url https://chat.example.com --icon bubble.left.and.bubble.right
 ```
 
+![A web app open in the macOS app: the sidebar with Chat picked, and a team chat page filling the window under back, forward, reload and the address chat.example.com](images/web-app.png)
+
 ## Each app has a login of its own
 
 Every web app keeps its cookies, local storage and cache under a profile

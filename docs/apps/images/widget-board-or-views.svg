@@ -1,0 +1,102 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 450" width="800" height="450" role="img" aria-labelledby="t d">
+  <title id="t">A widget, a board app or a views app: which one to use</title>
+  <desc id="d">Three columns. A widget is one small tile among others on Home, the sidebar, the Context tab or the menu bar: one value, one list or one button you take in at a glance, added with devmachine widgets add. A board app is a whole page of widgets with its own place in the sidebar, for one server, one project or one customer, made with devmachine apps add ops --board and filled with devmachine widgets add --board home --page ops. A views app is an interactive tool: a list you search, a panel for one item, forms and buttons that run commands, written as one YAML file and a command that prints JSON.</desc>
+  <style>
+    svg { --card: #f5f3ef; --ink: #23211e; --muted: #6b665e; --line: #d9d4ca; --panel: #ffffff; --accent: #d97757; --ok: #2f8a3e; --warn: #b7791f; --track: #e6e1d8; }
+    @media (prefers-color-scheme: dark) {
+      svg { --card: #1c1b19; --ink: #ece9e3; --muted: #a29d94; --line: #3a3833; --panel: #262522; --accent: #e58a6b; --ok: #6cc47a; --warn: #e0a84a; --track: #3a3833; }
+    }
+    text { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace; font-size: 12px; fill: var(--ink); white-space: pre; }
+    .label { font-size: 14px; font-weight: 700; }
+    .b { font-weight: 700; }
+    .s { font-size: 11px; }
+    .xs { font-size: 10px; }
+    .muted { fill: var(--muted); }
+    .acc { fill: var(--accent); }
+    .card { fill: var(--card); }
+    .panel { fill: var(--panel); stroke: var(--line); stroke-width: 1.5; }
+    .inner { fill: var(--card); stroke: var(--line); stroke-width: 1.2; }
+    .dashed { fill: none; stroke: var(--line); stroke-width: 1.2; stroke-dasharray: 4 4; }
+    .sel { fill: var(--card); stroke: var(--accent); stroke-width: 1.5; }
+    .track { fill: var(--track); }
+    .f-acc { fill: var(--accent); }
+    .f-ok { fill: var(--ok); }
+    .f-warn { fill: var(--warn); }
+  </style>
+
+  <rect class="card" x="0" y="0" width="800" height="450" rx="12"/>
+
+  <!-- a widget -->
+  <rect class="panel" x="24" y="24" width="240" height="402" rx="8"/>
+  <text class="label" x="40" y="50">A widget</text>
+  <text class="s muted" x="40" y="68">a tile you glance at</text>
+  <rect class="dashed" x="40" y="84" width="208" height="150" rx="6"/>
+  <text class="xs muted" x="48" y="100">Home</text>
+  <rect class="sel" x="52" y="110" width="88" height="56" rx="5"/>
+  <text class="xs muted" x="60" y="126">load</text>
+  <text class="b" x="60" y="150" style="font-size:18px">0.42</text>
+  <rect class="inner" x="148" y="110" width="88" height="56" rx="5"/>
+  <rect class="inner" x="52" y="174" width="184" height="48" rx="5"/>
+  <text class="b" x="40" y="262">Use it for</text>
+  <text class="s" x="40" y="282">one value, one list or</text>
+  <text class="s" x="40" y="298">one button, beside others</text>
+  <text class="b" x="40" y="330">Where</text>
+  <text class="s" x="40" y="350">Home, the sidebar, the</text>
+  <text class="s" x="40" y="366">Context tab, the menu bar</text>
+  <text class="s acc" x="40" y="398">widgets add &lt;widget&gt;</text>
+
+  <!-- a board app -->
+  <rect class="panel" x="280" y="24" width="240" height="402" rx="8"/>
+  <text class="label" x="296" y="50">A board app</text>
+  <text class="s muted" x="296" y="68">a page of widgets</text>
+  <rect class="dashed" x="296" y="84" width="208" height="150" rx="6"/>
+  <rect class="sel" x="300" y="92" width="30" height="20" rx="4"/>
+  <text class="xs b" x="306" y="106">ops</text>
+  <rect class="inner" x="338" y="92" width="76" height="44" rx="4"/>
+  <rect class="f-ok" x="346" y="106" width="50" height="5" rx="2"/>
+  <rect class="inner" x="420" y="92" width="76" height="44" rx="4"/>
+  <rect class="f-acc" x="428" y="106" width="36" height="5" rx="2"/>
+  <rect class="inner" x="338" y="142" width="158" height="84" rx="4"/>
+  <rect class="f-warn" x="352" y="196" width="12" height="20"/>
+  <rect class="f-acc" x="372" y="180" width="12" height="36"/>
+  <rect class="f-ok" x="392" y="204" width="12" height="12"/>
+  <rect class="f-acc" x="412" y="168" width="12" height="48"/>
+  <rect class="f-ok" x="432" y="188" width="12" height="28"/>
+  <rect class="f-acc" x="452" y="176" width="12" height="40"/>
+  <text class="b" x="296" y="262">Use it for</text>
+  <text class="s" x="296" y="282">many tiles about one</text>
+  <text class="s" x="296" y="298">server, project or customer</text>
+  <text class="b" x="296" y="330">Where</text>
+  <text class="s" x="296" y="350">its own place in the</text>
+  <text class="s" x="296" y="366">sidebar, and on Home</text>
+  <text class="s acc" x="296" y="390">apps add ops --board</text>
+  <text class="s acc" x="296" y="406">widgets add … --page ops</text>
+
+  <!-- a views app -->
+  <rect class="panel" x="536" y="24" width="240" height="402" rx="8"/>
+  <text class="label" x="552" y="50">A views app</text>
+  <text class="s muted" x="552" y="68">a tool you work in</text>
+  <rect class="dashed" x="552" y="84" width="208" height="150" rx="6"/>
+  <rect class="sel" x="560" y="92" width="38" height="12" rx="3"/>
+  <rect class="track" x="602" y="92" width="38" height="12" rx="3"/>
+  <rect class="inner" x="560" y="110" width="112" height="14" rx="3"/>
+  <text class="xs muted" x="566" y="121">search</text>
+  <rect class="inner" x="560" y="130" width="112" height="22" rx="3"/>
+  <rect class="f-warn" x="636" y="138" width="28" height="7" rx="3"/>
+  <rect class="inner" x="560" y="158" width="112" height="22" rx="3"/>
+  <rect class="f-ok" x="636" y="166" width="28" height="7" rx="3"/>
+  <rect class="inner" x="560" y="186" width="112" height="22" rx="3"/>
+  <rect class="inner" x="680" y="92" width="72" height="134" rx="4"/>
+  <rect class="track" x="688" y="102" width="50" height="6" rx="3"/>
+  <rect class="track" x="688" y="116" width="40" height="6" rx="3"/>
+  <rect class="track" x="688" y="130" width="54" height="6" rx="3"/>
+  <rect class="f-acc" x="688" y="200" width="56" height="16" rx="4"/>
+  <text class="b" x="552" y="262">Use it for</text>
+  <text class="s" x="552" y="282">search, open, change:</text>
+  <text class="s" x="552" y="298">forms and buttons</text>
+  <text class="b" x="552" y="330">Where</text>
+  <text class="s" x="552" y="350">its own place in the</text>
+  <text class="s" x="552" y="366">sidebar</text>
+  <text class="s acc" x="552" y="390">apps/&lt;name&gt;.yml</text>
+  <text class="s acc" x="552" y="406">+ a command that prints JSON</text>
+</svg>

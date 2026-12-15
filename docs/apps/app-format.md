@@ -18,6 +18,8 @@ devmachine apps add monitoring --board --icon chart.bar
 devmachine apps list
 ```
 
+![A sidebar with Home, Sessions and the other built-in places, then three apps: Chat opens a web page, Status opens a board of widgets, and Notes opens a views screen with a list, a detail panel and buttons](images/what-an-app-is.svg)
+
 ## Where an app lives
 
 Your own apps are in your configuration, one file each:

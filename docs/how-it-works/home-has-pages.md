@@ -32,6 +32,19 @@ devmachine widgets pages
 - The order of the pages and the page on screen are the app's own state.
   They are not in the config folder, so `widgets pages` lists by name.
 
+## A page in the sidebar
+
+A page can also have a place of its own in the sidebar, as a [board
+app](../apps/board-apps.md):
+
+```text
+devmachine apps add panel --board
+```
+
+It is the same page and the same file: it stays among Home's pages too,
+and `widgets add --page panel` fills it. `devmachine apps remove panel`
+takes it out of the sidebar and leaves the page.
+
 ## What the app does
 
 Only one page runs at a time. A page that is not on screen starts no

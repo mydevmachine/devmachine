@@ -159,6 +159,9 @@ paragraphs stay.
 
 ## Next
 
+- Give the page a place of its own in the sidebar, as a [board
+  app](../apps/board-apps.md): `devmachine apps add project --board --page
+  <page>`.
 - [The whole board of the page above](../how-it-works/dashboard-widgets.md#one-project),
   to read or to copy.
 - [Every widget and every view, drawn](../concepts/widgets.md#the-widgets-you-can-add).

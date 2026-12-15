@@ -5,6 +5,11 @@ panel, forms and buttons. You describe it in one YAML file. Its data comes
 from a command that prints JSON, and each button runs a command. There is
 no web page, no server and no front end.
 
+![A views screen called Hub in the macOS app: tabs, a search field, two filters, rows grouped under headings with badges and buttons, and a detail panel for the row Tracker with its status, address and token](images/views-app.png)
+
+That is the screen of the CLI's example package, a hub of connectors.
+Every part of it comes from one YAML file and the JSON a command prints.
+
 This page builds a notes app: a list you can search and filter, a panel
 for one note, a form to add one, and a button to remove one. It takes one
 file for the screen and one small program for the data.
@@ -22,6 +27,8 @@ Everything you see is drawn by the app from the file: the same controls,
 theme and text size as the rest of the app. The program decides
 everything else: what is in the list, whether a title is taken, what a
 button did.
+
+![Reading: apps/notes.yml names the source notes, which runs bin/notes list; the command prints a JSON list, and the app draws one row per object. Acting: a form's Add button runs bin/notes add, which reads the values as JSON on its input and prints ok, a message and the sources to refresh; the app says the message and reads the source again](images/views-data-flow.svg)
 
 ## 1. The program
 
@@ -71,7 +78,9 @@ Three things to notice:
 - `add` reads the form on its input, never from its arguments.
 - The program, not the screen, decides that a title is taken. It answers
   `ok: false` with an error for that field, and the form shows the message
-  under it.
+  under it, as here in the example package:
+
+![A form called New key, with the label laptop and the message "There is already a key called laptop." under it in red, and "That key was not made." above the buttons](images/views-form-errors.png)
 
 ## 2. The screen
 
@@ -220,6 +229,8 @@ sources.
 
 ## Forms with more than one step
 
+![A form called Configure Tracker: a required label, an address, a secret API token kept on the machine, a scope to pick, groups to choose, a toggle and a note](images/views-form.png)
+
 A form is a sheet of steps, in order. A step is one of:
 
 - **`fields`**: fields written in the file. The types are `text`,
@@ -260,6 +271,9 @@ for.
 
 ## Where to go from here
 
+- A page of widgets instead of a tool: [a board of
+  widgets](board-apps.md), and [widgets](../concepts/widgets.md) for what
+  a widget can show.
 - Lists with thousands of rows: [long lists](long-lists.md).
 - A button that changes one row without reading the list again:
   [actions that change one row](change-one-row.md).

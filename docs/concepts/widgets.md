@@ -22,6 +22,24 @@ says what one widget takes.
 [the views you can write](#the-views-you-can-write) draws what a widget of
 your own can look like.
 
+## Widgets and apps
+
+A widget is one tile among others. When you want a whole page of them
+about one thing, such as a server, a project or a customer, make it a
+[board app](../apps/board-apps.md): a page of Home with a place of its own
+in the sidebar, one press away.
+
+```
+devmachine apps add ops --board --icon chart.bar
+devmachine widgets add devmachine-app/machines --board home --page ops
+```
+
+When you need to act on the data, not only look at it, write a [views
+app](../apps/views-apps.md) instead: a list to search, a panel for one
+item, forms and buttons that run your commands. See [Apps](../apps/index.md).
+
+![Three columns. A widget: a tile you glance at, on Home, the sidebar, the Context tab or the menu bar. A board app: a page of widgets with its own place in the sidebar. A views app: a list, a detail panel and buttons, from a YAML file and a command](../apps/images/widget-board-or-views.svg)
+
 ## Widgets come in packages
 
 Every widget ships inside a [package](packages.md), next to the role
@@ -88,7 +106,9 @@ is the popover's footer (Open, Stats, Published apps, the color picker, Quit).
 Each area has a board in `<config>/boards/`: `home.yml`, `sidebar.yml`,
 `context-sidebar.yml`, `menubar.yml` and `menubar-panel.yml`. Home can have
 more pages, each a file in `boards/home/` (see
-[Home has pages](../how-it-works/home-has-pages.md)). Home's board
+[Home has pages](../how-it-works/home-has-pages.md)), and a page can have
+a place of its own in the sidebar as a [board app](../apps/board-apps.md).
+Home's board
 says where each widget is and how big:
 
 ```yaml
@@ -408,3 +428,5 @@ Put my open pull requests and Codex usage on a new Home page called work.
 
 See [ask for a dashboard of your project](../guides/ask-for-a-project-dashboard.md)
 and [ask for a dashboard of a server](../guides/ask-for-a-server-dashboard.md).
+To open the page from the sidebar, make it a [board
+app](../apps/board-apps.md).

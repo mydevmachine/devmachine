@@ -87,6 +87,9 @@ disk as a ring.
 
 ## Next
 
+- Give the page a place of its own in the sidebar, as a [board
+  app](../apps/board-apps.md): `devmachine apps add server --board --page
+  <page>`.
 - [The whole board of the page above](../how-it-works/dashboard-widgets.md#a-server-at-a-glance),
   to read or to copy.
 - [Ask for a dashboard of your project](ask-for-a-project-dashboard.md).

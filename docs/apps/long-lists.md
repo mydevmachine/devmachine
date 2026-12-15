@@ -118,6 +118,11 @@ its API, which is the point: the rows never all leave it.
 A tab without `page_size` and without these `{list.…}` and `{filter.…}`
 texts is read whole and searched on your computer.
 
+Here the example package's source did the search: "feed 1" is typed, and
+the list shows the 13 rows the command answered with, and their count.
+
+![A views screen with "feed 1" in its search field: 13 connectors, the rows Feed 1, Feed 10 to Feed 19, Feed 21 and Feed 31, each with a Connect button](images/long-list-search.png)
+
 ## Try it from a terminal
 
 `devmachine apps data` takes the same request on its input:

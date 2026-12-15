@@ -32,11 +32,24 @@ screen:
 every other app. When the configuration folder is a git repository, the
 command also commits the file, as `chore(config): add app wiki`.
 
+You can also add it in the macOS app. Hold the pointer under the last
+place in the sidebar and press the plus, or choose "Add App…" in the
+command palette (⌘K). **Browser app** takes the address, a title and an
+icon. The app runs the same `devmachine apps add`, so you get the same
+file. **Custom app** asks the Operator, the app's own coding agent
+session, to write one for you.
+
+![The Add an app dialog: Browser app is picked, with the address notes.example.com, the title Team Notes, the site's icon, and Show in the sidebar on](images/add-an-app.png)
+
 ## 2. Open it
 
 Wiki is now in the sidebar, after the built-in places. Press it and the
 page fills the window. Sign in once: the cookies are kept on disk, so the
 page is still signed in when you quit the app and open it again.
+
+Here is a web app called Chat, open:
+
+![A web app open in the macOS app: the sidebar with Chat picked, and a team chat page filling the window under back, forward, reload and the address chat.example.com](images/web-app.png)
 
 With no `--icon`, the app draws the site's own favicon, and a tile with
 the title's initials until it arrives.

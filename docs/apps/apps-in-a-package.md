@@ -5,6 +5,12 @@ package to a machine or a workspace, and its apps appear in the sidebar of
 everyone who uses it. A views screen in a package runs the package's own
 commands, on the machine that has the package.
 
+![The package acme-hub holds package.yml, bin/hub and apps/hub/app.yml. devmachine packages add acme-hub --machine main puts it on the machine main. Its app, Hub, shows in the sidebar of Devmachine for Mac, and the screen asks the CLI, which runs bin/hub items on main over SSH](images/app-in-a-package.svg)
+
+A package can carry [widgets](../concepts/widgets.md) and apps side by
+side: a widget for a tile on Home, and a board or views app for a page of
+its own.
+
 ## Where the files go
 
 Name a folder in `package.yml`:
@@ -128,6 +134,11 @@ screen:
 The screen reaches the machine through the CLI, over the same SSH it uses
 for everything else. Nothing is opened on the machine for it: no port and
 no web server.
+
+This is the CLI's example package, `acme-hub`, as the macOS app draws it.
+Its header names the machine the commands run on, `main`:
+
+![A views screen called Hub, with the machine main named beside its title: tabs, a search field, two filters, rows grouped under headings with badges and buttons, and a detail panel for the row Tracker](images/views-app.png)
 
 ## When a package's app shows
 
