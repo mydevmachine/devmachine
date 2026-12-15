@@ -1,0 +1,51 @@
+docs/apps/images/what-an-app-is.svg
+  s_b7f9e2e780479f::t_4acec5cb749282 1-114
+docs/apps/images/widget-board-or-views.svg
+  s_b7f9e2e780479f::t_3cb5baffffb7a7 1-102
+docs/apps/images/app-in-a-package.svg
+  s_b7f9e2e780479f::t_6db2e6e5602a00 1-82
+docs/apps/images/views-data-flow.svg
+  s_b7f9e2e780479f::t_5415daab706716 1-137
+docs/apps/app-format.md
+  s_b7f9e2e780479f::t_f1233a8b0a1615 21-22
+docs/apps/apps-in-a-package.md
+  s_b7f9e2e780479f::t_2dd565d6f0e1c8 8-13,138-142
+docs/apps/board-apps.md
+  s_b7f9e2e780479f::t_9d499be2a0d8b8 7-22,53-60,64-65
+docs/apps/index.md
+  s_b7f9e2e780479f::t_f4d954f754edfb 24-55
+docs/apps/long-lists.md
+  s_b7f9e2e780479f::t_9c77052788dabc 121-125
+docs/apps/views-apps.md
+  s_b7f9e2e780479f::t_50a7a27e87b195 8-12,31-32,81-83,232-233,274-276
+docs/apps/web-apps.md
+  s_b7f9e2e780479f::t_0182531e70d5be 11-12
+docs/apps/your-first-app.md
+  s_b7f9e2e780479f::t_0bdb9173f91edd 35-43,50-53
+docs/concepts/widgets.md
+  s_b7f9e2e780479f::t_01d705a8f441db 25-42,109-111,431-432
+docs/guides/ask-for-a-project-dashboard.md
+  s_b7f9e2e780479f::t_e46169c3fd57f9 162-164
+docs/guides/ask-for-a-server-dashboard.md
+  s_b7f9e2e780479f::t_47ef865936e65f 90-92
+docs/how-it-works/dashboard-widgets.md
+  s_b7f9e2e780479f::t_96671088663cc6 305-308
+docs/how-it-works/home-has-pages.md
+  s_b7f9e2e780479f::t_7589c00c004946 35-47
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "6e52a43934f7db9939c6ed6280a44760514122b3",
+  "prompts": {},
+  "sessions": {
+    "s_b7f9e2e780479f": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "07a44eab-1b2c-4d1c-b84c-95d0310ae1e5",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Djalma Araujo <djalma@nossomos.cc>"
+    }
+  }
+}
