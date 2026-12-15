@@ -7,15 +7,27 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"unicode/utf8"
 
 	"github.com/mydevmachine/devmachine/internal/hub"
 	"github.com/mydevmachine/devmachine/internal/remote"
 )
 
-// Caller is what a Client needs from the hub: one call to one machine.
+// Caller is what a Client needs from the hub: one call to one machine, and
+// a place to hold an input too long for the call itself.
 type Caller interface {
 	Call(ctx context.Context, machine string, req hub.Request) (hub.Response, error)
+	Offer(machine string, body io.Reader) (id string, withdraw func(), err error)
 }
+
+// InlineInput is the most input a request carries in itself. Anything longer,
+// or anything that is not text, the sentinel reads from the hub beside the
+// request, at the pace it arrives.
+const InlineInput = 64 << 10
+
+// ErrOldSentinel means the machine's sentinel predates an operation the hub sent.
+var ErrOldSentinel = errors.New("the sentinel on this machine is too old for this: " +
+	"update it with `devmachine sentinel deploy <machine>`")
 
 // Client is a remote.Client that runs each command through a machine's
 // sentinel instead of over SSH, so code written for SSH works unchanged.
@@ -36,16 +48,29 @@ func (c Client) Run(ctx context.Context, command string) (string, error) {
 // RunInput runs a command with stdin fed from the reader.
 func (c Client) RunInput(ctx context.Context, command string, stdin io.Reader) (string, error) {
 	a := map[string]any{"command": command}
+	op := OpRun
 	if stdin != nil {
-		in, err := io.ReadAll(stdin)
+		head, err := io.ReadAll(io.LimitReader(stdin, InlineInput+1))
 		if err != nil {
 			return "", fmt.Errorf("reading the input for %q: %w", command, err)
 		}
-		a["stdin"] = string(in)
+		if len(head) <= InlineInput && utf8.Valid(head) {
+			a["stdin"] = string(head)
+		} else {
+			id, withdraw, err := c.Hub.Offer(c.Machine, io.MultiReader(bytes.NewReader(head), stdin))
+			if err != nil {
+				return "", err
+			}
+			defer withdraw()
+			op, a["input"] = OpRunInput, id
+		}
 	}
-	resp, err := c.Hub.Call(ctx, c.Machine, hub.Request{Op: OpRun, User: c.User, Args: a})
+	resp, err := c.Hub.Call(ctx, c.Machine, hub.Request{Op: op, User: c.User, Args: a})
 	if err != nil {
 		return "", err
+	}
+	if resp.Kind == KindBadOp {
+		return "", fmt.Errorf("%w (%s)", ErrOldSentinel, resp.Error)
 	}
 	var r RunResult
 	if len(resp.Result) > 0 {

@@ -19,8 +19,8 @@
 
 Devmachine Remote lets a program that is not at your computer do part of
 what the CLI does: read the machines, the workspaces and their sessions, and
-start, type into, read and end a session. `devmachine remote serve` is the
-program that answers. This page says where it runs, what
+start, type into, read and end a session, and send a file to a workspace.
+`devmachine remote serve` is the program that answers. This page says where it runs, what
 protects it, and why it stops where it does.
 
 The [Remote API](../reference/remote-api.md) lists every call it answers,
@@ -107,7 +107,8 @@ it accepts the Remote's key only from the Remote's address, and only to run
 the gate: a small program that knows a short list of commands (list the
 sessions, start one, type into one, press keys in one, read one, end one, and
 run one command) and refuses the rest. The key gets no
-terminal, no forwarding and no file transfer. Start the Remote with `--gate`
+terminal, no forwarding and no file transfer, so a Remote started with
+`--gate` answers `501` to a file. Start the Remote with `--gate`
 and it speaks those commands.
 
 This puts the decision on the machine being reached:

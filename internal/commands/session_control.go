@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"io"
 	"strings"
+	"time"
 
 	"github.com/mydevmachine/devmachine/internal/config"
 	"github.com/mydevmachine/devmachine/internal/hub"
@@ -53,11 +54,17 @@ func (r reach) client(c remote.Client) remote.Client {
 
 // inWorkspace logs in to a workspace's account and hands the connection to do.
 func inWorkspace(ctx context.Context, cfg config.Config, via reach, workspace string, do func(context.Context, remote.Client) error) error {
+	return inWorkspaceFor(ctx, sessionsTimeout, cfg, via, workspace, do)
+}
+
+// inWorkspaceFor is inWorkspace with a time limit of its own.
+// inWorkspaceFor is inWorkspace with a time limit of its own.
+func inWorkspaceFor(ctx context.Context, limit time.Duration, cfg config.Config, via reach, workspace string, do func(context.Context, remote.Client) error) error {
 	m, w, err := cfg.MachineFor(workspace)
 	if err != nil {
 		return err
 	}
-	ctx, cancel := context.WithTimeout(ctx, sessionsTimeout)
+	ctx, cancel := context.WithTimeout(ctx, limit)
 	defer cancel()
 	if c, ok := via.sentinelFor(m, w.LinuxUser()); ok {
 		return do(ctx, c)

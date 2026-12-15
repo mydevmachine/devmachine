@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"net/http"
 	"strconv"
+	"strings"
 	"sync"
 	"time"
 
@@ -21,6 +22,10 @@ const (
 	TimeHeader      = "Devmachine-Time"
 	SignatureHeader = "Devmachine-Signature"
 	NonceHeader     = "Devmachine-Nonce"
+	// BodyHashHeader carries the hex SHA-256 of a body too long to read
+	// before answering, such as a file: the signature covers it in place of
+	// the body, and whoever keeps the body checks it against it.
+	BodyHashHeader = "Devmachine-Body-SHA256"
 )
 
 // MaxSkew is how far a request's time may be from the hub's clock. It bounds
@@ -63,6 +68,22 @@ func Signed(r *http.Request) bool { return r.Header.Get(KeyHeader) != "" }
 // which nonces were used already: a server passes the request through a
 // ReplayGuard too.
 func Verify(r *http.Request, body []byte, f File, now time.Time) (Device, error) {
+	sum := sha256.Sum256(body)
+	return verify(r, hex.EncodeToString(sum[:]), f, now)
+}
+
+// VerifyHash is Verify for a body still unread: the signature is checked
+// against the hash in BodyHashHeader, and the body must then be checked
+// against that hash by whoever reads it.
+func VerifyHash(r *http.Request, f File, now time.Time) (Device, error) {
+	sum := strings.ToLower(r.Header.Get(BodyHashHeader))
+	if len(sum) != sha256.Size*2 || strings.Trim(sum, "0123456789abcdef") != "" {
+		return Device{}, ErrBadSignature
+	}
+	return verify(r, sum, f, now)
+}
+
+func verify(r *http.Request, sum string, f File, now time.Time) (Device, error) {
 	fingerprint, at, encoded := r.Header.Get(KeyHeader), r.Header.Get(TimeHeader), r.Header.Get(SignatureHeader)
 	nonce := r.Header.Get(NonceHeader)
 	if fingerprint == "" || at == "" || encoded == "" || nonce == "" {
@@ -86,7 +107,7 @@ func Verify(r *http.Request, body []byte, f File, now time.Time) (Device, error)
 	if err != nil {
 		return Device{}, err
 	}
-	if err := VerifyBytes(pub, payload(r.Method, r.URL.RequestURI(), at, nonce, body), encoded); err != nil {
+	if err := VerifyBytes(pub, payloadOf(r.Method, r.URL.RequestURI(), at, nonce, sum), encoded); err != nil {
 		return Device{}, err
 	}
 	return d, nil
@@ -120,7 +141,11 @@ func VerifyBytes(pub ssh.PublicKey, data []byte, encoded string) error {
 
 func payload(method, uri, at, nonce string, body []byte) []byte {
 	sum := sha256.Sum256(body)
-	return []byte(method + "\n" + uri + "\n" + at + "\n" + nonce + "\n" + hex.EncodeToString(sum[:]))
+	return payloadOf(method, uri, at, nonce, hex.EncodeToString(sum[:]))
+}
+
+func payloadOf(method, uri, at, nonce, sum string) []byte {
+	return []byte(method + "\n" + uri + "\n" + at + "\n" + nonce + "\n" + sum)
 }
 
 func newNonce() (string, error) {

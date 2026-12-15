@@ -436,6 +436,75 @@
         }
       }
     },
+    "/v1/workspaces/{workspace}/files": {
+      "post": {
+        "summary": "Send a file",
+        "operationId": "sendFile",
+        "description": "Saves one file in the workspace's uploads folder and answers the path it landed at. The body is the file itself, at most 100 MiB, with Content-Length set. A signed request signs the file's SHA-256 and sends it as Devmachine-Body-SHA256; the machine keeps the file only when it matches.",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Workspace"
+          },
+          {
+            "name": "name",
+            "in": "query",
+            "required": true,
+            "description": "The file's name, not a path.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "Devmachine-Body-SHA256",
+            "in": "header",
+            "required": false,
+            "description": "The hex SHA-256 of the file. Required on a signed request; optional with a token.",
+            "schema": {
+              "type": "string",
+              "pattern": "^[0-9a-fA-F]{64}$"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/octet-stream": {
+              "schema": {
+                "type": "string",
+                "contentMediaType": "application/octet-stream"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Saved.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "path",
+                    "bytes"
+                  ],
+                  "properties": {
+                    "path": {
+                      "type": "string"
+                    },
+                    "bytes": {
+                      "type": "integer"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      }
+    },
     "/v1/config": {
       "get": {
         "summary": "Config",

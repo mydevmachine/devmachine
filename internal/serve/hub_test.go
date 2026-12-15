@@ -5,6 +5,8 @@ import (
 	"context"
 	"crypto/ed25519"
 	"crypto/rand"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
@@ -171,5 +173,64 @@ func TestASignedRequestIsAnsweredOnceOnly(t *testing.T) {
 	h.ServeHTTP(rec, unsigned)
 	if rec.Code != http.StatusUnauthorized {
 		t.Fatalf("a request with no nonce: %d", rec.Code)
+	}
+}
+
+func TestASignedFileIsCheckedByItsHashAndHandedOverUnread(t *testing.T) {
+	k := newKeyring(t, map[string]auth.Role{"phone": auth.Principal})
+	b := &fakeBackend{}
+	h := Handler(b, Options{Devices: func() (auth.File, error) { return k.file, nil }, Hub: hub.NewRegistry(hub.NewBroker())})
+	body := strings.Repeat("x", maxBody+1)
+	sum := sha256.Sum256([]byte(body))
+	send := func(hash string) int {
+		req := httptest.NewRequest("POST", "/v1/workspaces/alice/files?name=a.png", strings.NewReader(body))
+		if err := auth.Sign(req, k.signers["phone"], []byte(body), time.Now()); err != nil {
+			t.Fatal(err)
+		}
+		if hash != "" {
+			req.Header.Set(auth.BodyHashHeader, hash)
+		}
+		rec := httptest.NewRecorder()
+		h.ServeHTTP(rec, req)
+		return rec.Code
+	}
+	if code := send(""); code != http.StatusUnauthorized || b.saved != "" {
+		t.Fatalf("a signed file without its hash: %d, saved %d bytes", code, len(b.saved))
+	}
+	other := sha256.Sum256([]byte("another"))
+	if code := send(hex.EncodeToString(other[:])); code != http.StatusUnauthorized || b.saved != "" {
+		t.Fatalf("a signed file with another hash: %d", code)
+	}
+	if code := send(hex.EncodeToString(sum[:])); code != http.StatusCreated || b.saved != body || b.file.SHA256 != hex.EncodeToString(sum[:]) {
+		t.Fatalf("got %d, %d bytes, hash %q", code, len(b.saved), b.file.SHA256)
+	}
+}
+
+func TestASentinelReadsOnlyTheInputOfferedToItsMachine(t *testing.T) {
+	k := newKeyring(t, map[string]auth.Role{"server": auth.Sentinel, "laptop": auth.Sentinel})
+	reg := hub.NewRegistry(hub.NewBroker())
+	h := hubHandler(k, reg)
+	id, withdraw, err := reg.Offer("server", strings.NewReader("a file"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer withdraw()
+	read := func(who string) (int, string) {
+		req := httptest.NewRequest("GET", "/v1/sentinel/input/"+id, nil)
+		if err := auth.Sign(req, k.signers[who], nil, time.Now()); err != nil {
+			t.Fatal(err)
+		}
+		rec := httptest.NewRecorder()
+		h.ServeHTTP(rec, req)
+		return rec.Code, rec.Body.String()
+	}
+	if code, _ := read("laptop"); code != http.StatusNotFound {
+		t.Fatalf("another machine's sentinel: %d", code)
+	}
+	if code, got := read("server"); code != http.StatusOK || got != "a file" {
+		t.Fatalf("its own sentinel: %d %q", code, got)
+	}
+	if code, _ := read("server"); code != http.StatusNotFound {
+		t.Fatalf("read twice: %d", code)
 	}
 }

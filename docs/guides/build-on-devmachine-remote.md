@@ -13,8 +13,8 @@ related:
 # What to build on Devmachine Remote
 
 A Devmachine Remote answers a short list of HTTP calls: list the sessions,
-start one, type into one, read one, end one, and run one command. That is
-enough to build your own way into your workspaces. This guide shows six,
+start one, type into one, read one, end one, run one command, and send a
+file. That is enough to build your own way into your workspaces. This guide shows six,
 with the calls each one makes.
 
 ![Six kinds of client, each with its own token, call the Remote inside your tailnet, and the Remote reaches the sessions of the workspaces you allowed](images/remote-uses.svg)
@@ -44,6 +44,7 @@ answer.
 | Answer in words | `POST …/input` with `text` |
 | Pick option 2 of a menu | `POST …/input` with `{"text": "2"}` |
 | Leave a menu, or stop a run | `POST …/input` with `{"keys": ["Escape"]}` or `{"keys": ["C-c"]}` |
+| Show the agent a photo | `POST /v1/workspaces/{workspace}/files?name=…`, then `input` with the path it answers |
 | Start a new one | `POST /v1/workspaces/{workspace}/sessions` |
 
 Each session says what it runs (`harnesses`), whether it works (`busy`) and
