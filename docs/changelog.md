@@ -8,6 +8,29 @@ page](https://github.com/mydevmachine/devmachine/releases).
 
 To get the latest version, see [Upgrade](upgrade.md).
 
+## App v0.17.0 — 2026-12-15
+
+### Added
+
+- **Apps in the sidebar.** Your own apps and your packages' apps sit
+  after the built-in places: web pages that stay logged in, boards, and
+  screens the app draws from YAML. Add, edit and remove them with the plus
+  at the end of the sidebar, ⌘K → "Add App…", or a right click on an app.
+  An app with no icon shows its site's favicon, or its initials. Needs CLI
+  v0.22.0. See [Apps](apps/index.md).
+- **Views screens** are drawn by the app in its own controls and theme:
+  lists with search, filters and groups, detail panels, forms of several
+  steps, confirms, and a sign-in that finishes in the browser. A long list
+  loads a page at a time as you scroll, and a button that changes one row
+  changes only that row. Before a screen of yours, or of a third-party
+  package, runs anything, the app asks you.
+- **Turn the Pull requests page off.** Settings → "Enable Pull requests
+  page" hides the page and its place in the sidebar.
+
+### Fixed
+
+- A widget with a grid stays inside its card at every text size.
+
 ## v0.22.0 — 2026-12-15
 
 ### Added
