@@ -1,0 +1,48 @@
+docs/apps/apps-in-a-package.md
+  s_b7f9e2e780479f::t_d8e995ec514c1f 1-35,37-38,47-153
+  s_b7f9e2e780479f::t_ff84a5d4a9ce55 36,39-46
+docs/apps/web-apps.md
+  s_b7f9e2e780479f::t_bdb22ef3e7a899 1-84
+docs/apps/change-one-row.md
+  s_b7f9e2e780479f::t_da6678a7881587 5-6
+  s_b7f9e2e780479f::t_9545012255760a 1-4,7-73
+  s_b7f9e2e780479f::t_e1cdba5af1d99d 74
+docs/apps/your-first-app.md
+  s_b7f9e2e780479f::t_e57cc833763f81 1-37,40-84
+  s_b7f9e2e780479f::t_9dc943525518b7 38-39
+docs/apps/views-apps.md
+  s_b7f9e2e780479f::t_c37cd7748aafd0 1-269
+docs/apps/board-apps.md
+  s_b7f9e2e780479f::t_1bd642fc482989 1-28,30-48
+  s_b7f9e2e780479f::t_91e84c56800549 29
+docs/apps/long-lists.md
+  s_b7f9e2e780479f::t_6719f5ddf7d92a 1-136
+docs/apps/index.md
+  s_b7f9e2e780479f::t_58b0944552109c 1-78
+docs/apps/app-format.md
+  s_b7f9e2e780479f::t_31e28cf07476cb 170,201-202,206-207,209-210,212,215-216,218-221,223,225-235,237-238,241-243,246-248,282-285,299-300,311,316,325-326,329-330,343,355,362,426,438,535,545-547,647-679
+docs/guides/index.md
+  s_b7f9e2e780479f::t_6a5d0396ded737 115-118
+docs/index.md
+  s_b7f9e2e780479f::t_4bded08b02caac 33-56
+docs/reference/commands.md
+  s_b7f9e2e780479f::t_2a815c85c84322 1028-1029,1032-1033,1038,1050-1051,1082,1104-1105,1119-1120,1130
+docs/reference/package-format.md
+  s_b7f9e2e780479f::t_3210260034c7fd 299-303,465
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "8ca54def0bb01cbbc68f56ed636ce9f61e3b6e7e",
+  "prompts": {},
+  "sessions": {
+    "s_b7f9e2e780479f": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "07a44eab-1b2c-4d1c-b84c-95d0310ae1e5",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Djalma Araujo <djalma@nossomos.cc>"
+    }
+  }
+}
