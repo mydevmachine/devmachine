@@ -20,9 +20,10 @@ import (
 func newAppsCmd(opts *options) *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "apps",
-		Short: "The places the app adds to its sidebar: web pages and boards",
+		Short: "The places the app adds to its sidebar: web pages, boards and views screens",
 		Long: "An app is a named place that opens one full-page screen: a web page " +
-			"that stays logged in, or a board of widgets. Your own live in " +
+			"that stays logged in, a board of widgets, or a views screen the app " +
+			"draws from YAML and feeds with commands. Your own live in " +
 			"<config>/apps/, one file each; a package can carry some too. Local " +
 			"only: these commands never connect to a machine.",
 		Args: cobra.NoArgs,

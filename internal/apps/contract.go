@@ -99,6 +99,7 @@ func CurrentContract() Contract {
 			{KindWeb, "a web page, with a login kept apart from every other app's", defaultIcons[KindWeb], []Field{
 				{"url", "string", true, "", "the http or https address it opens on"},
 				{"profile", "string", false, "", "the UUID its cookies and storage are kept under; `apps add` writes it, and a package leaves it out"},
+				{"chrome", "boolean", false, "true for your own, false for a package's", "whether the page is drawn under a bar with back, forward, reload and the address"},
 			}},
 			{KindBoard, "a page of Home: a board of widgets", defaultIcons[KindBoard], []Field{
 				{"page", "string", false, "the app's name, after the package's for a package app", "the page of Home it opens: <config>/boards/home/<page>.yml"},
