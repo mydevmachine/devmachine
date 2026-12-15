@@ -8,6 +8,33 @@ page](https://github.com/mydevmachine/devmachine/releases).
 
 To get the latest version, see [Upgrade](upgrade.md).
 
+## v0.22.0 — 2026-12-15
+
+### Added
+
+- **Apps.** A place of your own in the macOS app's sidebar, after the
+  built-in ones. An app opens one screen: a web page that stays logged in,
+  a board of widgets, or a screen the app draws itself from YAML. See
+  [Apps](apps/index.md).
+  - `devmachine apps add <name> --url <address>` makes a web app. Each one
+    keeps its cookies under a profile of its own, so you sign in once, and
+    two apps can be signed in to the same site as two people. `--chrome=false`
+    shows the page without the browser's bar.
+  - `devmachine apps add <name> --board` makes a board app: a page of Home
+    with a place in the sidebar, filled with `widgets add --page`.
+  - `devmachine apps edit`, `remove` and `list` change, remove and list
+    them. With no `--icon`, the app draws the site's favicon, or the
+    title's initials.
+  - **Views screens**: tabs, lists, detail panels, forms and buttons,
+    described in one YAML file and fed by commands that print JSON. A list
+    can read a page at a time and search and filter at its source, and an
+    action can answer with the one row it changed. `devmachine apps data`
+    and `apps run` read a source and run an action the way the app does,
+    and `apps schema` prints the whole format.
+  - A package ships apps with `apps:` in its `package.yml`. A views screen
+    in a package runs the package's own commands on the machine that has
+    it. See [ship an app in a package](apps/apps-in-a-package.md).
+
 ## App v0.16.0 — 2026-12-11
 
 ### Added
