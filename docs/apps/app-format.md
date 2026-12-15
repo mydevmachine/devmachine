@@ -167,7 +167,7 @@ page.
 
 **A board app is a page of Home with a place of its own.** Its widgets
 are in `<config>/boards/home/<page>.yml`, a board like any other
-([the widget format](widget-format.md)), so everything that edits a page
+([the widget format](../reference/widget-format.md)), so everything that edits a page
 of Home edits it:
 
 ```text
@@ -198,58 +198,54 @@ sign-in of its own: every piece of data and every button goes through the
 
 ```yaml
 format: 1
-name: hub
-title: Hub
+name: tickets
+title: Tickets
 screen:
   kind: views
   sources:
-    connectors: {run: connectors, every: 60s}
-    keys: {run: keys, items: keys}
+    tickets: {run: "bin/tickets list", every: 60s}
+    replies: {run: "bin/tickets replies {id}"}
   tabs:
-    - id: connectors
-      title: Connectors
+    - id: tickets
+      title: Tickets
       view: list
-      source: connectors
+      source: tickets
       search: true
       filters:
-        - field: installed
-          options: [{value: "true", title: Installed}, {value: "false", title: Not installed}]
+        - field: status
+          options: [{value: open, title: Open}, {value: closed, title: Closed}]
       row:
-        title: "{name}"
-        detail: "{description}"
-        badges: [{text: "{status}", tones: {connected: ok, needs-auth: warn, error: bad}}]
+        title: "{title}"
+        detail: "{customer}"
+        badges: [{text: "{status}", tones: {open: warn, closed: ok}}]
+      open: ticket
       actions:
+        primary: {title: New ticket, style: primary, open: new-ticket}
         row:
-          - {title: Connect, style: primary, open: connect, when: "installed == false"}
-          - {title: Sign in, style: primary, open: connect, when: "status == needs-auth"}
-          - {title: Disconnect, style: destructive, run: "disconnect {id}", confirm: true}
-    - id: keys
-      title: Keys
-      view: list
-      source: keys
-      row: {title: "{label}", badges: ["{scope}"]}
-      actions:
-        primary: {title: New key, style: primary, open: new-key}
+          - {title: Close, style: primary, run: "bin/tickets close {id}", when: "status == open"}
+          - {title: Reopen, style: primary, run: "bin/tickets reopen {id}", when: "status == closed"}
+          - {title: Delete, style: destructive, icon: trash, run: "bin/tickets delete {id}", confirm: true}
+  details:
+    ticket:
+      title: "{title}"
+      fields:
+        - {title: Customer, value: "{customer}", copy: true}
+        - {title: Status, value: "{status}"}
+      lists:
+        - {title: Replies, source: replies, row: {title: "{text}", detail: "{author}"}}
   forms:
-    connect:
-      title: "Connect {name}"
-      steps:
-        - note: "A browser page opens, and this window waits for it."
-      submit:
-        title: Connect
-        run: "connect {id}"
-        await: {run: "status {id}", until: "status == connected", timeout: 5m}
-    new-key:
-      title: New key
+    new-ticket:
+      title: New ticket
       steps:
         - fields:
-            - {id: label, title: Label, type: text, required: true}
-      submit: {title: Make key, run: key-new}
+            - {id: title, title: Title, type: text, required: true}
+            - {id: customer, title: Customer, type: text}
+      submit: {title: Open ticket, run: "bin/tickets new"}
 ```
 
-The whole of it, with every part in use, is the package in
-`internal/apps/testdata/packages/acme-hub`. [Build an app](../guides/build-an-app.md)
-walks through one of your own.
+The guides in this section build such screens step by step, starting
+with [a screen drawn from YAML](views-apps.md). A package that uses every
+part is in the CLI's repository, at `internal/apps/testdata/packages/acme-hub`.
 
 **The set of parts is closed.** A screen is tabs; a tab is a list or the
 fields of one item; a row has a title, a line of detail, an icon, badges and
@@ -283,8 +279,10 @@ command, and again when the command changes.
 
 **A row's button.** A row action with `style: primary` is drawn as a
 button on the row itself: the first one whose `when` holds. So a list of
-every connector can say "Connect" on one row and "Sign in" on the next,
-with nothing hidden. The other actions are in the row's menu.
+tickets can say "Close" on one row and "Reopen" on the next, with nothing
+hidden. The other actions are in the row's menu. When only one other
+action is left, the row draws it as its icon instead of a menu, so give it
+an `icon`.
 
 **A form is a sheet of steps.** A step is a `pick` from a source, `fields`,
 or a `note` to read; a step whose `when` does not hold is skipped. A form
@@ -298,8 +296,8 @@ done.
 **Which item a `{field}` means.** A form opened on a row has that row as
 its item. A `pick` step makes what was chosen the item a plain `{field}`
 reads from then on, and the row is still there as `{item.field}`; what was
-picked is also `{pick.field}`. So a form opened on a group can pick a
-connection and send both: `run: "add {item.id} {pick.id}"`.
+picked is also `{pick.field}`. So a form opened on a team can pick a
+person and send both: `run: "add {item.id} {pick.id}"`.
 
 **A later step can depend on an earlier field.** A source may take
 `{form.id}`: a `fields_from` or a `pick` further on is read with what was
@@ -310,12 +308,12 @@ it when the step opens and fills `{step.field}` from the one object it
 prints: an address to paste somewhere, the name of the account in use.
 
 **A detail panel can hold short lists** (`lists`): what a source prints
-for the panel's item, such as the keys of a group. Their rows are read, not
+for the panel's item, such as the replies to a ticket. Their rows are read, not
 pressed.
 
 **A filter can be a row of buttons.** With `style: segmented` it is drawn
 as one control, and each option may carry its own `when`, so one filter can
-say Installed, Catalog and Custom though those are two fields.
+say Open, Mine and Closed though those are two fields.
 
 **A long list is read a page at a time.** A list that holds thousands of
 rows should not print them all, nor be searched on your computer. Give the
@@ -324,12 +322,12 @@ asking for:
 
 ```yaml
 sources:
-  connectors:
-    run: "connectors --search={list.search} --installed={filter.installed} --page={list.page} --limit={list.limit}"
+  tickets:
+    run: "bin/tickets list --search={list.search} --status={filter.status} --page={list.page} --limit={list.limit}"
     items: items
 tabs:
-  - id: connectors
-    source: connectors
+  - id: tickets
+    source: tickets
     search: true
     page_size: 50
 ```
@@ -342,7 +340,7 @@ value as one word, as above: an empty value then stays in its place. The
 source answers with an object:
 
 ```json
-{"items": [{"id": "mail"}], "total": 3486, "more": true}
+{"items": [{"id": "5"}], "total": 3486, "more": true}
 ```
 
 `total` is how many rows there are in all, shown above the list. `more`
@@ -354,14 +352,14 @@ any more. A source that takes `{list.search}`, or a `{filter.<field>}`,
 does that narrowing itself, and the app does not do it again; a filter
 whose options carry a `when` is still the app's, over the rows it has. A
 tab with none of this is read whole and searched on your computer, as
-before.
+before. See [long lists](long-lists.md).
 
 **An action can change one row.** Reading a long list again after every
 button is slow. An action's command may answer with the row as it is now,
 `{"ok": true, "item": {...}}`: the list replaces the row with the same
 `id` in place, and an open detail panel of that row follows. `"removed":
 "<id>"` drops a row. Nothing is read again unless the answer also names
-sources in `refresh`.
+sources in `refresh`. See [actions that change one row](change-one-row.md).
 
 **A secret never goes in an argument.** A form's values travel to the
 command on its input, as JSON, never on its command line: an argument can
@@ -425,7 +423,7 @@ A small label on a row; written as text alone it is neutral.
 | Key | Type | Required | Default | What it is |
 | --- | --- | --- | --- | --- |
 | `text` | string | yes | — | what it says |
-| `tones` | mapping | no | — | a tone by what the text is: {connected: ok, error: bad} |
+| `tones` | mapping | no | — | a tone by what the text is: {open: warn, closed: ok} |
 | `when` | string | no | — | drawn only while this holds |
 
 #### detail
@@ -437,7 +435,7 @@ A panel for one item: the row it was opened on, or what its own source prints fo
 | `title` | string | yes | — | the panel's heading |
 | `source` | string | no | — | a source read for this row; left out, the row itself |
 | `fields` | list | no | — | {title, value, copy, secret, when} |
-| `lists` | list | no | — | {title, source, row, empty}: a short list a source prints for this item, such as the keys of a group |
+| `lists` | list | no | — | {title, source, row, empty}: a short list a source prints for this item, such as the replies to a ticket |
 | `actions` | list | no | — | the panel's buttons |
 
 #### form
@@ -534,7 +532,7 @@ to its error output is shown only when it printed no JSON, as the reason it
 failed. Examples:
 
 ```json
-{"ok": true, "message": "Saved.", "refresh": ["connectors"]}
+{"ok": true, "message": "Saved.", "refresh": ["tickets"]}
 {"ok": false, "errors": {"label": "There is already a key called laptop."}}
 {"ok": true, "result": {"title": "Your new key", "note": "It is shown once.",
   "fields": [{"title": "Key", "value": "hub_live_…", "copy": true, "secret": true}]}}
@@ -544,9 +542,9 @@ failed. Examples:
 A problem in a views screen is reported at its key, with the line:
 
 ```text
-apps/hub/app.yml:19: screen.tabs[0].serach: unknown key: it takes id, title, badge, view, source, search, filters, group, row, open, empty, fields, actions
-apps/hub/app.yml:41: screen.tabs[0].actions.row[1].when: "status = needs-auth" does not read: write it as `field == value`, `field != value` or `field in [a, b]`
-apps/hub/app.yml: the screen runs "key-revoke", which is not one of the package's commands: add it to `commands` in package.yml
+apps/tickets.yml:13: screen.tabs[0].serach: unknown key: it takes id, title, badge, view, source, search, filters, page_size, group, row, open, empty, fields, actions
+apps/tickets.yml:25: screen.tabs[0].actions.row[1].when: "status = closed" does not read: write it as `field == value`, `field != value` or `field in [a, b]`
+acme-hub/apps/hub/app.yml: the screen runs "erase", which is not one of the package's commands: add it to `commands` in package.yml
 ```
 
 ## When a package's app shows
@@ -646,3 +644,36 @@ problem.
 `apps add`, `edit` and `remove` print `{"app", "path"}` or
 `{"path", "removed"}`. `apps schema --json` prints the keys and the
 screen kinds as data, which is what an agent writing an app reads first.
+
+## The commands
+
+Every `devmachine apps` command works on this computer. Only `apps data`
+and `apps run` reach a machine, and only for a package's views screen.
+
+| Command | What it does |
+| --- | --- |
+| `apps list` | your own apps and those of your packages, in sidebar order, with any problem; `--format json` is what the macOS app reads |
+| `apps add <name> (--url <address> \| --board)` | writes `<config>/apps/<name>.yml`: a web app, or a board app |
+| `apps edit <name>` | changes only the flags given, on one of your own apps |
+| `apps remove <name>` (or `rm`) | deletes one of your own apps; a board's page stays |
+| `apps schema [--json]` | prints this format, as text or as data |
+| `apps data <app> <source> [--machine m]` | runs one source of a views screen and prints `{"ok": true, "data": ...}` |
+| `apps run <app> <action> [--await] [--machine m]` | runs one action of a views screen and prints its answer |
+
+The flags of `add` and `edit`:
+
+| Flag | What it does |
+| --- | --- |
+| `--url <address>` | a web app, opening on this address |
+| `--board` | a board app |
+| `--page <page>` | a board app: the page of Home it opens, the app's name when left out |
+| `--title <text>` | what the sidebar calls it, the name when left out |
+| `--summary <text>` | one line saying what it is for |
+| `--icon <symbol>` | an SF Symbol name; `--icon ""` on `edit` goes back to the app's own icon |
+| `--sidebar=false` | off the sidebar, in the command palette only |
+| `--order <n>` | its place among the apps, lowest first |
+| `--chrome=false` | a web app: the page without the browser's bar |
+
+`add`, `edit` and `remove` commit the change when the configuration is a
+git repository. Every flag and every output is in [the commands
+reference](../reference/commands.md#apps).

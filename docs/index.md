@@ -30,6 +30,30 @@ computer, while you wait for a real one.
   what works on each.
 - [Changelog](changelog.md) — what changed in each release.
 
+## Apps
+
+Places of your own in the macOS app's sidebar: a web page that stays
+logged in, a board of widgets, or a screen the app draws from one YAML
+file and feeds with your commands.
+
+- [Apps](apps/index.md) — what an app is, and why it makes the app yours.
+- [Make your first app](apps/your-first-app.md) — a web page in the
+  sidebar in one command.
+- [A web page that stays logged in](apps/web-apps.md) — a login of its
+  own, the browser's bar, icons and order.
+- [A board of widgets](apps/board-apps.md) — a page of Home with a place
+  of its own.
+- [A screen drawn from YAML](apps/views-apps.md) — lists, a detail panel,
+  forms and buttons, fed by a small program.
+- [Long lists](apps/long-lists.md) — a page at a time, searched and
+  filtered at the source.
+- [Actions that change one row](apps/change-one-row.md) — answer with the
+  row as it is now, or the row that is gone.
+- [Ship an app in a package](apps/apps-in-a-package.md) — a screen that
+  runs the package's commands on the machine that has it.
+- [The app format](apps/app-format.md) — every key, every part of a views
+  screen, the JSON a command reads and prints, and the commands.
+
 ## Guides
 
 Real setups, done in a few steps, by hand or with your agent. Start at [the
@@ -234,10 +258,6 @@ these when something behaves in a way that surprises you.
 - [The theme format](reference/theme-format.md) — how to write a theme:
   the colour tokens, radii, terminal and syntax colours, and the contrast
   rules.
-- [Build an app](guides/build-an-app.md): a screen of your own in the
-  app's sidebar, drawn from a file, fed by a command.
-- [The app format](reference/app-format.md) — how to add a place to the
-  app's sidebar: a web page that stays logged in, or a board of widgets.
 - [Settings](reference/settings.md) — every option the built-in packages
   accept.
 - [App keyboard shortcuts](reference/app-keyboard-shortcuts.md) — every

@@ -1025,17 +1025,17 @@ json`) prints the same as data.
 
 ```text
 devmachine apps list
-devmachine apps add <name> (--url <address> | --board) [--title t] [--summary s] [--icon symbol] [--sidebar=false] [--order n] [--page p]
-devmachine apps edit <name> [--title t] [--summary s] [--icon symbol] [--sidebar=true|false] [--order n] [--url address] [--page p]
+devmachine apps add <name> (--url <address> | --board) [--title t] [--summary s] [--icon symbol] [--sidebar=false] [--order n] [--page p] [--chrome=false]
+devmachine apps edit <name> [--title t] [--summary s] [--icon symbol] [--sidebar=true|false] [--order n] [--url address] [--page p] [--chrome=true|false]
 devmachine apps remove <name>
 devmachine apps schema [--json]
-devmachine apps data <app> <source>
-devmachine apps run <app> <action> [--await]
+devmachine apps data <app> <source> [--machine m]
+devmachine apps run <app> <action> [--await] [--machine m]
 ```
 
 The places the macOS app adds to its sidebar, after its own. Local only:
 these commands never connect to a machine. See [the app
-format](app-format.md).
+format](../apps/app-format.md).
 
 `apps add` writes `<config>/apps/<name>.yml`. `--url` makes a web app: a
 page that fills the centre and stays logged in, under a profile of its
@@ -1047,7 +1047,8 @@ left out. `--icon` is an SF Symbol name; without it the app draws the
 site's favicon, or a tile with the title's initials. On `edit`,
 `--icon ""` goes back to that. `--sidebar=false` keeps it out of the
 sidebar, to be opened from the command palette. `--order` sorts the apps in
-the sidebar, lowest first.
+the sidebar, lowest first. `--chrome=false` shows a web app's page without
+back, forward, reload and the address above it.
 
 `apps edit` changes only the flags given, and writes the file again in
 the format's own key order, so a comment written by hand in it is lost. A
@@ -1078,7 +1079,7 @@ machine or a workspace. An app with a problem is left out and printed as
 `problem: path:line: message`; the command still succeeds. When the
 packages cannot be read, your own apps are still listed. `--format json`
 is what the macOS app reads: see [what the commands
-print](app-format.md#what-the-commands-print).
+print](../apps/app-format.md#what-the-commands-print).
 
 `apps data` and `apps run` are how the macOS app draws a `views` screen,
 and the way to try one from a terminal. Both read
@@ -1100,8 +1101,8 @@ too, and the answer then carries `total`, `more` and `next` when the source
 printed them.
 
 ```text
-$ devmachine apps data acme-hub/hub connectors
-$ echo '{"item": {"id": "mail"}}' | devmachine apps data acme-hub/hub connector
+$ devmachine apps data tickets tickets </dev/null
+$ echo '{"item": {"id": "5"}}' | devmachine apps data tickets ticket
 ```
 
 `apps run <app> <action>` runs one action. The action is named by where it
@@ -1115,8 +1116,8 @@ said>}`. `--await` runs the action's second command once and prints
 few seconds until `done`, so the waiting, and giving up, are the caller's.
 
 ```text
-$ echo '{"values": {"label": "phone"}}' | devmachine apps run acme-hub/hub forms.new-key.submit
-$ echo '{"item": {"id": "mail"}}' | devmachine apps run acme-hub/hub forms.connect.submit --await
+$ echo '{"values": {"title": "Printer is offline"}}' | devmachine apps run tickets forms.new-ticket.submit
+$ echo '{"item": {"id": "5"}}' | devmachine apps run acme-desk/accounts forms.sign-in.submit --await
 ```
 
 A package's command runs on the first machine that has the package, else
@@ -1126,7 +1127,7 @@ json` says which one is used, as `screen.machine`, and every one that could
 be, as `screen.machines`. One
 of your own apps' runs on this computer, in the configuration folder. An
 action that only opens, copies or refreshes runs nothing, and `apps run`
-says so. See [the app format](app-format.md#views).
+says so. See [the app format](../apps/app-format.md#views) and [apps](../apps/index.md).
 
 `apps schema` prints the format: every key, each kind of screen with
 the keys it takes, every part of a views screen, and what a command reads

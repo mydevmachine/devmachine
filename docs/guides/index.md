@@ -112,8 +112,10 @@ session. Only a reboot stops it.
 
 ## Mac app
 
-- [Build an app](build-an-app.md) — a screen of your own in the Mac app's
-  sidebar, drawn from one YAML file and fed by a small program.
+- [Make your first app](../apps/your-first-app.md) — a place of your own
+  in the Mac app's sidebar: a web page that stays logged in, a board, or a
+  screen drawn from one YAML file and fed by a small program. See
+  [apps](../apps/index.md).
 - [Ask for a dashboard of your project](ask-for-a-project-dashboard.md) —
   one prompt makes your coding agent read a project and write a Home page
   for it.

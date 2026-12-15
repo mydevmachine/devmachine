@@ -296,9 +296,11 @@ apps: apps
 
 The path is relative to the package root and cannot leave it. Each folder
 directly inside it that holds an `app.yml` is one app, named
-`<package>/<folder>`: a web page that stays logged in, or a board of
-widgets, with a place of its own in the sidebar. See
-[the app format](app-format.md).
+`<package>/<folder>`: a web page that stays logged in, a board of
+widgets, or a views screen that runs the package's commands, with a place
+of its own in the sidebar. See [ship an app in a
+package](../apps/apps-in-a-package.md) and [the app
+format](../apps/app-format.md).
 
 A CLI from before apps ignores `apps:`. That only keeps the apps out of
 its list, so a package with apps needs no `requires.cli`. An app is
@@ -460,7 +462,7 @@ bootstrap: bin/bootstrap
 | a theme is wrong | the theme's own message, at `themes/<name>.yml` and its line; see [the theme format](theme-format.md#the-rules-and-what-each-one-says) |
 | `apps` outside the package | `apps "X" must stay inside the package` |
 | `apps` folder missing or empty | `the apps folder is not there`, `the apps folder holds no folder with an app.yml` |
-| an app is wrong | the app's own message, at `apps/<name>/app.yml` and its line; see [the app format](app-format.md#the-rules-and-what-each-one-says) |
+| an app is wrong | the app's own message, at `apps/<name>/app.yml` and its line; see [the app format](../apps/app-format.md#the-rules-and-what-each-one-says) |
 
 `devmachine packages validate` reports every problem at once, not just
 the first.
