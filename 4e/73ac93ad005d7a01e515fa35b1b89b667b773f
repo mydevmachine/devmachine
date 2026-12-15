@@ -1,0 +1,128 @@
+docs/index.md
+  s_b7f9e2e780479f::t_666e545a1ed079 239
+  s_b7f9e2e780479f::t_9ae569b35a2684 240
+  s_b7f9e2e780479f::t_887a3b9dbb50b1 237-238
+internal/apps/testdata/packages/acme-desk/tasks/main.yml
+  s_b7f9e2e780479f::t_c951b09bff2ecc 1-2
+internal/apps/catalog.go
+  s_b7f9e2e780479f::t_187ade6981b768 1-53,60-63,73-170,172-183,191-202
+  s_b7f9e2e780479f::t_fcf791dcc82fc3 64-72,171
+  s_b7f9e2e780479f::t_0efb7dcc256fad 54-59,184-190
+internal/packages/apps_test.go
+  s_b7f9e2e780479f::t_71496a5076226e 1-62
+  s_b7f9e2e780479f::t_f67f5d61c496c9 63-96
+docs/reference/package-format.md
+  s_b7f9e2e780479f::t_4639180862cca7 289-290,292-299,301-307,461-463
+  s_b7f9e2e780479f::t_7124f2d1d778b0 291,300
+internal/apps/reference.go
+  s_b7f9e2e780479f::t_1fd86150a160de 1-41,43-48,87-88
+  s_b7f9e2e780479f::t_7dd62a8128cd4b 42
+  s_b7f9e2e780479f::t_17dc18c7a90865 49-86
+internal/commands/apps.go
+  s_b7f9e2e780479f::t_8fad1c5a25cb89 1-22,24-36,39-70,74-93,97-109,111-113,119-120,122,124-125,131-144,146-150,158-206,207-239,241-440
+  s_b7f9e2e780479f::t_d25d31f97a3305 123
+  s_b7f9e2e780479f::t_51230128128add 23,71-73,115-118,121,126-128,130,145,240
+  s_b7f9e2e780479f::t_ce9ebecc950bd9 37-38,94-96,110,114,129,151-157
+internal/apps/app.go
+  s_b7f9e2e780479f::t_90c41be0293d88 1-41,51-58,67-76,78,80-83,88-116,118-125,137-212,214-219,221-226,228,230-231,232,233-255,257-264,270-272,274,276-290,299-393,398-399,405-410,414-469
+  s_b7f9e2e780479f::t_1ba98ecccd3314 59-60,64-66,126,227,229,394-396
+  s_b7f9e2e780479f::t_d46ad576781e1b 61-63,77,84-87,117,127-136,213,220,397
+  s_b7f9e2e780479f::t_69c95fed3af6ac 42-50,79,256,265-269,273,275,291-298,400-404,411-413
+internal/apps/contract.go
+  s_b7f9e2e780479f::t_ed01bd9ac7897e 1,3-5,8-53,57-73,76-90,92,96-105,107,109-114,116-117,123-124
+  s_b7f9e2e780479f::t_f4606ece23fc66 54-56,93
+  s_b7f9e2e780479f::t_8e4af7a13c80ba 2,91,94-95
+  s_b7f9e2e780479f::t_fe8d88a1ed807c 6-7,74-75,106,108,115-121,125
+internal/apps/app_test.go
+  s_b7f9e2e780479f::t_87039102ae12e2 1-13,15-48,50-57,59,63,65-67,70-95,127-224,226-275,277-324
+  s_b7f9e2e780479f::t_fb2d0f51c98a28 49,96-107,112-113
+  s_b7f9e2e780479f::t_13d8350e0c1af1 108-111,114
+  s_b7f9e2e780479f::t_10f8b3debe3acd 14,58,60-62,68,115-126,225,276
+  s_b7f9e2e780479f::t_90e87a06e50e49 64,69
+internal/packages/manifest.go
+  s_b7f9e2e780479f::t_157aa215aed287 174-175,177,283-291
+  s_b7f9e2e780479f::t_ea5cd23111472f 176
+docs/reference/app-format.md
+  s_b7f9e2e780479f::t_02f9b79fec6f88 1-2,10-62,64-88,90,94-96,98-100,106,119-130,132-150,158-191,474-478,480-497,499,502,507-533,535-554,558-570
+  s_b7f9e2e780479f::t_da8a33fe182b46 91,101-104,106-111
+  s_b7f9e2e780479f::t_f8e6b6cf298b01 3-5,63,89,92-93,97,105,113-118,479,498,500-501,503,534,555-557
+  s_b7f9e2e780479f::t_78830fb2711361 6-9,131,151-157,192-473,504-506
+internal/apps/testdata/packages/acme-desk/apps/status/board.yml
+  s_b7f9e2e780479f::t_7a403dd2269481 1-10
+docs/reference/commands.md
+  s_b7f9e2e780479f::t_28aa9637c3e895 1024-1027,1030-1031,1034-1035,1037-1044,1051-1064,1066-1068,1070,1072-1082,1124
+  s_b7f9e2e780479f::t_7b6791d64abae0 1046-1047
+  s_b7f9e2e780479f::t_9886fba9961b0a 1028-1029,1036,1045,1048-1050,1065,1069,1071
+  s_b7f9e2e780479f::t_e2a5c9c393c314 1032-1033,1083-1123
+internal/apps/testdata/packages/acme-desk/apps/console/app.yml
+  s_b7f9e2e780479f::t_aaa77d5e8f0593 1-9
+internal/apps/testdata/packages/acme-desk/package.yml
+  s_b7f9e2e780479f::t_39d760082f76ba 1-3,5
+  s_b7f9e2e780479f::t_066a09fb06655b 4
+internal/commands/root.go
+  s_b7f9e2e780479f::t_950d3f4aa7d184 159
+SURFACE.txt
+  s_b7f9e2e780479f::t_be4b278be8b275 3-4,6-8,10
+  s_b7f9e2e780479f::t_b956735b2cfb59 5,9
+internal/commands/apps_test.go
+  s_b7f9e2e780479f::t_0ddc27e60ff807 1-57,59-80,82-154,156-159,161-180,219-276,278-304,306-333,335-360,363-400
+  s_b7f9e2e780479f::t_4f6df2b3312d2a 181-197,361-362
+  s_b7f9e2e780479f::t_115e0fad801ef1 58,81,155,160,198-218,277,305
+  s_b7f9e2e780479f::t_21ebbcfd411ab3 334
+internal/apps/discover.go
+  s_b7f9e2e780479f::t_ff03b9e08f4ad2 1-165
+internal/apps/testdata/apps-list.json
+  s_b7f9e2e780479f::t_ab8fbda9f2df52 1-11,13-34,36-44,47-57,59-67,93-104
+  s_b7f9e2e780479f::t_ec962111475044 73-80,82-90,93-95
+  s_b7f9e2e780479f::t_f2a55b9f37e8a1 12,35,58,81
+  s_b7f9e2e780479f::t_4e2b28e8f55b48 45-46,68-69,91-92
+internal/packages/validate.go
+  s_b7f9e2e780479f::t_6364c031b0bbf4 15,131,294-317
+  s_b7f9e2e780479f::t_8c485f6377e2c2 132,318-352
+internal/apps/testdata/packages/acme-desk/apps/status/app.yml
+  s_b7f9e2e780479f::t_3e4222f5f2da19 1-7
+internal/packages/skeleton.go
+  s_b7f9e2e780479f::t_414b5b6145a843 46
+docs/guides/build-an-app.md
+  s_b7f9e2e780479f::t_dfe0432a01d395 1-153
+docs/guides/index.md
+  s_b7f9e2e780479f::t_2dd31f08142a0d 115-116
+internal/apps/testdata/packages/acme-hub/apps/hub/app.yml
+  s_b7f9e2e780479f::t_f850fdd1a802ef 1-123
+internal/apps/testdata/packages/acme-hub/bin/hub
+  s_b7f9e2e780479f::t_4971c6475ac63d 1-114
+internal/apps/testdata/packages/acme-hub/package.yml
+  s_b7f9e2e780479f::t_582191beb22b5a 1-7
+internal/apps/testdata/packages/acme-hub/tasks/main.yml
+  s_b7f9e2e780479f::t_e8005f8d7afdc4 1-2
+internal/apps/views.go
+  s_b7f9e2e780479f::t_ee075e6f74a4c0 1-810
+internal/apps/views_contract.go
+  s_b7f9e2e780479f::t_1c287e0142e46c 1-126
+internal/apps/views_run.go
+  s_b7f9e2e780479f::t_70e61b37edb631 1-235
+internal/apps/views_test.go
+  s_b7f9e2e780479f::t_bf8a929ad70d6c 1-199
+internal/commands/apps_views.go
+  s_b7f9e2e780479f::t_0fb7fca873e7b0 1-233
+internal/commands/apps_views_test.go
+  s_b7f9e2e780479f::t_a54fbe6f2a4984 1-169
+internal/dns/external.go
+  s_b7f9e2e780479f::t_5d8812f6273044 247-273
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "4e73ac93ad005d7a01e515fa35b1b89b667b773f",
+  "prompts": {},
+  "sessions": {
+    "s_b7f9e2e780479f": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "07a44eab-1b2c-4d1c-b84c-95d0310ae1e5",
+        "model": "claude-fable-5-2"
+      },
+      "human_author": "Djalma Araujo <djalma@nossomos.cc>"
+    }
+  }
+}
