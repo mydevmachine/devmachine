@@ -350,3 +350,10 @@ func TestTheBuiltInTailscaleOnLinuxDoesNotLookForTheApp(t *testing.T) {
 		t.Fatalf("got %v", err)
 	}
 }
+
+func TestResolveNamesAnotherDevicesComputerWithoutAnAddress(t *testing.T) {
+	_, err := Resolve(config.Machine{Name: "alice-mac", OtherDevice: true})
+	if err == nil || !strings.Contains(err.Error(), "another device's computer") {
+		t.Fatalf("Resolve() = %v", err)
+	}
+}
