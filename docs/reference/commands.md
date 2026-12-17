@@ -1482,6 +1482,47 @@ It answers nothing that changes how a machine is set up: there is no call for
 `sync`, `expose`, `dns` or `credentials`, and nothing runs as the
 administrative account.
 
+## device
+
+```
+devmachine device show
+devmachine device self <machine> | --none
+devmachine device name <name>
+```
+
+What belongs to this computer and never to the shared configuration: the
+name it goes by in the network, its key, and which machine of the
+configuration it is. They live in the device's state directory
+(`$DEVMACHINE_STATE`, then `$XDG_STATE_HOME/devmachine`, then
+`~/.local/state/devmachine`), never in the configuration's repository.
+
+- `show` prints the name, the machine and where that answer came from (the
+  device file or `config.yml`), the key's fingerprint and the public key. It
+  makes the key the first time.
+- `self` names the machine that is this computer, or `--none`. It wins over
+  `self: true` in `config.yml`, so two computers can share one
+  configuration. See [Devices and the auth file](../how-it-works/devices-and-auth.md).
+- `name` sets the name used by `auth join`. Left unset, it is the host name.
+
+## auth
+
+```
+devmachine auth list
+devmachine auth join
+devmachine auth add <name> --key <line|file> [--role principal|sentinel]
+devmachine auth rm <name>
+```
+
+The devices the hub trusts, kept in `auth.yml` in the configuration
+directory and committed with it. A principal operates the network; a
+sentinel answers for its own machine.
+
+- `join` trusts this device as a principal, with the key `device show`
+  prints.
+- `add` trusts another device's key: the line its `device show` prints, or a
+  file holding it.
+- `rm` stops trusting a device.
+
 ## scheduled
 
 ```

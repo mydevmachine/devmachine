@@ -8,6 +8,11 @@ devmachine apps list
 devmachine apps remove
 devmachine apps run
 devmachine apps schema
+devmachine auth
+devmachine auth add
+devmachine auth join
+devmachine auth list
+devmachine auth rm
 devmachine chat
 devmachine chat ask
 devmachine chat delete
@@ -24,6 +29,10 @@ devmachine config unset
 devmachine credentials
 devmachine credentials list
 devmachine credentials push
+devmachine device
+devmachine device name
+devmachine device self
+devmachine device show
 devmachine dns
 devmachine dns add
 devmachine dns check

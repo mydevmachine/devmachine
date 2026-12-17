@@ -4,6 +4,10 @@ A machine can declare `self: true`: your own computer, the one running
 the CLI. This page explains why that exists, why it is called `self` and
 not `local`, and what changes about `sync` and `setup`.
 
+With more than one computer holding the same configuration, each one says
+which machine it is in its own device file, which wins over `self: true`.
+See [Devices and the auth file](devices-and-auth.md).
+
 ## Why `self`, not `local`
 
 `machines create-local` already means something else: a small VM made on
