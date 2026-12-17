@@ -3,6 +3,7 @@
 package serve
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -14,6 +15,8 @@ import (
 	"strings"
 	"time"
 
+	"github.com/mydevmachine/devmachine/internal/auth"
+	"github.com/mydevmachine/devmachine/internal/hub"
 	"github.com/mydevmachine/devmachine/internal/sessions"
 )
 
@@ -66,7 +69,16 @@ type Options struct {
 	Log io.Writer
 	// Version is what /v1/health reports.
 	Version string
+	// Devices are the keys a signed request may carry, read again on every
+	// request. Nil answers bearer tokens only.
+	Devices func() (auth.File, error)
+	// Hub, when set, serves the sentinel channel and the event stream.
+	Hub *hub.Registry
+	// Now is the clock signatures are checked against; nil is time.Now.
+	Now func() time.Time
 }
+
+const sentinelPrefix = "/v1/sentinel/"
 
 // CheckToken refuses a token too short to hold.
 func CheckToken(token string) error {
@@ -205,6 +217,9 @@ func Handler(b Backend, o Options) http.Handler {
 		err := b.Kill(r.Context(), r.PathValue("workspace"), r.PathValue("session"))
 		answer(w, map[string]any{"ok": true}, err)
 	})
+	if o.Hub != nil {
+		mountHub(mux, o.Hub)
+	}
 	return logged(o, guarded(o, bounded(o, named(mux))))
 }
 
@@ -224,6 +239,10 @@ func named(next http.Handler) http.Handler {
 
 func guarded(o Options, next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if o.Devices != nil && auth.Signed(r) {
+			signedRequest(o, next, w, r)
+			return
+		}
 		clients, err := o.Clients()
 		if err != nil {
 			// What is wrong with the token file is for the log, not the caller.
@@ -239,12 +258,64 @@ func guarded(o Options, next http.Handler) http.Handler {
 			return
 		}
 		note(r, name)
+		if strings.HasPrefix(r.URL.Path, sentinelPrefix) {
+			problem(w, http.StatusForbidden, "forbidden", "only a sentinel's own key opens the sentinel channel")
+			return
+		}
 		if len(o.Logins) > 0 && !allowed(o.Logins, r.Header.Get(identityHeader)) {
 			problem(w, http.StatusForbidden, "forbidden", "this tailnet login is not allowed here")
 			return
 		}
 		next.ServeHTTP(w, r)
 	})
+}
+
+// signedRequest lets in a request signed by a trusted device: a sentinel to
+// its channel only, a principal everywhere else.
+func signedRequest(o Options, next http.Handler, w http.ResponseWriter, r *http.Request) {
+	devices, err := o.Devices()
+	if err != nil {
+		note(r, "auth file: "+err.Error())
+		problem(w, http.StatusServiceUnavailable, "unavailable", "the server cannot read its auth file")
+		return
+	}
+	body, err := io.ReadAll(io.LimitReader(r.Body, maxBody+1))
+	if err != nil || len(body) > maxBody {
+		problem(w, http.StatusBadRequest, "bad-request", "the body could not be read")
+		return
+	}
+	now := time.Now
+	if o.Now != nil {
+		now = o.Now
+	}
+	d, err := auth.Verify(r, body, devices, now())
+	if err != nil {
+		problem(w, http.StatusUnauthorized, "unauthorized", err.Error())
+		return
+	}
+	note(r, d.Name)
+	r.Body = io.NopCloser(bytes.NewReader(body))
+	sentinelPath := strings.HasPrefix(r.URL.Path, sentinelPrefix)
+	switch {
+	case d.Role == auth.Sentinel && !sentinelPath:
+		problem(w, http.StatusForbidden, "forbidden", "a sentinel's key opens only the sentinel channel")
+		return
+	case d.Role != auth.Sentinel && sentinelPath:
+		problem(w, http.StatusForbidden, "forbidden", "only a sentinel's own key opens the sentinel channel")
+		return
+	case d.Role != auth.Sentinel && len(o.Logins) > 0 && !allowed(o.Logins, r.Header.Get(identityHeader)):
+		problem(w, http.StatusForbidden, "forbidden", "this tailnet login is not allowed here")
+		return
+	}
+	next.ServeHTTP(w, r.WithContext(context.WithValue(r.Context(), deviceKey{}, d)))
+}
+
+type deviceKey struct{}
+
+// caller is the device that signed the request, when one did.
+func caller(r *http.Request) (auth.Device, bool) {
+	d, ok := r.Context().Value(deviceKey{}).(auth.Device)
+	return d, ok
 }
 
 type clientKey struct{}
@@ -268,8 +339,9 @@ func allowed(logins []string, login string) bool {
 func bounded(o Options, next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		r.Body = http.MaxBytesReader(w, r.Body, maxBody)
-		// `run` sets its own limit, which the caller can raise.
-		if o.Timeout > 0 && !strings.HasSuffix(r.URL.Path, "/run") {
+		// `run` sets its own limit, which the caller can raise, and a stream
+		// stays open for as long as its reader does.
+		if o.Timeout > 0 && !strings.HasSuffix(r.URL.Path, "/run") && !streaming(r.URL.Path) {
 			ctx, cancel := context.WithTimeout(r.Context(), o.Timeout)
 			defer cancel()
 			r = r.WithContext(ctx)
@@ -287,6 +359,10 @@ func (s *statusWriter) WriteHeader(code int) {
 	s.status = code
 	s.ResponseWriter.WriteHeader(code)
 }
+
+// Unwrap lets http.ResponseController reach the connection, which a stream
+// needs to flush.
+func (s *statusWriter) Unwrap() http.ResponseWriter { return s.ResponseWriter }
 
 func logged(o Options, next http.Handler) http.Handler {
 	if o.Log == nil {
@@ -329,6 +405,8 @@ func answer(w http.ResponseWriter, v any, err error) {
 
 func fail(w http.ResponseWriter, err error) {
 	switch {
+	case errors.Is(err, errBadBody):
+		problem(w, http.StatusBadRequest, "bad-request", err.Error())
 	case errors.Is(err, ErrUnknown):
 		problem(w, http.StatusNotFound, "not-configured", err.Error())
 	case errors.Is(err, ErrNoConfiguration):
