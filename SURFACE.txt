@@ -47,6 +47,12 @@ devmachine expose add
 devmachine expose list
 devmachine expose rm
 devmachine help
+devmachine hub
+devmachine hub get
+devmachine hub serve
+devmachine hub status
+devmachine hub sync
+devmachine hub takeover
 devmachine login
 devmachine logs
 devmachine logs path
@@ -110,6 +116,11 @@ devmachine secrets example
 devmachine secrets list
 devmachine secrets rm
 devmachine secrets set
+devmachine sentinel
+devmachine sentinel deploy
+devmachine sentinel install
+devmachine sentinel run
+devmachine sentinel uninstall
 devmachine sessions
 devmachine sessions keys
 devmachine sessions kill

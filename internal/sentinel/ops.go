@@ -1,0 +1,219 @@
+package sentinel
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"strings"
+	"time"
+
+	"github.com/mydevmachine/devmachine/internal/hub"
+	"github.com/mydevmachine/devmachine/internal/remote"
+	"github.com/mydevmachine/devmachine/internal/sessions"
+	"github.com/mydevmachine/devmachine/internal/stats"
+)
+
+// The operations a sentinel answers. The hub sends one per request.
+const (
+	OpSessionsList   = "sessions.list"
+	OpSessionsCreate = "sessions.create"
+	OpSessionsSend   = "sessions.send"
+	OpSessionsKeys   = "sessions.keys"
+	OpSessionsScreen = "sessions.screen"
+	OpSessionsKill   = "sessions.kill"
+	OpExec           = "exec"
+	OpStats          = "stats"
+	OpLockTake       = "lock.take"
+	OpLockRelease    = "lock.release"
+	OpLockShow       = "lock.show"
+	// OpRun runs one command as the request's account (or the sentinel's own
+	// when none is named) and returns its output, so whatever the hub does
+	// over SSH it can do the same way through the sentinel.
+	OpRun = "run"
+)
+
+// RunResult is OpRun's answer. Output is there even when the command failed.
+type RunResult struct {
+	Output string `json:"output"`
+}
+
+// Error kinds an answer carries, so the hub can give its own caller the same
+// error a session command over SSH would have given.
+const (
+	KindBadName   = "bad-name"
+	KindBadKey    = "bad-key"
+	KindBadFolder = "bad-folder"
+	KindNotFound  = "session-not-found"
+	KindExists    = "session-exists"
+	KindNoTmux    = "no-tmux"
+	KindLocked    = "locked"
+	KindBadOp     = "unknown-op"
+	KindBadArgs   = "bad-args"
+	KindError     = "error"
+)
+
+// Ops answers requests on the machine the sentinel runs on.
+type Ops struct {
+	// Local runs commands on this machine as the sentinel's own account.
+	Local remote.Client
+	// Current is the account the sentinel runs as.
+	Current string
+	Lock    *Lock
+}
+
+// Handle answers one request. It never fails: what went wrong is in the
+// answer.
+func (o Ops) Handle(ctx context.Context, req hub.Request) hub.Response {
+	if req.Op == OpRun {
+		return o.run(ctx, req)
+	}
+	result, err := o.do(ctx, req)
+	if err != nil {
+		return hub.Response{ID: req.ID, Kind: KindOf(err), Error: err.Error()}
+	}
+	body, err := json.Marshal(result)
+	if err != nil {
+		return hub.Response{ID: req.ID, Kind: KindError, Error: fmt.Sprintf("encoding the answer: %v", err)}
+	}
+	return hub.Response{ID: req.ID, OK: true, Result: body}
+}
+
+func (o Ops) run(ctx context.Context, req hub.Request) hub.Response {
+	a := args(req.Args)
+	c := AsUser(o.Local, req.User, o.Current)
+	var stdin io.Reader
+	if in, ok := req.Args["stdin"].(string); ok {
+		stdin = strings.NewReader(in)
+	}
+	out, err := c.RunInput(ctx, a.str("command"), stdin)
+	body, _ := json.Marshal(RunResult{Output: out})
+	if err != nil {
+		return hub.Response{ID: req.ID, Kind: KindError, Error: err.Error(), Result: body}
+	}
+	return hub.Response{ID: req.ID, OK: true, Result: body}
+}
+
+var errBadArgs = errors.New("the request is missing an argument")
+
+func (o Ops) do(ctx context.Context, req hub.Request) (any, error) {
+	a := args(req.Args)
+	switch req.Op {
+	case OpStats:
+		return stats.Collect(ctx, o.Local)
+	case OpLockTake:
+		return o.Lock.Take(a.str("holder"))
+	case OpLockRelease:
+		return map[string]bool{"ok": true}, o.Lock.Release(a.str("holder"))
+	case OpLockShow:
+		h, held := o.Lock.Show()
+		return map[string]any{"held": held, "holder": h.Holder, "since": h.Since}, nil
+	}
+	if req.User == "" {
+		return nil, fmt.Errorf("%w: a workspace request names the account to run as", errBadArgs)
+	}
+	c := AsUser(o.Local, req.User, o.Current)
+	switch req.Op {
+	case OpSessionsList:
+		return sessions.Collect(ctx, c)
+	case OpSessionsCreate:
+		return map[string]bool{"ok": true}, sessions.Create(ctx, c, sessions.CreateRequest{
+			Name: a.str("name"), Directory: a.str("directory"), Command: a.str("command"),
+		})
+	case OpSessionsSend:
+		return map[string]bool{"ok": true}, sessions.Send(ctx, c, a.str("name"), a.str("text"), a.boolean("submit"))
+	case OpSessionsKeys:
+		return map[string]bool{"ok": true}, sessions.Keys(ctx, c, a.str("name"), a.strings("keys"))
+	case OpSessionsScreen:
+		screen, err := sessions.Screen(ctx, c, a.str("name"), a.integer("lines"))
+		return map[string]string{"screen": screen}, err
+	case OpSessionsKill:
+		return map[string]bool{"ok": true}, sessions.Kill(ctx, c, a.str("name"))
+	case OpExec:
+		if seconds := a.integer("timeout_seconds"); seconds > 0 {
+			var cancel context.CancelFunc
+			ctx, cancel = context.WithTimeout(ctx, time.Duration(seconds)*time.Second)
+			defer cancel()
+		}
+		return sessions.Exec(ctx, c, a.str("command"))
+	}
+	return nil, fmt.Errorf("%w: %q", errUnknownOp, req.Op)
+}
+
+var errUnknownOp = errors.New("this sentinel does not know the operation")
+
+// KindOf names an error for the answer.
+func KindOf(err error) string {
+	switch {
+	case errors.Is(err, sessions.ErrBadName):
+		return KindBadName
+	case errors.Is(err, sessions.ErrBadKey):
+		return KindBadKey
+	case errors.Is(err, sessions.ErrBadFolder):
+		return KindBadFolder
+	case errors.Is(err, sessions.ErrNotFound):
+		return KindNotFound
+	case errors.Is(err, sessions.ErrExists):
+		return KindExists
+	case errors.Is(err, sessions.ErrTmuxMissing):
+		return KindNoTmux
+	case errors.Is(err, ErrLocked):
+		return KindLocked
+	case errors.Is(err, errUnknownOp):
+		return KindBadOp
+	case errors.Is(err, errBadArgs):
+		return KindBadArgs
+	}
+	return KindError
+}
+
+// ErrorOf turns an answer's kind back into the error a caller tests for.
+func ErrorOf(resp hub.Response) error {
+	base := map[string]error{
+		KindBadName:   sessions.ErrBadName,
+		KindBadKey:    sessions.ErrBadKey,
+		KindBadFolder: sessions.ErrBadFolder,
+		KindNotFound:  sessions.ErrNotFound,
+		KindExists:    sessions.ErrExists,
+		KindNoTmux:    sessions.ErrTmuxMissing,
+		KindLocked:    ErrLocked,
+	}[resp.Kind]
+	if base == nil {
+		return errors.New(resp.Error)
+	}
+	return fmt.Errorf("%w (%s)", base, resp.Error)
+}
+
+type args map[string]any
+
+func (a args) str(key string) string {
+	s, _ := a[key].(string)
+	return s
+}
+
+func (a args) boolean(key string) bool {
+	b, _ := a[key].(bool)
+	return b
+}
+
+func (a args) integer(key string) int {
+	switch v := a[key].(type) {
+	case float64:
+		return int(v)
+	case int:
+		return v
+	}
+	return 0
+}
+
+func (a args) strings(key string) []string {
+	raw, _ := a[key].([]any)
+	out := make([]string, 0, len(raw))
+	for _, v := range raw {
+		if s, ok := v.(string); ok {
+			out = append(out, s)
+		}
+	}
+	return out
+}

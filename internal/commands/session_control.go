@@ -7,7 +7,9 @@ import (
 	"strings"
 
 	"github.com/mydevmachine/devmachine/internal/config"
+	"github.com/mydevmachine/devmachine/internal/hub"
 	"github.com/mydevmachine/devmachine/internal/remote"
+	"github.com/mydevmachine/devmachine/internal/sentinel"
 	"github.com/mydevmachine/devmachine/internal/sessions"
 	"github.com/spf13/cobra"
 )
@@ -21,6 +23,18 @@ type reach struct {
 	// gate says the key opens only the remote gate, so each call is one of
 	// the gate's commands.
 	gate bool
+	// sentinels, on a hub, reach a machine through its sentinel when one is
+	// connected, and over SSH otherwise.
+	sentinels *hub.Registry
+}
+
+// sentinelFor is the machine's sentinel as a client, when the hub has one
+// connected for it. A gated key reaches only the gate, never a sentinel.
+func (r reach) sentinelFor(m config.Machine, user string) (remote.Client, bool) {
+	if r.sentinels == nil || r.gate || !r.sentinels.Online(m.Name) {
+		return nil, false
+	}
+	return sentinel.Client{Hub: r.sentinels, Machine: m.Name, User: user}, true
 }
 
 func (r reach) machine(m config.Machine) config.Machine {
@@ -45,6 +59,9 @@ func inWorkspace(ctx context.Context, cfg config.Config, via reach, workspace st
 	}
 	ctx, cancel := context.WithTimeout(ctx, sessionsTimeout)
 	defer cancel()
+	if c, ok := via.sentinelFor(m, w.LinuxUser()); ok {
+		return do(ctx, c)
+	}
 	client, _, err := dialMux(ctx, via.machine(m), w.LinuxUser())
 	if err != nil {
 		return err

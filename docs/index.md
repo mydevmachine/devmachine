@@ -135,6 +135,8 @@ these when something behaves in a way that surprises you.
 - [Addresses and fallback](how-it-works/addresses-and-fallback.md) — how a
   server with more than one address is reached, how a private network's
   entry becomes an address, and why SSH aliases resolve when you connect.
+- [The hub and its sentinels](how-it-works/hub-and-sentinels.md) — why a
+  sentinel dials the hub, what goes through it and what still uses SSH.
 - [Devices and the auth file](how-it-works/devices-and-auth.md) — what each
   computer keeps for itself, why `self` lives there, and who the hub trusts.
 - [Choosing a target](how-it-works/choosing-a-target.md) — why a command asks

@@ -217,10 +217,18 @@ func Handler(b Backend, o Options) http.Handler {
 		err := b.Kill(r.Context(), r.PathValue("workspace"), r.PathValue("session"))
 		answer(w, map[string]any{"ok": true}, err)
 	})
+	h := logged(o, guarded(o, bounded(o, named(mux))))
 	if o.Hub != nil {
 		mountHub(mux, o.Hub)
+		return shuttable{Handler: h, shutdown: o.Hub.Close}
 	}
-	return logged(o, guarded(o, bounded(o, named(mux))))
+	return h
+}
+
+// shuttable is a handler with streams that must end when the server stops.
+type shuttable struct {
+	http.Handler
+	shutdown func()
 }
 
 // named refuses a session name that is not plain before a machine is
@@ -448,6 +456,9 @@ func Run(ctx context.Context, listener net.Listener, h http.Handler) error {
 		ReadHeaderTimeout: 10 * time.Second,
 		ReadTimeout:       30 * time.Second,
 		IdleTimeout:       2 * time.Minute,
+	}
+	if s, ok := h.(shuttable); ok {
+		srv.RegisterOnShutdown(s.shutdown)
 	}
 	done := make(chan error, 1)
 	go func() { done <- srv.Serve(listener) }()

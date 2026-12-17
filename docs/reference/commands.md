@@ -1523,6 +1523,58 @@ sentinel answers for its own machine.
   file holding it.
 - `rm` stops trusting a device.
 
+## hub
+
+```
+devmachine hub serve [--listen 127.0.0.1:7433] [--token-file path] [--allow-login login]...
+                     [--git-sync interval]
+devmachine hub get <path> [--hub url]
+devmachine hub takeover [--address url]
+devmachine hub status
+devmachine hub sync
+```
+
+The hub answers for the whole network. See
+[The hub and its sentinels](../how-it-works/hub-and-sentinels.md).
+
+- `serve` is `remote serve` plus three things: devices in `auth.yml` sign
+  their requests instead of sending a token; machines with a connected
+  sentinel are reached through it, the others over SSH; `/v1/events` streams
+  `machine` (online or offline) and `stats` events. `/v1/machines` adds
+  `online`, `sentinel`, `last_seen` and `sentinel_version` to each machine.
+  It listens on loopback only. `--token-file` is optional: without it, only
+  signed requests are answered. `--git-sync` pulls and pushes the
+  configuration's repository every interval.
+- `get` calls the API with this device's key and prints the answer.
+- `takeover` records this device as the hub in `hub.yml`, commits and
+  pushes; when another device pushed first, it takes its commit back and
+  names the winner. It needs a clean configuration repository with a remote.
+- `status` prints which device the configuration says is the hub.
+- `sync` pulls and pushes the configuration's repository once.
+
+## sentinel
+
+```
+devmachine sentinel deploy <machine> --hub url [--binary path]
+devmachine sentinel run --hub url
+devmachine sentinel install --hub url
+devmachine sentinel uninstall
+```
+
+A sentinel answers the hub for one machine.
+
+- `deploy` runs on your computer. Over SSH as the machine's admin, it copies
+  the CLI to `/usr/local/bin/devmachine` (`--binary`, built for the
+  machine's system, or this CLI's own release when left out), makes the
+  sentinel's key on the machine, trusts it in `auth.yml` as the machine's
+  sentinel and installs the service. `--hub` is the hub's address as the
+  machine reaches it. Run it again to point the sentinel at another hub.
+- `run`, `install` and `uninstall` run on the machine. `install` writes a
+  systemd unit (Linux) or a LaunchDaemon (macOS); the sentinel keeps its key
+  and lock in `/var/lib/devmachine-sentinel` or
+  `/Library/Application Support/devmachine-sentinel`. `uninstall` removes
+  the service, the key and the lock, and leaves the binary.
+
 ## scheduled
 
 ```

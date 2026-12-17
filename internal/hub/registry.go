@@ -205,6 +205,17 @@ func (r *Registry) Beat(machine, version string, stats json.RawMessage) {
 	}
 }
 
+// Close ends every open stream and event subscription, so a hub that is
+// shutting down is not held open by connections that never finish on their own.
+func (r *Registry) Close() {
+	r.mu.Lock()
+	for _, l := range r.links {
+		l.close()
+	}
+	r.mu.Unlock()
+	r.broker.Close()
+}
+
 // Sweep marks offline every machine whose sentinel went silent.
 func (r *Registry) Sweep() {
 	r.mu.Lock()

@@ -36,6 +36,16 @@ func (b *Broker) Subscribe() (<-chan Event, func()) {
 	}
 }
 
+// Close ends every subscription.
+func (b *Broker) Close() {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	for ch := range b.subs {
+		delete(b.subs, ch)
+		close(ch)
+	}
+}
+
 // Publish sends an event to every subscriber that has room for it.
 func (b *Broker) Publish(e Event) {
 	b.mu.Lock()
