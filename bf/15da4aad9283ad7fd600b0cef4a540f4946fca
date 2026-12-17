@@ -1,0 +1,20 @@
+docs/changelog.md
+  s_1656374c2b6200::t_f0658c6c17daa2 11-18,20
+  s_1656374c2b6200::t_dbfcc3957ad49a 19
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "bf15da4aad9283ad7fd600b0cef4a540f4946fca",
+  "prompts": {},
+  "sessions": {
+    "s_1656374c2b6200": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "17a09659-203d-4dc7-a184-a0e89731b50e",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Djalma Araujo <djalma@nossomos.cc>"
+    }
+  }
+}
