@@ -248,6 +248,43 @@ curl -X POST -H "Authorization: Bearer $TOKEN" \
 - When the time runs out the call answers `504`. The command may still be
   running in the workspace.
 
+## What the app draws
+
+These answer what a client needs to draw the app without the configuration
+on its own disk. They read the configuration on the computer that serves
+them, and change nothing.
+
+| Call | Answers |
+| --- | --- |
+| `GET /v1/config` | as `config show --format json`: machines, workspaces, defaults, domain, chat |
+| `GET /v1/boards` | `{"boards": [{"surface", "page", "board", "problems"}]}`: each board file, the surface's own (no `page`) and each page of it; a surface with no file is left out |
+| `GET /v1/widgets` | as `widgets list --format json`: the catalog the boards' `type`s name |
+| `GET /v1/widgets/contract` | as `widgets schema --json`: surfaces, views, sizes and providers |
+| `GET /v1/apps` | as `apps list --format json` |
+| `GET /v1/apps/contract` | as `apps schema --json` |
+
+A client checks `format` in each contract against the one it was built for,
+and reads a board's `problems` the way `widgets validate` reports them.
+
+## The hub
+
+`devmachine hub serve` answers every call on this page, and adds:
+
+- **Signed requests.** A device trusted in `auth.yml` signs each request
+  with its key instead of sending a token: headers `Devmachine-Key` (the
+  key's SHA256 fingerprint), `Devmachine-Time` (Unix seconds, within 5
+  minutes of the hub's clock) and `Devmachine-Signature`. See
+  [Devices and the auth file](../how-it-works/devices-and-auth.md).
+- **`GET /v1/events`**, a server-sent event stream. It opens with one
+  `machine` event per machine that has a sentinel, then sends `machine`
+  (`{"name", "online", "last_seen"}`) whenever one goes online or offline,
+  and `stats` with each beat a sentinel sends. Lines starting with `:` are
+  keep-alives.
+- **Sentinel fields** on `GET /v1/machines`: `sentinel` (one is trusted
+  for it), `online`, `last_seen` and `sentinel_version`.
+- **`/v1/sentinel/*`**, the sentinels' own channel, which answers no other
+  key and no token.
+
 ## Errors
 
 A call that fails answers its status and one object:

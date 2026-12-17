@@ -110,6 +110,9 @@ func Handler(b Backend, o Options) http.Handler {
 	mux.HandleFunc("GET /v1/health", func(w http.ResponseWriter, _ *http.Request) {
 		write(w, http.StatusOK, map[string]any{"ok": true, "version": o.Version})
 	})
+	if lib, ok := b.(Library); ok {
+		mountLibrary(mux, lib)
+	}
 	mux.HandleFunc("GET /v1/machines", func(w http.ResponseWriter, r *http.Request) {
 		v, err := b.Machines(r.Context())
 		answer(w, map[string]any{"machines": v}, err)
