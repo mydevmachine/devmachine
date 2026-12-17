@@ -1,0 +1,32 @@
+internal/hub/registry.go
+  s_3b9a5220ecfe84::t_b7b66a06b3eecd 1-296
+internal/hub/channel.go
+  s_3b9a5220ecfe84::t_87c029099fabc7 1-127
+  s_3b9a5220ecfe84::t_3c3c5c36966172 128-133
+internal/hub/registry_test.go
+  s_3b9a5220ecfe84::t_f2afce9d0fd80d 1-206
+internal/hub/events.go
+  s_3b9a5220ecfe84::t_50b1788b0068a0 1-49
+internal/serve/hub.go
+  s_3b9a5220ecfe84::t_05f29622b5b13a 1-48
+internal/serve/hub_test.go
+  s_3b9a5220ecfe84::t_8a73bae66a5b44 1-145
+internal/serve/serve.go
+  s_3b9a5220ecfe84::t_43023b658c8802 6,18-19,72-78,81-82,220-222,242-245,261-264,273-320,342-344,363-366,408-409
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "da11ea5f34369551e70c72aea8d31c76a6ee12ed",
+  "prompts": {},
+  "sessions": {
+    "s_3b9a5220ecfe84": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "483fce43-b085-4d4c-8a2e-0a24a95f98fb",
+        "model": "unknown"
+      },
+      "human_author": "Djalma Araujo <djalma@nossomos.cc>"
+    }
+  }
+}
