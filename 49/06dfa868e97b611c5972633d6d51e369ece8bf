@@ -1,0 +1,43 @@
+internal/commands/device.go
+  s_3b9a5220ecfe84::t_78720c9ab9125e 1-193
+internal/auth/auth_test.go
+  s_3b9a5220ecfe84::t_95749f41303524 1-122
+internal/auth/auth.go
+  s_3b9a5220ecfe84::t_7252bc66593c83 1-156
+internal/auth/sign.go
+  s_3b9a5220ecfe84::t_99f7dc98565aaf 1-91
+internal/commands/auth.go
+  s_3b9a5220ecfe84::t_d37af8d6ed35aa 1-184
+SURFACE.txt
+  s_3b9a5220ecfe84::t_6dc9cf17b40769 11-15,32-35
+docs/how-it-works/devices-and-auth.md
+  s_3b9a5220ecfe84::t_c1903475202548 1-69
+docs/how-it-works/your-computer-as-a-machine.md
+  s_3b9a5220ecfe84::t_33cccde6c97dda 7-10
+docs/index.md
+  s_3b9a5220ecfe84::t_fd946a4f4a8871 138-139
+docs/reference/commands.md
+  s_3b9a5220ecfe84::t_17825805f886fe 1485-1525
+internal/commands/device_auth_test.go
+  s_3b9a5220ecfe84::t_92adbc519e7c4b 1-110
+internal/commands/main_test.go
+  s_3b9a5220ecfe84::t_77a0dd1645fe64 11,41-46
+internal/commands/root.go
+  s_3b9a5220ecfe84::t_21fdd03fa65eb2 167-168
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "4906dfa868e97b611c5972633d6d51e369ece8bf",
+  "prompts": {},
+  "sessions": {
+    "s_3b9a5220ecfe84": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "483fce43-b085-4d4c-8a2e-0a24a95f98fb",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Djalma Araujo <djalma@nossomos.cc>"
+    }
+  }
+}
