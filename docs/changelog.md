@@ -8,6 +8,16 @@ page](https://github.com/mydevmachine/devmachine/releases).
 
 To get the latest version, see [Upgrade](upgrade.md).
 
+## App v0.18.0 — 2026-12-17
+
+### Added
+
+- **Delete erases selected text on the line you are typing.** Select part
+  of a shell command or a coding agent's prompt and press Delete: the
+  selected text goes, as in a text field. Only text before the cursor is
+  erased, and only on the cursor's own line; anywhere else, and with ⌥, ⌘
+  or ⌃ held, Delete reaches the program as before.
+
 ## App v0.17.0 — 2026-12-15
 
 ### Added
