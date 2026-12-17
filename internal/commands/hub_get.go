@@ -1,8 +1,9 @@
 package commands
 
 import (
-	"bytes"
+	"bufio"
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
@@ -26,40 +27,11 @@ func newHubGetCmd(opts *options) *cobra.Command {
 		Example: "  devmachine hub get /v1/machines\n  devmachine hub get /v1/sessions?workspace=alice",
 		Args:    cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			if hubURL == "" {
-				dir, _, err := config.Dir(opts.configDir)
-				if err != nil {
-					return err
-				}
-				h, ok, err := readHubHolder(dir)
-				if err != nil {
-					return err
-				}
-				if !ok || h.Address == "" {
-					return errors.New("no hub address: give --hub, or take over with `hub takeover --address`")
-				}
-				hubURL = h.Address
-			}
-			stateDir, err := device.Dir()
-			if err != nil {
-				return err
-			}
-			signer, err := device.Key(stateDir)
-			if err != nil {
-				return err
-			}
 			ctx, cancel := context.WithTimeout(cmd.Context(), time.Minute)
 			defer cancel()
-			req, err := http.NewRequestWithContext(ctx, "GET", strings.TrimRight(hubURL, "/")+args[0], bytes.NewReader(nil))
+			resp, err := signedGet(ctx, opts, hubURL, args[0])
 			if err != nil {
-				return fmt.Errorf("building the request: %w", err)
-			}
-			if err := auth.Sign(req, signer, nil, now()); err != nil {
 				return err
-			}
-			resp, err := http.DefaultClient.Do(req)
-			if err != nil {
-				return fmt.Errorf("calling the hub: %w", err)
 			}
 			defer resp.Body.Close()
 			body, err := io.ReadAll(resp.Body)
@@ -75,4 +47,122 @@ func newHubGetCmd(opts *options) *cobra.Command {
 	}
 	c.Flags().StringVar(&hubURL, "hub", "", "the hub's URL")
 	return c
+}
+
+func newHubEventsCmd(opts *options) *cobra.Command {
+	var hubURL string
+	c := &cobra.Command{
+		Use:   "events",
+		Short: "Follow the hub's events, one JSON object per line, until stopped",
+		Long: "Each line is {\"type\", \"data\"}: `machine` when a machine's sentinel goes online or " +
+			"offline, `stats` with each beat. It opens with the state of every machine that has a " +
+			"sentinel, and when the hub goes away it connects again and opens with that state again, " +
+			"so a program reading it never has to ask what it missed. A line {\"type\": \"hub\", " +
+			"\"data\": {\"connected\": false, \"error\"}} says the hub cannot be reached right now.",
+		Args: cobra.NoArgs,
+		RunE: func(cmd *cobra.Command, args []string) error {
+			ctx, stop := stopSignals(cmd.Context())
+			defer stop()
+			out := json.NewEncoder(cmd.OutOrStdout())
+			wait := time.Second
+			for {
+				err := followEvents(ctx, opts, hubURL, out)
+				if ctx.Err() != nil {
+					return nil
+				}
+				if errors.Is(err, errHubRefused) {
+					return err
+				}
+				msg := "the hub closed the stream"
+				if err != nil {
+					msg = err.Error()
+				}
+				_ = out.Encode(map[string]any{"type": "hub", "data": map[string]any{"connected": false, "error": msg}})
+				select {
+				case <-ctx.Done():
+					return nil
+				case <-time.After(wait):
+				}
+				wait = min(wait*2, 30*time.Second)
+			}
+		},
+	}
+	c.Flags().StringVar(&hubURL, "hub", "", "the hub's URL")
+	return c
+}
+
+// errHubRefused is an answer that waiting will not change: the key is not
+// trusted, or the path is wrong.
+var errHubRefused = errors.New("the hub refused this device")
+
+func followEvents(ctx context.Context, opts *options, hubURL string, out *json.Encoder) error {
+	resp, err := signedGet(ctx, opts, hubURL, "/v1/events")
+	if err != nil {
+		return err
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode == http.StatusUnauthorized || resp.StatusCode == http.StatusForbidden || resp.StatusCode == http.StatusNotFound {
+		body, _ := io.ReadAll(io.LimitReader(resp.Body, 4096))
+		return fmt.Errorf("%w: %s %s", errHubRefused, resp.Status, strings.TrimSpace(string(body)))
+	}
+	if resp.StatusCode != http.StatusOK {
+		return fmt.Errorf("the hub answered %s", resp.Status)
+	}
+	_ = out.Encode(map[string]any{"type": "hub", "data": map[string]any{"connected": true}})
+	scan := bufio.NewScanner(resp.Body)
+	scan.Buffer(make([]byte, 64*1024), 4*1024*1024)
+	kind := ""
+	for scan.Scan() {
+		line := scan.Text()
+		switch {
+		case strings.HasPrefix(line, "event: "):
+			kind = strings.TrimPrefix(line, "event: ")
+		case strings.HasPrefix(line, "data: "):
+			if err := out.Encode(map[string]any{"type": kind, "data": json.RawMessage(strings.TrimPrefix(line, "data: "))}); err != nil {
+				return err
+			}
+		case line == "":
+			kind = ""
+		}
+	}
+	return scan.Err()
+}
+
+// signedGet sends a GET signed with this device's key to the hub at
+// hubURL, or at the address hub.yml records when hubURL is empty.
+func signedGet(ctx context.Context, opts *options, hubURL, path string) (*http.Response, error) {
+	if hubURL == "" {
+		dir, _, err := config.Dir(opts.configDir)
+		if err != nil {
+			return nil, err
+		}
+		h, ok, err := readHubHolder(dir)
+		if err != nil {
+			return nil, err
+		}
+		if !ok || h.Address == "" {
+			return nil, errors.New("no hub address: give --hub, or take over with `hub takeover --address`")
+		}
+		hubURL = h.Address
+	}
+	stateDir, err := device.Dir()
+	if err != nil {
+		return nil, err
+	}
+	signer, err := device.Key(stateDir)
+	if err != nil {
+		return nil, err
+	}
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, strings.TrimRight(hubURL, "/")+path, nil)
+	if err != nil {
+		return nil, fmt.Errorf("building the request: %w", err)
+	}
+	if err := auth.Sign(req, signer, nil, now()); err != nil {
+		return nil, err
+	}
+	resp, err := http.DefaultClient.Do(req)
+	if err != nil {
+		return nil, fmt.Errorf("calling the hub: %w", err)
+	}
+	return resp, nil
 }

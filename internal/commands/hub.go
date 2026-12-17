@@ -26,7 +26,7 @@ func newHubCmd(opts *options) *cobra.Command {
 			"without logging in to it; and /v1/events streams what changes.",
 	}
 	c.AddCommand(newHubServeCmd(opts))
-	c.AddCommand(newHubTakeoverCmd(opts), newHubStatusCmd(opts), newHubSyncCmd(opts), newHubGetCmd(opts))
+	c.AddCommand(newHubTakeoverCmd(opts), newHubStatusCmd(opts), newHubSyncCmd(opts), newHubGetCmd(opts), newHubEventsCmd(opts))
 	return c
 }
 

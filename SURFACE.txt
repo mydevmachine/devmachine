@@ -48,6 +48,7 @@ devmachine expose list
 devmachine expose rm
 devmachine help
 devmachine hub
+devmachine hub events
 devmachine hub get
 devmachine hub serve
 devmachine hub status

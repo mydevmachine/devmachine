@@ -1,7 +1,12 @@
 package commands
 
 import (
+	"bytes"
+	"encoding/json"
 	"errors"
+	"io"
+	"net/http"
+	"net/http/httptest"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -140,5 +145,41 @@ func TestOnlyOneOfTwoDevicesTakesOverTheHub(t *testing.T) {
 	out, _ := execute(t, "--config", a, "hub", "status")
 	if !strings.Contains(out, "alice-mac is the hub") {
 		t.Fatalf("a's status: %q", out)
+	}
+}
+
+func TestHubEventsTurnsTheStreamIntoJSONLines(t *testing.T) {
+	freshState(t)
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Header.Get("Devmachine-Signature") == "" {
+			http.Error(w, "unsigned", http.StatusUnauthorized)
+			return
+		}
+		_, _ = io.WriteString(w, ": ping\n\nevent: machine\ndata: {\"name\":\"server\",\"online\":true}\n\nevent: stats\ndata: {\"name\":\"server\",\"stats\":{}}\n\n")
+	}))
+	defer srv.Close()
+	var buf bytes.Buffer
+	err := followEvents(t.Context(), &options{}, srv.URL, json.NewEncoder(&buf))
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := `{"data":{"connected":true},"type":"hub"}
+{"data":{"name":"server","online":true},"type":"machine"}
+{"data":{"name":"server","stats":{}},"type":"stats"}
+`
+	if buf.String() != want {
+		t.Fatalf("got:\n%s", buf.String())
+	}
+}
+
+func TestHubEventsStopsOnARefusal(t *testing.T) {
+	freshState(t)
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		http.Error(w, `{"error":{"kind":"unauthorized"}}`, http.StatusUnauthorized)
+	}))
+	defer srv.Close()
+	err := followEvents(t.Context(), &options{}, srv.URL, json.NewEncoder(io.Discard))
+	if !errors.Is(err, errHubRefused) {
+		t.Fatalf("err = %v", err)
 	}
 }

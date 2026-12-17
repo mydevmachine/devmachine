@@ -1529,6 +1529,7 @@ sentinel answers for its own machine.
 devmachine hub serve [--listen 127.0.0.1:7433] [--token-file path] [--allow-login login]...
                      [--git-sync interval]
 devmachine hub get <path> [--hub url]
+devmachine hub events [--hub url]
 devmachine hub takeover [--address url]
 devmachine hub status
 devmachine hub sync
@@ -1546,6 +1547,11 @@ The hub answers for the whole network. See
   signed requests are answered. `--git-sync` pulls and pushes the
   configuration's repository every interval.
 - `get` calls the API with this device's key and prints the answer.
+- `events` follows `/v1/events` with this device's key and prints one JSON
+  object per line, `{"type", "data"}`. It connects again on its own,
+  printing `{"type": "hub", "data": {"connected": false, "error"}}` while
+  the hub cannot be reached and `{"connected": true}` once it can; it stops
+  only when the hub refuses the key. The app follows the hub this way.
 - `takeover` records this device as the hub in `hub.yml`, commits and
   pushes; when another device pushed first, it takes its commit back and
   names the winner. It needs a clean configuration repository with a remote.
