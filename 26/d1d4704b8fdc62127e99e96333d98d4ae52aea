@@ -1,0 +1,67 @@
+internal/commands/hub.go
+  s_3b9a5220ecfe84::t_7b85f34481ea95 1-133
+internal/sentinel/ops.go
+  s_3b9a5220ecfe84::t_c83e8d517a898c 1-219
+internal/commands/sentinel.go
+  s_3b9a5220ecfe84::t_ce827844a01ade 1-332
+internal/sentinel/sentinel.go
+  s_3b9a5220ecfe84::t_f2ec801a95582e 1-183
+internal/commands/hub_repo.go
+  s_3b9a5220ecfe84::t_c5570a23d76e6f 1-196
+SURFACE.txt
+  s_3b9a5220ecfe84::t_b01545b64eb5a0 50-55,119-123
+docs/how-it-works/hub-and-sentinels.md
+  s_3b9a5220ecfe84::t_008cf441e60f87 1-91
+docs/index.md
+  s_3b9a5220ecfe84::t_abcec57509c2aa 138-139
+docs/reference/commands.md
+  s_3b9a5220ecfe84::t_fe2697b1d352fe 1526-1577
+docs/troubleshooting.md
+  s_3b9a5220ecfe84::t_720fabc4fb32d3 3106-3136
+internal/commands/hub_get.go
+  s_3b9a5220ecfe84::t_b16f21a9b18c85 1-78
+internal/commands/hub_sentinel_test.go
+  s_3b9a5220ecfe84::t_2a0ab0f0d94b8a 1-144
+internal/commands/remote_serve.go
+  s_3b9a5220ecfe84::t_7e80a18bfe54d4 139-143,177-179
+internal/commands/root.go
+  s_3b9a5220ecfe84::t_a72f452b364a5b 169-170
+internal/commands/session_control.go
+  s_3b9a5220ecfe84::t_b6a8d9d4f5164a 10,12,26-37,62-64
+internal/commands/sessions.go
+  s_3b9a5220ecfe84::t_8417eb3142786e 173-180
+internal/hub/events.go
+  s_3b9a5220ecfe84::t_a69168db9a911d 39-48
+internal/hub/registry.go
+  s_3b9a5220ecfe84::t_6f34d57f73c9bf 208-218
+internal/remote/remote.go
+  s_3b9a5220ecfe84::t_984b30c55f8701 740-743
+internal/sentinel/client.go
+  s_3b9a5220ecfe84::t_225e38c55fc837 1-76
+internal/sentinel/lock.go
+  s_3b9a5220ecfe84::t_0dcb38564dc5bb 1-98
+internal/sentinel/recorder_test.go
+  s_3b9a5220ecfe84::t_220c8d0abeb4ff 1-26
+internal/sentinel/sentinel_test.go
+  s_3b9a5220ecfe84::t_a997d23012db44 1-195
+internal/sentinel/userclient.go
+  s_3b9a5220ecfe84::t_0d472b4115cb46 1-51
+internal/serve/serve.go
+  s_3b9a5220ecfe84::t_d1a4e43ab59a45 220,223,225-231,460-462
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "26d1d4704b8fdc62127e99e96333d98d4ae52aea",
+  "prompts": {},
+  "sessions": {
+    "s_3b9a5220ecfe84": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "483fce43-b085-4d4c-8a2e-0a24a95f98fb",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Djalma Araujo <djalma@nossomos.cc>"
+    }
+  }
+}
