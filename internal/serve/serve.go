@@ -250,9 +250,10 @@ func named(next http.Handler) http.Handler {
 }
 
 func guarded(o Options, next http.Handler) http.Handler {
+	replays := &auth.ReplayGuard{}
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if o.Devices != nil && auth.Signed(r) {
-			signedRequest(o, next, w, r)
+			signedRequest(o, replays, next, w, r)
 			return
 		}
 		clients, err := o.Clients()
@@ -284,7 +285,7 @@ func guarded(o Options, next http.Handler) http.Handler {
 
 // signedRequest lets in a request signed by a trusted device: a sentinel to
 // its channel only, a principal everywhere else.
-func signedRequest(o Options, next http.Handler, w http.ResponseWriter, r *http.Request) {
+func signedRequest(o Options, replays *auth.ReplayGuard, next http.Handler, w http.ResponseWriter, r *http.Request) {
 	devices, err := o.Devices()
 	if err != nil {
 		note(r, "auth file: "+err.Error())
@@ -301,6 +302,9 @@ func signedRequest(o Options, next http.Handler, w http.ResponseWriter, r *http.
 		now = o.Now
 	}
 	d, err := auth.Verify(r, body, devices, now())
+	if err == nil && !replays.Fresh(r.Header.Get(auth.KeyHeader)+" "+r.Header.Get(auth.NonceHeader), now()) {
+		err = auth.ErrReplayed
+	}
 	if err != nil {
 		problem(w, http.StatusUnauthorized, "unauthorized", err.Error())
 		return

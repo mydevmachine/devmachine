@@ -111,9 +111,10 @@ func TestATamperedOrUnknownSignatureIsRefused(t *testing.T) {
 func TestASentinelStreamCarriesCallsForItsOwnMachine(t *testing.T) {
 	k := newKeyring(t, map[string]auth.Role{"server": auth.Sentinel})
 	reg := hub.NewRegistry(hub.NewBroker())
+	reg.SetSigner(newKeyring(t, map[string]auth.Role{"hub": auth.Principal}).signers["hub"])
 	srv := httptest.NewServer(hubHandler(k, reg))
 	defer srv.Close()
-	ctx, cancel := context.WithCancel(context.Background())
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
 	req, _ := http.NewRequestWithContext(ctx, "GET", srv.URL+"/v1/sentinel/stream", nil)
 	if err := auth.Sign(req, k.signers["server"], nil, time.Now()); err != nil {
@@ -135,11 +136,40 @@ func TestASentinelStreamCarriesCallsForItsOwnMachine(t *testing.T) {
 	sc := bufio.NewScanner(resp.Body)
 	for sc.Scan() {
 		if data, ok := strings.CutPrefix(sc.Text(), "data: "); ok {
-			if !strings.Contains(data, `"op":"stats"`) {
+			if !strings.Contains(data, `"op":"stats"`) || !strings.Contains(data, `"machine":"server"`) || !strings.Contains(data, `"signature":"`) {
 				t.Fatalf("request %q", data)
 			}
 			return
 		}
 	}
 	t.Fatal("no request reached the stream")
+}
+
+func TestASignedRequestIsAnsweredOnceOnly(t *testing.T) {
+	k := newKeyring(t, map[string]auth.Role{"alice-mac": auth.Principal})
+	h := hubHandler(k, hub.NewRegistry(hub.NewBroker()))
+	req := httptest.NewRequest("GET", "/v1/machines", nil)
+	if err := auth.Sign(req, k.signers["alice-mac"], nil, time.Now()); err != nil {
+		t.Fatal(err)
+	}
+	for i, want := range []int{http.StatusOK, http.StatusUnauthorized} {
+		again := req.Clone(req.Context())
+		rec := httptest.NewRecorder()
+		h.ServeHTTP(rec, again)
+		if rec.Code != want {
+			t.Fatalf("send %d: %d %s", i+1, rec.Code, rec.Body)
+		}
+	}
+	// Two requests signed in the same second each carry their own nonce.
+	if code, _ := signedCall(t, h, k, "alice-mac", "GET", "/v1/machines", ""); code != http.StatusOK {
+		t.Fatal("a second request in the same second was refused")
+	}
+	unsigned := httptest.NewRequest("GET", "/v1/machines", nil)
+	_ = auth.Sign(unsigned, k.signers["alice-mac"], nil, time.Now())
+	unsigned.Header.Del(auth.NonceHeader)
+	rec := httptest.NewRecorder()
+	h.ServeHTTP(rec, unsigned)
+	if rec.Code != http.StatusUnauthorized {
+		t.Fatalf("a request with no nonce: %d", rec.Code)
+	}
 }

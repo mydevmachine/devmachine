@@ -283,7 +283,10 @@ and reads a board's `problems` the way `widgets validate` reports them.
 - **Signed requests.** A device trusted in `auth.yml` signs each request
   with its key instead of sending a token: headers `Devmachine-Key` (the
   key's SHA256 fingerprint), `Devmachine-Time` (Unix seconds, within 5
-  minutes of the hub's clock) and `Devmachine-Signature`. See
+  minutes of the hub's clock), `Devmachine-Nonce` (16 to 64 characters,
+  new for every request: one already seen is refused) and
+  `Devmachine-Signature`, over the method, the path with its query, the
+  time, the nonce and the SHA-256 of the body. See
   [Devices and the auth file](../how-it-works/devices-and-auth.md).
 - **`GET /v1/events`**, a server-sent event stream. It opens with one
   `machine` event per machine that has a sentinel, then sends `machine`

@@ -17,6 +17,7 @@
     {
       "deviceKey": [],
       "deviceTime": [],
+      "deviceNonce": [],
       "deviceSignature": []
     }
   ],
@@ -636,7 +637,13 @@
         "type": "apiKey",
         "in": "header",
         "name": "Devmachine-Signature",
-        "description": "Base64 of the SSH signature, wire format, over METHOD\\nREQUEST-URI\\nTIME\\nhex(sha256(body))."
+        "description": "Base64 of the SSH signature, wire format, over METHOD\\nREQUEST-URI\\nTIME\\nNONCE\\nhex(sha256(body))."
+      },
+      "deviceNonce": {
+        "type": "apiKey",
+        "in": "header",
+        "name": "Devmachine-Nonce",
+        "description": "16 to 64 characters, new for every request."
       }
     },
     "parameters": {

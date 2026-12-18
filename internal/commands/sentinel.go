@@ -5,11 +5,15 @@ import (
 	"bytes"
 	"compress/gzip"
 	"context"
+	"encoding/base64"
 	"encoding/json"
+	"encoding/xml"
 	"errors"
 	"fmt"
+	"net/url"
 	"os"
 	"os/user"
+	"regexp"
 	"runtime"
 	"strings"
 	"time"
@@ -22,6 +26,7 @@ import (
 	"github.com/mydevmachine/devmachine/internal/sentinel"
 	"github.com/mydevmachine/devmachine/internal/stats"
 	"github.com/spf13/cobra"
+	"golang.org/x/crypto/ssh"
 )
 
 const (
@@ -48,7 +53,7 @@ func newSentinelCmd(opts *options) *cobra.Command {
 }
 
 func newSentinelRunCmd() *cobra.Command {
-	var hubURL string
+	var hubURL, hubKey string
 	c := &cobra.Command{
 		Use:   "run",
 		Short: "Connect to the hub and answer it until stopped",
@@ -62,6 +67,17 @@ func newSentinelRunCmd() *cobra.Command {
 			if err != nil {
 				return err
 			}
+			pinned, err := parseHubKey(hubKey)
+			if err != nil {
+				return err
+			}
+			state, err := device.Load(dir)
+			if err != nil {
+				return err
+			}
+			if state.Name == "" {
+				return errors.New("the sentinel has no machine name: `devmachine device name <machine>` sets it, as `sentinel deploy` does")
+			}
 			current, err := user.Current()
 			if err != nil {
 				return fmt.Errorf("finding the account the sentinel runs as: %w", err)
@@ -72,18 +88,21 @@ func newSentinelRunCmd() *cobra.Command {
 			defer stop()
 			cmd.PrintErrf("Sentinel for %s, answering as %s.\n", hubURL, current.Username)
 			return sentinel.Run(ctx, sentinel.Options{
-				Hub: hubURL, Signer: signer, Version: version, Handle: ops.Handle, Log: cmd.ErrOrStderr(),
+				Hub: hubURL, Signer: signer, HubKey: pinned, Machine: state.Name,
+				Version: version, Handle: ops.Handle, Log: cmd.ErrOrStderr(),
 				Stats: func(ctx context.Context) (any, error) { return stats.Collect(ctx, local) },
 			})
 		},
 	}
 	c.Flags().StringVar(&hubURL, "hub", "", "the hub's URL, such as http://100.64.0.1:7433")
+	c.Flags().StringVar(&hubKey, "hub-key", "", "the hub's public key: only requests it signed are run")
 	_ = c.MarkFlagRequired("hub")
+	_ = c.MarkFlagRequired("hub-key")
 	return c
 }
 
 func newSentinelInstallCmd() *cobra.Command {
-	var hubURL string
+	var hubURL, hubKey string
 	c := &cobra.Command{
 		Use:   "install",
 		Short: "Run the sentinel as a system service on this machine (as root)",
@@ -92,7 +111,7 @@ func newSentinelInstallCmd() *cobra.Command {
 			sentinelStateMac + " (macOS).",
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, args []string) error {
-			script, err := installScript(runtime.GOOS, hubURL)
+			script, err := installScript(runtime.GOOS, hubURL, hubKey)
 			if err != nil {
 				return err
 			}
@@ -104,7 +123,9 @@ func newSentinelInstallCmd() *cobra.Command {
 		},
 	}
 	c.Flags().StringVar(&hubURL, "hub", "", "the hub's URL")
+	c.Flags().StringVar(&hubKey, "hub-key", "", "the hub's public key")
 	_ = c.MarkFlagRequired("hub")
+	_ = c.MarkFlagRequired("hub-key")
 	return c
 }
 
@@ -125,27 +146,61 @@ func newSentinelUninstallCmd() *cobra.Command {
 	}
 }
 
-func installScript(goos, hubURL string) (string, error) {
-	if !strings.HasPrefix(hubURL, "http://") && !strings.HasPrefix(hubURL, "https://") {
-		return "", fmt.Errorf("%q is not a URL: give the hub as http://address:port", hubURL)
+// safeURL is the shape a hub URL may take: it goes into a systemd unit and a
+// plist, so nothing in it may end a line, split an argument or start markup.
+var safeURL = regexp.MustCompile(`^https?://[A-Za-z0-9.\-]+(:[0-9]{1,5})?(/[A-Za-z0-9._~/\-]*)?$`)
+
+func checkHubURL(hubURL string) error {
+	if !safeURL.MatchString(hubURL) {
+		return fmt.Errorf("%q is not a hub URL this can install: give http(s)://host:port, with no spaces, quotes or query", hubURL)
 	}
+	if _, err := url.Parse(hubURL); err != nil {
+		return fmt.Errorf("%q is not a URL: %w", hubURL, err)
+	}
+	return nil
+}
+
+// parseHubKey reads the hub's key and gives it back in one canonical line,
+// which is all an install script ever writes.
+func parseHubKey(line string) (ssh.PublicKey, error) {
+	pub, _, _, _, err := ssh.ParseAuthorizedKey([]byte(line))
+	if err != nil {
+		return nil, fmt.Errorf("the hub key is not an SSH public key: %w", err)
+	}
+	return pub, nil
+}
+
+func installScript(goos, hubURL, hubKey string) (string, error) {
+	if err := checkHubURL(hubURL); err != nil {
+		return "", err
+	}
+	pub, err := parseHubKey(hubKey)
+	if err != nil {
+		return "", err
+	}
+	key := pub.Type() + " " + base64.StdEncoding.EncodeToString(pub.Marshal())
 	q := sentinelQuote
 	switch goos {
 	case "linux":
 		unit := "[Unit]\nDescription=Devmachine sentinel\nAfter=network-online.target\nWants=network-online.target\n\n" +
 			"[Service]\nEnvironment=" + device.EnvVar + "=" + sentinelStateLinux + "\n" +
-			"ExecStart=" + sentinelBinary + " sentinel run --hub " + hubURL + "\n" +
+			"ExecStart=" + sentinelBinary + " sentinel run --hub " + hubURL + " --hub-key \"" + key + "\"\n" +
 			"Restart=always\nRestartSec=5\n\n[Install]\nWantedBy=multi-user.target\n"
 		return "set -e\nmkdir -p " + q(sentinelStateLinux) + "\nchmod 700 " + q(sentinelStateLinux) +
 			"\nprintf '%s' " + q(unit) + " > " + sentinelUnit +
 			"\nsystemctl daemon-reload\nsystemctl enable devmachine-sentinel >/dev/null 2>&1\nsystemctl restart devmachine-sentinel\n", nil
 	case "darwin":
+		x := func(v string) string {
+			var b strings.Builder
+			_ = xml.EscapeText(&b, []byte(v))
+			return b.String()
+		}
 		plist := `<?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0"><dict>
 <key>Label</key><string>` + sentinelLabel + `</string>
-<key>ProgramArguments</key><array><string>` + sentinelBinary + `</string><string>sentinel</string><string>run</string><string>--hub</string><string>` + hubURL + `</string></array>
-<key>EnvironmentVariables</key><dict><key>` + device.EnvVar + `</key><string>` + sentinelStateMac + `</string></dict>
+<key>ProgramArguments</key><array><string>` + sentinelBinary + `</string><string>sentinel</string><string>run</string><string>--hub</string><string>` + x(hubURL) + `</string><string>--hub-key</string><string>` + x(key) + `</string></array>
+<key>EnvironmentVariables</key><dict><key>` + device.EnvVar + `</key><string>` + x(sentinelStateMac) + `</string></dict>
 <key>RunAtLoad</key><true/><key>KeepAlive</key><true/>
 </dict></plist>
 `
@@ -170,6 +225,7 @@ func sentinelQuote(s string) string { return "'" + strings.ReplaceAll(s, "'", `'
 func newSentinelDeployCmd(opts *options) *cobra.Command {
 	var (
 		hubURL string
+		hubKey string
 		binary string
 	)
 	c := &cobra.Command{
@@ -197,6 +253,22 @@ func newSentinelDeployCmd(opts *options) *cobra.Command {
 			if err != nil {
 				return err
 			}
+			if err := checkHubURL(hubURL); err != nil {
+				return err
+			}
+			if hubKey == "" {
+				h, _, err := readHubHolder(dir)
+				if err != nil {
+					return err
+				}
+				if h.Key == "" {
+					return errors.New("no hub key: give --hub-key, or run `hub takeover` on the hub first, which records it in " + hubFileName)
+				}
+				hubKey = h.Key
+			}
+			if _, err := parseHubKey(hubKey); err != nil {
+				return err
+			}
 			ctx, cancel := context.WithTimeout(cmd.Context(), 5*time.Minute)
 			defer cancel()
 			client, _, err := dialAdmin(ctx, m)
@@ -204,7 +276,7 @@ func newSentinelDeployCmd(opts *options) *cobra.Command {
 				return err
 			}
 			defer client.Close()
-			key, err := deploySentinel(ctx, client, m.Name, hubURL, binary)
+			key, err := deploySentinel(ctx, client, m.Name, hubURL, hubKey, binary)
 			if err != nil {
 				return err
 			}
@@ -216,6 +288,7 @@ func newSentinelDeployCmd(opts *options) *cobra.Command {
 		},
 	}
 	c.Flags().StringVar(&hubURL, "hub", "", "the hub's URL as the machine reaches it")
+	c.Flags().StringVar(&hubKey, "hub-key", "", "the hub's public key (default: the one in "+hubFileName+")")
 	c.Flags().StringVar(&binary, "binary", "", "the devmachine binary built for the machine")
 	_ = c.MarkFlagRequired("hub")
 	return c
@@ -223,7 +296,7 @@ func newSentinelDeployCmd(opts *options) *cobra.Command {
 
 // deploySentinel puts the binary and the service on the machine and returns
 // the sentinel's public key.
-func deploySentinel(ctx context.Context, client remote.Client, name, hubURL, binary string) (string, error) {
+func deploySentinel(ctx context.Context, client remote.Client, name, hubURL, hubKey, binary string) (string, error) {
 	if binary != "" {
 		if err := uploadBinary(ctx, client, binary); err != nil {
 			return "", err
@@ -252,7 +325,7 @@ func deploySentinel(ctx context.Context, client remote.Client, name, hubURL, bin
 	if err := json.Unmarshal([]byte(out), &info); err != nil || info.PublicKey == "" {
 		return "", fmt.Errorf("reading the sentinel's key from %q", strings.TrimSpace(out))
 	}
-	script, err := installScript(goos, hubURL)
+	script, err := installScript(goos, hubURL, hubKey)
 	if err != nil {
 		return "", err
 	}

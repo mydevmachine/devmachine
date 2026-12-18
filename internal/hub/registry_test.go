@@ -3,6 +3,8 @@ package hub
 import (
 	"bufio"
 	"context"
+	"crypto/ed25519"
+	"crypto/rand"
 	"encoding/json"
 	"errors"
 	"net/http"
@@ -10,6 +12,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"golang.org/x/crypto/ssh"
 )
 
 func streamServer(t *testing.T, r *Registry, machine string) *httptest.Server {
@@ -44,8 +48,9 @@ func openStream(t *testing.T, ctx context.Context, url string) <-chan Request {
 		sc := bufio.NewScanner(resp.Body)
 		for sc.Scan() {
 			if data, ok := strings.CutPrefix(sc.Text(), "data: "); ok {
+				var env Envelope
 				var r Request
-				if json.Unmarshal([]byte(data), &r) == nil {
+				if json.Unmarshal([]byte(data), &env) == nil && json.Unmarshal(env.Request, &r) == nil {
 					out <- r
 				}
 			}
@@ -53,6 +58,22 @@ func openStream(t *testing.T, ctx context.Context, url string) <-chan Request {
 		close(out)
 	}()
 	return out
+}
+
+// testRegistry is a registry with a key to sign its requests, as `hub serve` gives it.
+func testRegistry(t *testing.T) *Registry {
+	t.Helper()
+	_, private, err := ed25519.GenerateKey(rand.Reader)
+	if err != nil {
+		t.Fatal(err)
+	}
+	s, err := ssh.NewSignerFromKey(private)
+	if err != nil {
+		t.Fatal(err)
+	}
+	r := NewRegistry(NewBroker())
+	r.SetSigner(s)
+	return r
 }
 
 func waitOnline(t *testing.T, r *Registry, machine string, want bool) {
@@ -67,7 +88,7 @@ func waitOnline(t *testing.T, r *Registry, machine string, want bool) {
 }
 
 func TestACallReachesTheSentinelAndItsAnswerComesBack(t *testing.T) {
-	r := NewRegistry(NewBroker())
+	r := testRegistry(t)
 	srv := streamServer(t, r, "server")
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
@@ -92,14 +113,14 @@ func TestACallReachesTheSentinelAndItsAnswerComesBack(t *testing.T) {
 }
 
 func TestACallToAMachineWithoutASentinelIsOffline(t *testing.T) {
-	r := NewRegistry(NewBroker())
+	r := testRegistry(t)
 	if _, err := r.Call(context.Background(), "server", Request{Op: "stats"}); !errors.Is(err, ErrOffline) {
 		t.Fatalf("Call() = %v; want ErrOffline", err)
 	}
 }
 
 func TestACallUnansweredEndsWithItsContext(t *testing.T) {
-	r := NewRegistry(NewBroker())
+	r := testRegistry(t)
 	srv := streamServer(t, r, "server")
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
@@ -113,7 +134,7 @@ func TestACallUnansweredEndsWithItsContext(t *testing.T) {
 }
 
 func TestAStreamThatClosesTakesTheMachineOfflineAndWakesItsCalls(t *testing.T) {
-	r := NewRegistry(NewBroker())
+	r := testRegistry(t)
 	srv := streamServer(t, r, "server")
 	ctx, cancel := context.WithCancel(context.Background())
 	openStream(t, ctx, srv.URL)
@@ -137,7 +158,7 @@ func TestAStreamThatClosesTakesTheMachineOfflineAndWakesItsCalls(t *testing.T) {
 }
 
 func TestASentinelCannotAnswerAnotherMachinesRequest(t *testing.T) {
-	r := NewRegistry(NewBroker())
+	r := testRegistry(t)
 	r.pending["abc"] = pendingCall{machine: "server", answer: make(chan Response, 1)}
 	if err := r.Answer("other", Response{ID: "abc", OK: true}); !errors.Is(err, ErrNoCall) {
 		t.Fatalf("Answer() = %v; want ErrNoCall", err)
@@ -183,7 +204,7 @@ func TestASilentSentinelIsSweptOfflineAndEveryChangeIsAnEvent(t *testing.T) {
 }
 
 func TestEventsStartWithTheCurrentState(t *testing.T) {
-	r := NewRegistry(NewBroker())
+	r := testRegistry(t)
 	r.Attach("server")
 	srv := streamServer(t, r, "server")
 	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
@@ -202,5 +223,42 @@ func TestEventsStartWithTheCurrentState(t *testing.T) {
 	sc.Scan()
 	if !strings.Contains(sc.Text(), `"name":"server"`) || !strings.Contains(sc.Text(), `"online":true`) {
 		t.Fatalf("first event %q", sc.Text())
+	}
+}
+
+func TestAHubWithoutAKeyRefusesToSendRatherThanSendUnsigned(t *testing.T) {
+	r := NewRegistry(NewBroker())
+	srv := streamServer(t, r, "server")
+	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+	defer cancel()
+	openStream(t, ctx, srv.URL)
+	waitOnline(t, r, "server", true)
+	resp, err := r.Call(ctx, "server", Request{Op: "stats"})
+	if err != nil || resp.OK || resp.Kind != "hub-error" {
+		t.Fatalf("Call() = %+v, %v", resp, err)
+	}
+}
+
+func TestACallStuckOnAFullLinkEndsWhenTheLinkCloses(t *testing.T) {
+	r := testRegistry(t)
+	l := r.Attach("server")
+	errs := make(chan error, 32)
+	for range 20 {
+		go func() {
+			_, err := r.Call(context.Background(), "server", Request{Op: "stats"})
+			errs <- err
+		}()
+	}
+	time.Sleep(50 * time.Millisecond)
+	r.Detach(l)
+	for range 20 {
+		select {
+		case err := <-errs:
+			if !errors.Is(err, ErrOffline) {
+				t.Fatalf("Call() = %v; want ErrOffline", err)
+			}
+		case <-time.After(2 * time.Second):
+			t.Fatal("a call with no deadline hung after its link closed")
+		}
 	}
 }

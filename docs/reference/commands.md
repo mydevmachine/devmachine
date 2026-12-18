@@ -1552,7 +1552,8 @@ The hub answers for the whole network. See
   printing `{"type": "hub", "data": {"connected": false, "error"}}` while
   the hub cannot be reached and `{"connected": true}` once it can; it stops
   only when the hub refuses the key. The app follows the hub this way.
-- `takeover` records this device as the hub in `hub.yml`, commits and
+- `takeover` records this device as the hub in `hub.yml`, with its public
+  key for sentinels to pin, commits and
   pushes; when another device pushed first, it takes its commit back and
   names the winner. It needs a clean configuration repository with a remote.
 - `status` prints which device the configuration says is the hub.
@@ -1561,9 +1562,9 @@ The hub answers for the whole network. See
 ## sentinel
 
 ```
-devmachine sentinel deploy <machine> --hub url [--binary path]
-devmachine sentinel run --hub url
-devmachine sentinel install --hub url
+devmachine sentinel deploy <machine> --hub url [--hub-key key] [--binary path]
+devmachine sentinel run --hub url --hub-key key
+devmachine sentinel install --hub url --hub-key key
 devmachine sentinel uninstall
 ```
 

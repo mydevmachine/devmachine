@@ -77,6 +77,18 @@ channel opens to nothing but a sentinel's key. A sentinel answers only for
 the machine it is trusted under: the hub takes the machine's name from the
 key, never from anything the sentinel sends.
 
+Every signed request carries a nonce, and the hub answers each nonce once:
+a request somebody captured cannot be sent again.
+
+The other direction is signed too. The sentinel runs as root, so it must
+never run what its hub did not send. The hub signs every request it puts on
+a stream with its own device key, together with the machine it is meant for
+and the time it was sent; the sentinel holds the hub's public key, given at
+install (`--hub-key`, taken from `hub.yml` by `sentinel deploy`), and refuses
+a request another key signed, one meant for another machine, one more than
+5 minutes old, or one it already ran. So a sentinel pointed at the wrong
+address, or reached by somebody in between, runs nothing.
+
 ## One hub at a time
 
 Several devices may be able to run the hub, but only one should at a time.
@@ -84,8 +96,9 @@ Several devices may be able to run the hub, but only one should at a time.
 it; two devices taking over at once both commit, only one push is a
 fast-forward, and the other takes its commit back and says who won. The
 configuration's remote is the referee, so no device needs to reach another
-to decide. Sentinels keep the address they were deployed with: after a
-takeover, deploy them again.
+to decide. `hub.yml` also records the new hub's public key. Sentinels keep
+the address and the key they were deployed with: after a takeover, deploy
+them again, or they refuse the new hub's requests.
 
 `hub serve --git-sync` keeps the configuration's repository in step with its
 remote, so a device that takes over later starts from what the last hub saw.

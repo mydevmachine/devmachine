@@ -30,8 +30,13 @@ var (
 // Options is how a sentinel reaches its hub and what it answers with.
 type Options struct {
 	// Hub is the hub's base URL, such as http://100.64.0.1:7433.
-	Hub     string
-	Signer  ssh.Signer
+	Hub    string
+	Signer ssh.Signer
+	// HubKey is the hub's public key: a request it did not sign is never run.
+	HubKey ssh.PublicKey
+	// Machine is the machine this sentinel answers for, as the hub names it:
+	// a request for any other machine is refused.
+	Machine string
 	Version string
 	Handle  func(context.Context, hub.Request) hub.Response
 	// Stats is what each beat carries; nil sends beats without figures.
@@ -41,9 +46,20 @@ type Options struct {
 	Now   func() time.Time
 }
 
+// MaxLine is the longest request line a sentinel reads. The hub accepts
+// bodies of at most 1 MiB, which JSON escaping can grow several times.
+const MaxLine = 16 << 20
+
 // Run keeps the sentinel connected until ctx ends, reconnecting with a
 // growing wait when the hub cannot be reached.
 func Run(ctx context.Context, o Options) error {
+	if o.HubKey == nil {
+		return errors.New("the sentinel needs the hub's public key, to run only what the hub signed")
+	}
+	if o.Machine == "" {
+		return errors.New("the sentinel needs the name of the machine it answers for")
+	}
+	seen := &auth.ReplayGuard{}
 	if o.HTTP == nil {
 		o.HTTP = &http.Client{}
 	}
@@ -57,7 +73,7 @@ func Run(ctx context.Context, o Options) error {
 	wait := BackoffMin
 	for {
 		started := o.Now()
-		err := session(ctx, o)
+		err := session(ctx, o, seen)
 		if ctx.Err() != nil {
 			return nil
 		}
@@ -75,7 +91,7 @@ func Run(ctx context.Context, o Options) error {
 }
 
 // session is one connection: the stream of requests, and the beats beside it.
-func session(ctx context.Context, o Options) error {
+func session(ctx context.Context, o Options, seen *auth.ReplayGuard) error {
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
 	req, err := o.signed(ctx, "GET", "/v1/sentinel/stream", nil)
@@ -94,24 +110,73 @@ func session(ctx context.Context, o Options) error {
 	fmt.Fprintf(o.Log, "connected to %s\n", o.Hub)
 	go o.beats(ctx)
 
-	sc := bufio.NewScanner(resp.Body)
-	sc.Buffer(make([]byte, 64*1024), 1<<20)
-	for sc.Scan() {
-		data, ok := strings.CutPrefix(sc.Text(), "data: ")
+	rd := bufio.NewReaderSize(resp.Body, 64*1024)
+	for {
+		line, err := readLine(rd)
+		if err != nil {
+			if errors.Is(err, io.EOF) {
+				return errors.New("the hub closed the stream")
+			}
+			return fmt.Errorf("reading the hub's stream: %w", err)
+		}
+		data, ok := strings.CutPrefix(line, "data: ")
 		if !ok {
 			continue
 		}
-		var call hub.Request
-		if err := json.Unmarshal([]byte(data), &call); err != nil {
-			fmt.Fprintf(o.Log, "a request the sentinel could not read: %v\n", err)
+		call, err := o.open([]byte(data), seen)
+		if err != nil {
+			fmt.Fprintf(o.Log, "refused a request: %v\n", err)
 			continue
 		}
 		go o.answer(ctx, call)
 	}
-	if err := sc.Err(); err != nil {
-		return fmt.Errorf("reading the hub's stream: %w", err)
+}
+
+// readLine reads one line, refusing one longer than MaxLine.
+func readLine(rd *bufio.Reader) (string, error) {
+	var buf []byte
+	for {
+		chunk, err := rd.ReadSlice('\n')
+		buf = append(buf, chunk...)
+		if len(buf) > MaxLine {
+			return "", fmt.Errorf("a line longer than %d bytes", MaxLine)
+		}
+		switch {
+		case err == nil:
+			return strings.TrimRight(string(buf), "\r\n"), nil
+		case errors.Is(err, bufio.ErrBufferFull):
+			continue
+		default:
+			return "", err
+		}
 	}
-	return errors.New("the hub closed the stream")
+}
+
+// open checks one stream line: signed by the hub, meant for this machine,
+// recent, and not seen before. Only then is it run.
+func (o Options) open(line []byte, seen *auth.ReplayGuard) (hub.Request, error) {
+	var env hub.Envelope
+	if err := json.Unmarshal(line, &env); err != nil {
+		return hub.Request{}, fmt.Errorf("unreadable: %w", err)
+	}
+	if err := auth.VerifyBytes(o.HubKey, env.Request, env.Signature); err != nil {
+		return hub.Request{}, errors.New("not signed by the hub's key")
+	}
+	var call hub.Request
+	if err := json.Unmarshal(env.Request, &call); err != nil {
+		return hub.Request{}, fmt.Errorf("unreadable: %w", err)
+	}
+	if call.Machine != o.Machine {
+		return hub.Request{}, fmt.Errorf("meant for %q, not %q", call.Machine, o.Machine)
+	}
+	now := o.Now()
+	if skew := now.Sub(time.Unix(call.Time, 0)); skew > auth.MaxSkew || skew < -auth.MaxSkew {
+		return hub.Request{}, auth.ErrStale
+	}
+	if call.ID == "" || !seen.Fresh(call.ID, now) {
+		return hub.Request{}, auth.ErrReplayed
+	}
+	return call, nil
 }
 
 func (o Options) answer(ctx context.Context, call hub.Request) {

@@ -62,8 +62,9 @@ between computers.
 ## Signed requests
 
 A device signs each request to the hub with its key. The signature covers
-the method, the path with its query, the time and a hash of the body, and
-travels in three headers: `Devmachine-Key` (the key's SHA256 fingerprint),
-`Devmachine-Time` (Unix seconds) and `Devmachine-Signature`. The hub refuses
-a request whose time is more than five minutes from its own clock, which
-bounds how long a captured request could be replayed.
+the method, the path with its query, the time, a nonce and a hash of the
+body, and travels in four headers: `Devmachine-Key` (the key's SHA256
+fingerprint), `Devmachine-Time` (Unix seconds), `Devmachine-Nonce` (random,
+new for every request) and `Devmachine-Signature`. The hub refuses a request
+whose time is more than five minutes from its own clock, and one whose nonce
+it already saw in that window, so a captured request cannot be sent again.

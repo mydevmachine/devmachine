@@ -13,6 +13,9 @@ import (
 	"sort"
 	"sync"
 	"time"
+
+	"github.com/mydevmachine/devmachine/internal/auth"
+	"golang.org/x/crypto/ssh"
 )
 
 // OfflineAfter is how long a sentinel may stay silent before its machine
@@ -31,7 +34,11 @@ var (
 
 // Request is one thing the hub asks a sentinel to do.
 type Request struct {
-	ID        string         `json:"id"`
+	ID string `json:"id"`
+	// Machine and Time are set by the hub, and signed with the rest: a
+	// sentinel refuses a request meant for another machine or too old.
+	Machine   string         `json:"machine"`
+	Time      int64          `json:"time"`
 	Op        string         `json:"op"`
 	Workspace string         `json:"workspace,omitempty"`
 	User      string         `json:"user,omitempty"`
@@ -80,6 +87,41 @@ type Registry struct {
 	pending map[string]pendingCall
 	broker  *Broker
 	now     func() time.Time
+	signer  ssh.Signer
+}
+
+// Envelope is one line of a sentinel's stream: the request exactly as the
+// hub signed it, and the signature, so a sentinel runs only what its hub sent.
+type Envelope struct {
+	Request   json.RawMessage `json:"request"`
+	Signature string          `json:"signature"`
+}
+
+// SetSigner gives the hub the key it signs every request with. Sentinels
+// pin the matching public key and refuse anything it did not sign.
+func (r *Registry) SetSigner(s ssh.Signer) {
+	r.mu.Lock()
+	r.signer = s
+	r.mu.Unlock()
+}
+
+// Seal signs a request for its stream.
+func (r *Registry) Seal(req Request) (Envelope, error) {
+	body, err := json.Marshal(req)
+	if err != nil {
+		return Envelope{}, fmt.Errorf("encoding the request: %w", err)
+	}
+	r.mu.Lock()
+	s := r.signer
+	r.mu.Unlock()
+	if s == nil {
+		return Envelope{}, errors.New("the hub has no key to sign requests with")
+	}
+	sig, err := auth.SignBytes(s, body)
+	if err != nil {
+		return Envelope{}, err
+	}
+	return Envelope{Request: body, Signature: sig}, nil
 }
 
 type pendingCall struct {
@@ -139,6 +181,8 @@ func (r *Registry) Call(ctx context.Context, machine string, req Request) (Respo
 		return Response{}, err
 	}
 	req.ID = id
+	req.Machine = machine
+	req.Time = r.now().Unix()
 	answer := make(chan Response, 1)
 	r.mu.Lock()
 	l := r.links[machine]
@@ -156,6 +200,8 @@ func (r *Registry) Call(ctx context.Context, machine string, req Request) (Respo
 
 	select {
 	case l.out <- req:
+	case <-l.done:
+		return Response{}, ErrOffline
 	case <-ctx.Done():
 		return Response{}, fmt.Errorf("sending to the sentinel on %s: %w", machine, ctx.Err())
 	}
@@ -184,6 +230,12 @@ func (r *Registry) Answer(machine string, resp Response) error {
 	}
 	call.answer <- resp
 	return nil
+}
+
+// refuse answers a call the hub could not send, so its caller does not wait
+// for an answer that will never come.
+func (r *Registry) refuse(req Request, err error) {
+	_ = r.Answer(req.Machine, Response{ID: req.ID, OK: false, Kind: "hub-error", Error: err.Error()})
 }
 
 // Beat records that a machine's sentinel is alive, with its latest figures.

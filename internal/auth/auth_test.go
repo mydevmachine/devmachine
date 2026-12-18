@@ -120,3 +120,34 @@ func TestVerifyRefusesWhatDoesNotMatch(t *testing.T) {
 		t.Fatalf("an unsigned request: %v; want ErrUnsigned", err)
 	}
 }
+
+func TestTheReplayGuardForgetsOnlyPastTheWindow(t *testing.T) {
+	var g ReplayGuard
+	start := time.Unix(1_800_000_000, 0)
+	if !g.Fresh("k n1", start) || g.Fresh("k n1", start.Add(MaxSkew)) {
+		t.Fatal("a nonce was accepted twice inside the window")
+	}
+	if !g.Fresh("k n2", start) {
+		t.Fatal("another nonce was refused")
+	}
+	if !g.Fresh("k n1", start.Add(2*MaxSkew+time.Second)) {
+		t.Fatal("the guard never forgets")
+	}
+}
+
+func TestSignBytesAndVerifyBytes(t *testing.T) {
+	s := newSigner(t)
+	sig, err := SignBytes(s, []byte("hello"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := VerifyBytes(s.PublicKey(), []byte("hello"), sig); err != nil {
+		t.Fatal(err)
+	}
+	if err := VerifyBytes(s.PublicKey(), []byte("hellO"), sig); err == nil {
+		t.Fatal("changed data verified")
+	}
+	if err := VerifyBytes(newSigner(t).PublicKey(), []byte("hello"), sig); err == nil {
+		t.Fatal("another key verified")
+	}
+}

@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/mydevmachine/devmachine/internal/config"
+	"github.com/mydevmachine/devmachine/internal/device"
 	"github.com/mydevmachine/devmachine/internal/repo"
 	"github.com/spf13/cobra"
 	"gopkg.in/yaml.v3"
@@ -27,6 +28,8 @@ type hubHolder struct {
 	Active  string    `yaml:"active" json:"active"`
 	Since   time.Time `yaml:"since" json:"since"`
 	Address string    `yaml:"address,omitempty" json:"address,omitempty"`
+	// Key is the hub's public key, which sentinels pin to run only what it signed.
+	Key string `yaml:"key,omitempty" json:"key,omitempty"`
 }
 
 func readHubHolder(dir string) (hubHolder, bool, error) {
@@ -65,7 +68,15 @@ func newHubTakeoverCmd(opts *options) *cobra.Command {
 				return err
 			}
 			me := deviceName(state)
-			h, err := takeOverHub(cmd.Context(), dir, hubHolder{Active: me, Since: now().UTC(), Address: address})
+			stateDir, err := device.Dir()
+			if err != nil {
+				return err
+			}
+			key, err := device.PublicKey(stateDir)
+			if err != nil {
+				return err
+			}
+			h, err := takeOverHub(cmd.Context(), dir, hubHolder{Active: me, Since: now().UTC(), Address: address, Key: key})
 			if errors.Is(err, repo.ErrRejected) {
 				return fmt.Errorf("%s took over the hub first, on %s", h.Active, h.Since.Format(time.RFC3339))
 			}

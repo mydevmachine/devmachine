@@ -42,8 +42,14 @@ func (r *Registry) ServeStream(w http.ResponseWriter, req *http.Request, machine
 				return
 			}
 		case call := <-l.Requests():
-			body, err := json.Marshal(call)
+			sealed, err := r.Seal(call)
 			if err != nil {
+				r.refuse(call, err)
+				continue
+			}
+			body, err := json.Marshal(sealed)
+			if err != nil {
+				r.refuse(call, err)
 				continue
 			}
 			if !writeFlush(w, rc, "data: "+string(body)+"\n\n") {

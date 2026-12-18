@@ -22,27 +22,41 @@ import (
 )
 
 func TestInstallScriptsRunTheSentinelAgainstTheHub(t *testing.T) {
-	linux, err := installScript("linux", "http://100.64.0.1:7433")
+	key, _ := device.PublicKey(t.TempDir())
+	linux, err := installScript("linux", "http://100.64.0.1:7433", key)
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, want := range []string{"ExecStart=" + sentinelBinary + " sentinel run --hub http://100.64.0.1:7433",
+	for _, want := range []string{"ExecStart=" + sentinelBinary + " sentinel run --hub http://100.64.0.1:7433 --hub-key \"ssh-ed25519 ",
 		device.EnvVar + "=" + sentinelStateLinux, "systemctl restart devmachine-sentinel"} {
 		if !strings.Contains(linux, want) {
 			t.Fatalf("the Linux script lacks %q:\n%s", want, linux)
 		}
 	}
-	mac, err := installScript("darwin", "http://100.64.0.1:7433")
+	mac, err := installScript("darwin", "https://hub.example.com", key)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !strings.Contains(mac, "<string>http://100.64.0.1:7433</string>") || !strings.Contains(mac, "launchctl bootstrap system") {
+	if !strings.Contains(mac, "<string>https://hub.example.com</string><string>--hub-key</string><string>ssh-ed25519 ") ||
+		!strings.Contains(mac, "launchctl bootstrap system") {
 		t.Fatalf("the macOS script:\n%s", mac)
 	}
-	if _, err := installScript("linux", "100.64.0.1:7433"); err == nil {
-		t.Fatal("an address without a scheme was accepted")
+	for _, bad := range []string{
+		"100.64.0.1:7433",
+		"http://100.64.0.1:7433\nExecStartPre=/bin/sh -c id",
+		"http://100.64.0.1:7433 --extra",
+		"http://hub.example.com/<x>&",
+		"http://hub.example.com/?a=b",
+		"http://hub\".example.com",
+	} {
+		if _, err := installScript("linux", bad, key); err == nil {
+			t.Fatalf("%q was accepted", bad)
+		}
 	}
-	if _, err := installScript("windows", "http://100.64.0.1:7433"); err == nil {
+	if _, err := installScript("linux", "http://100.64.0.1:7433", "not a key"); err == nil {
+		t.Fatal("a hub key that is not a key was accepted")
+	}
+	if _, err := installScript("windows", "http://100.64.0.1:7433", key); err == nil {
 		t.Fatal("an unsupported system was accepted")
 	}
 }

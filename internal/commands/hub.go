@@ -8,6 +8,7 @@ import (
 
 	"github.com/mydevmachine/devmachine/internal/auth"
 	"github.com/mydevmachine/devmachine/internal/config"
+	"github.com/mydevmachine/devmachine/internal/device"
 	"github.com/mydevmachine/devmachine/internal/hub"
 	"github.com/mydevmachine/devmachine/internal/serve"
 	"github.com/spf13/cobra"
@@ -65,7 +66,16 @@ func newHubServeCmd(opts *options) *cobra.Command {
 			}
 			ctx, stop := stopSignals(cmd.Context())
 			defer stop()
+			stateDir, err := device.Dir()
+			if err != nil {
+				return err
+			}
+			signer, err := device.Key(stateDir)
+			if err != nil {
+				return err
+			}
 			reg := hub.NewRegistry(hub.NewBroker())
+			reg.SetSigner(signer)
 			go sweep(ctx, reg)
 			if gitSync > 0 {
 				go keepRepoInStep(ctx, dir, gitSync, cmd.ErrOrStderr())

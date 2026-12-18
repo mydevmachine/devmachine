@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"net/http"
 	"strconv"
+	"sync"
 	"time"
 
 	"golang.org/x/crypto/ssh"
@@ -19,6 +20,7 @@ const (
 	KeyHeader       = "Devmachine-Key"
 	TimeHeader      = "Devmachine-Time"
 	SignatureHeader = "Devmachine-Signature"
+	NonceHeader     = "Devmachine-Nonce"
 )
 
 // MaxSkew is how far a request's time may be from the hub's clock. It bounds
@@ -32,17 +34,24 @@ var (
 	ErrStale = errors.New("the request's time is more than 5 minutes from the hub's clock")
 	// ErrBadSignature means the signature does not match the request.
 	ErrBadSignature = errors.New("the signature does not match the request")
+	// ErrReplayed means this exact request was already answered.
+	ErrReplayed = errors.New("this request was already sent once: every request needs its own nonce")
 )
 
 // Sign sets the signature headers on a request about to be sent.
 func Sign(r *http.Request, signer ssh.Signer, body []byte, now time.Time) error {
 	at := strconv.FormatInt(now.Unix(), 10)
-	sig, err := signer.Sign(rand.Reader, payload(r.Method, r.URL.RequestURI(), at, body))
+	nonce, err := newNonce()
+	if err != nil {
+		return err
+	}
+	sig, err := signer.Sign(rand.Reader, payload(r.Method, r.URL.RequestURI(), at, nonce, body))
 	if err != nil {
 		return fmt.Errorf("signing the request: %w", err)
 	}
 	r.Header.Set(KeyHeader, ssh.FingerprintSHA256(signer.PublicKey()))
 	r.Header.Set(TimeHeader, at)
+	r.Header.Set(NonceHeader, nonce)
 	r.Header.Set(SignatureHeader, base64.StdEncoding.EncodeToString(ssh.Marshal(sig)))
 	return nil
 }
@@ -50,11 +59,17 @@ func Sign(r *http.Request, signer ssh.Signer, body []byte, now time.Time) error 
 // Signed says whether the request carries a signature at all.
 func Signed(r *http.Request) bool { return r.Header.Get(KeyHeader) != "" }
 
-// Verify returns the device that signed the request.
+// Verify returns the device that signed the request. It does not know
+// which nonces were used already: a server passes the request through a
+// ReplayGuard too.
 func Verify(r *http.Request, body []byte, f File, now time.Time) (Device, error) {
 	fingerprint, at, encoded := r.Header.Get(KeyHeader), r.Header.Get(TimeHeader), r.Header.Get(SignatureHeader)
-	if fingerprint == "" || at == "" || encoded == "" {
+	nonce := r.Header.Get(NonceHeader)
+	if fingerprint == "" || at == "" || encoded == "" || nonce == "" {
 		return Device{}, ErrUnsigned
+	}
+	if len(nonce) < 16 || len(nonce) > 64 {
+		return Device{}, ErrBadSignature
 	}
 	seconds, err := strconv.ParseInt(at, 10, 64)
 	if err != nil {
@@ -71,21 +86,74 @@ func Verify(r *http.Request, body []byte, f File, now time.Time) (Device, error)
 	if err != nil {
 		return Device{}, err
 	}
-	raw, err := base64.StdEncoding.DecodeString(encoded)
-	if err != nil {
-		return Device{}, ErrBadSignature
-	}
-	var sig ssh.Signature
-	if err := ssh.Unmarshal(raw, &sig); err != nil {
-		return Device{}, ErrBadSignature
-	}
-	if err := pub.Verify(payload(r.Method, r.URL.RequestURI(), at, body), &sig); err != nil {
-		return Device{}, ErrBadSignature
+	if err := VerifyBytes(pub, payload(r.Method, r.URL.RequestURI(), at, nonce, body), encoded); err != nil {
+		return Device{}, err
 	}
 	return d, nil
 }
 
-func payload(method, uri, at string, body []byte) []byte {
+// SignBytes signs data and returns the signature as the base64 of its SSH
+// wire form.
+func SignBytes(signer ssh.Signer, data []byte) (string, error) {
+	sig, err := signer.Sign(rand.Reader, data)
+	if err != nil {
+		return "", fmt.Errorf("signing: %w", err)
+	}
+	return base64.StdEncoding.EncodeToString(ssh.Marshal(sig)), nil
+}
+
+// VerifyBytes checks a signature SignBytes made.
+func VerifyBytes(pub ssh.PublicKey, data []byte, encoded string) error {
+	raw, err := base64.StdEncoding.DecodeString(encoded)
+	if err != nil {
+		return ErrBadSignature
+	}
+	var sig ssh.Signature
+	if err := ssh.Unmarshal(raw, &sig); err != nil {
+		return ErrBadSignature
+	}
+	if err := pub.Verify(data, &sig); err != nil {
+		return ErrBadSignature
+	}
+	return nil
+}
+
+func payload(method, uri, at, nonce string, body []byte) []byte {
 	sum := sha256.Sum256(body)
-	return []byte(method + "\n" + uri + "\n" + at + "\n" + hex.EncodeToString(sum[:]))
+	return []byte(method + "\n" + uri + "\n" + at + "\n" + nonce + "\n" + hex.EncodeToString(sum[:]))
+}
+
+func newNonce() (string, error) {
+	b := make([]byte, 16)
+	if _, err := rand.Read(b); err != nil {
+		return "", fmt.Errorf("making a nonce: %w", err)
+	}
+	return hex.EncodeToString(b), nil
+}
+
+// ReplayGuard remembers the nonces seen within MaxSkew of now, which is as
+// long as a signed request is accepted at all. Safe for concurrent use.
+type ReplayGuard struct {
+	mu   sync.Mutex
+	seen map[string]time.Time
+}
+
+// Fresh records key and says whether it was new. Entries older than twice
+// MaxSkew are dropped, so the guard never grows past what that window holds.
+func (g *ReplayGuard) Fresh(key string, now time.Time) bool {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	if g.seen == nil {
+		g.seen = map[string]time.Time{}
+	}
+	for k, at := range g.seen {
+		if now.Sub(at) > 2*MaxSkew {
+			delete(g.seen, k)
+		}
+	}
+	if _, ok := g.seen[key]; ok {
+		return false
+	}
+	g.seen[key] = now
+	return true
 }
