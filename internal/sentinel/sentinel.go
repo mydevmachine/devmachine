@@ -23,7 +23,7 @@ import (
 
 // Backoff bounds the wait between two attempts to reach the hub.
 var (
-	BackoffFirst = time.Second
+	BackoffFirst   = time.Second
 	BackoffLongest = 30 * time.Second
 )
 
