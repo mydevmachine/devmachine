@@ -34,6 +34,15 @@ curl -H "Authorization: Bearer $TOKEN" "$REMOTE/v1/health"
 {"ok": true, "version": "1.2.3"}
 ```
 
+## For a program in another language
+
+`GET /v1/openapi.json` answers an OpenAPI 3.1 description of every call on
+this page. Generate types or a client from it, for example
+`npx openapi-typescript openapi.json -o devmachine.d.ts`. The widget and app
+formats a client draws are not in it: they have their own contracts,
+`/v1/widgets/contract` and `/v1/apps/contract`, each with a `format` number a
+client checks against the one it was built for.
+
 ## Read
 
 ### `GET /v1/machines`
@@ -247,6 +256,47 @@ curl -X POST -H "Authorization: Bearer $TOKEN" \
   the command is stopped, and `exit_code` is then not the command's own.
 - When the time runs out the call answers `504`. The command may still be
   running in the workspace.
+
+## What the app draws
+
+These answer what a client needs to draw the app without the configuration
+on its own disk. They read the configuration on the computer that serves
+them, and change nothing.
+
+| Call | Answers |
+| --- | --- |
+| `GET /v1/config` | as `config show --format json`: machines, workspaces, defaults, domain, chat |
+| `GET /v1/boards` | `{"boards": [{"surface", "page", "board", "problems"}]}`: each board file, the surface's own (no `page`) and each page of it; a surface with no file is left out |
+| `GET /v1/widgets` | as `widgets list --format json`: the catalog the boards' `type`s name |
+| `GET /v1/widgets/contract` | as `widgets schema --json`: surfaces, views, sizes and providers |
+| `GET /v1/apps` | as `apps list --format json` |
+| `GET /v1/apps/contract` | as `apps schema --json` |
+| `GET /v1/openapi.json` | the OpenAPI 3.1 description of this API |
+
+A client checks `format` in each contract against the one it was built for,
+and reads a board's `problems` the way `widgets validate` reports them.
+
+## The hub
+
+`devmachine hub serve` answers every call on this page, and adds:
+
+- **Signed requests.** A device trusted in `auth.yml` signs each request
+  with its key instead of sending a token: headers `Devmachine-Key` (the
+  key's SHA256 fingerprint), `Devmachine-Time` (Unix seconds, within 5
+  minutes of the hub's clock), `Devmachine-Nonce` (16 to 64 characters,
+  new for every request: one already seen is refused) and
+  `Devmachine-Signature`, over the method, the path with its query, the
+  time, the nonce and the SHA-256 of the body. See
+  [Devices and the auth file](../how-it-works/devices-and-auth.md).
+- **`GET /v1/events`**, a server-sent event stream. It opens with one
+  `machine` event per machine that has a sentinel, then sends `machine`
+  (`{"name", "online", "last_seen"}`) whenever one goes online or offline,
+  and `stats` with each beat a sentinel sends. Lines starting with `:` are
+  keep-alives.
+- **Sentinel fields** on `GET /v1/machines`: `sentinel` (one is trusted
+  for it), `online`, `last_seen` and `sentinel_version`.
+- **`/v1/sentinel/*`**, the sentinels' own channel, which answers no other
+  key and no token.
 
 ## Errors
 

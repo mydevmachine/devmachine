@@ -91,9 +91,9 @@ func (w Instance) has(field string) bool { return w.lines[field] > 0 }
 
 // Board is what <config>/boards/<surface>.yml holds.
 type Board struct {
-	Format  int        `yaml:"format"`
-	Surface string     `yaml:"surface"`
-	Widgets []Instance `yaml:"widgets"`
+	Format  int        `yaml:"format" json:"format"`
+	Surface string     `yaml:"surface" json:"surface"`
+	Widgets []Instance `yaml:"widgets" json:"widgets"`
 }
 
 // Lookup finds a widget in the catalog by its full name.

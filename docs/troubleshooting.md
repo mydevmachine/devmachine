@@ -3103,3 +3103,34 @@ says why, with the same kinds as `chat send`: `harness-missing`,
 kinds](#chat-error-kinds).
 
 **What to do:** fix what the kind says and start the session again.
+
+## "machine … is another device's computer … and has no address"
+
+**What it means:** `config.yml` marks that machine `self: true`, but this
+computer's device file says it is another machine, or none. So the machine
+is somebody else's computer, and the configuration gives no address to reach
+it by.
+
+**What to do:** If this computer *is* that machine, say so with
+`devmachine device self <machine>`. If it is another computer you want to
+reach, add the address the other devices reach it by under its `hosts`
+(its tailnet address, for instance).
+
+## The hub answers 401 "no device in auth.yml holds this key"
+
+**What it means:** The request was signed, but the key is not trusted. For a
+sentinel, the machine's key changed (the machine was rebuilt, or its state
+directory removed) since it was deployed. For a device, it never joined.
+
+**What to do:** For a sentinel, run `devmachine sentinel deploy <machine>`
+again: it trusts the new key in place of the old one. For a device, run
+`devmachine auth join` on it, or `devmachine auth add` from a device that is
+already trusted.
+
+## The hub answers 401 "the request's time is more than 5 minutes from the hub's clock"
+
+**What it means:** The device's clock and the hub's disagree by more than
+five minutes, and the hub refuses old requests so that a captured one cannot
+be replayed later.
+
+**What to do:** Fix the clock that is wrong (turn on network time).

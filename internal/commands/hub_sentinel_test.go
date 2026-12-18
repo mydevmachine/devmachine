@@ -1,0 +1,199 @@
+package commands
+
+import (
+	"bytes"
+	"encoding/json"
+	"errors"
+	"io"
+	"net/http"
+	"net/http/httptest"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"strings"
+	"testing"
+
+	"github.com/mydevmachine/devmachine/internal/auth"
+	"github.com/mydevmachine/devmachine/internal/config"
+	"github.com/mydevmachine/devmachine/internal/device"
+	"github.com/mydevmachine/devmachine/internal/hub"
+	"github.com/mydevmachine/devmachine/internal/repo"
+	"github.com/spf13/cobra"
+)
+
+func TestInstallScriptsRunTheSentinelAgainstTheHub(t *testing.T) {
+	key, _ := device.PublicKey(t.TempDir())
+	linux, err := installScript("linux", "http://100.64.0.1:7433", key)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{"ExecStart=" + sentinelBinary + " sentinel run --hub http://100.64.0.1:7433 --hub-key \"ssh-ed25519 ",
+		device.EnvVar + "=" + sentinelStateLinux, "systemctl restart devmachine-sentinel"} {
+		if !strings.Contains(linux, want) {
+			t.Fatalf("the Linux script lacks %q:\n%s", want, linux)
+		}
+	}
+	mac, err := installScript("darwin", "https://hub.example.com", key)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(mac, "<string>https://hub.example.com</string><string>--hub-key</string><string>ssh-ed25519 ") ||
+		!strings.Contains(mac, "launchctl bootstrap system") {
+		t.Fatalf("the macOS script:\n%s", mac)
+	}
+	for _, bad := range []string{
+		"100.64.0.1:7433",
+		"http://100.64.0.1:7433\nExecStartPre=/bin/sh -c id",
+		"http://100.64.0.1:7433 --extra",
+		"http://hub.example.com/<x>&",
+		"http://hub.example.com/?a=b",
+		"http://hub\".example.com",
+	} {
+		if _, err := installScript("linux", bad, key); err == nil {
+			t.Fatalf("%q was accepted", bad)
+		}
+	}
+	if _, err := installScript("linux", "http://100.64.0.1:7433", "not a key"); err == nil {
+		t.Fatal("a hub key that is not a key was accepted")
+	}
+	if _, err := installScript("windows", "http://100.64.0.1:7433", key); err == nil {
+		t.Fatal("an unsupported system was accepted")
+	}
+}
+
+func TestDeployingAgainReplacesTheSentinelsOldKey(t *testing.T) {
+	dir := writeConfigDir(t, twoMacsConfig)
+	cmd := &cobra.Command{}
+	first, _ := device.PublicKey(t.TempDir())
+	second, _ := device.PublicKey(t.TempDir())
+	for _, key := range []string{first, first, second} {
+		if err := trustSentinel(cmd, dir, "server", key); err != nil {
+			t.Fatal(err)
+		}
+	}
+	f, err := auth.Read(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(f.Devices) != 1 || f.Devices[0].Key != second || f.Devices[0].Role != auth.Sentinel {
+		t.Fatalf("auth.yml = %+v", f.Devices)
+	}
+}
+
+func TestASentinelIsUsedOnlyWhenConnectedAndNeverThroughTheGate(t *testing.T) {
+	reg := hub.NewRegistry(hub.NewBroker())
+	m := config.Machine{Name: "server"}
+	if _, ok := (reach{sentinels: reg}).sentinelFor(m, "alice"); ok {
+		t.Fatal("a machine with no sentinel went through one")
+	}
+	l := reg.Attach("server")
+	defer reg.Detach(l)
+	if _, ok := (reach{sentinels: reg}).sentinelFor(m, "alice"); !ok {
+		t.Fatal("a connected sentinel was not used")
+	}
+	if _, ok := (reach{sentinels: reg, gate: true}).sentinelFor(m, "alice"); ok {
+		t.Fatal("a gated key went through a sentinel")
+	}
+	if _, ok := (reach{}).sentinelFor(m, "alice"); ok {
+		t.Fatal("`remote serve`, which has no hub, went through a sentinel")
+	}
+}
+
+func TestMachinesSayWhetherASentinelAnswersForThem(t *testing.T) {
+	reg := hub.NewRegistry(hub.NewBroker())
+	reg.Attach("server")
+	rows, err := withSentinels([]map[string]any{{"name": "server"}, {"name": "laptop"}}, reg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	list := rows.([]map[string]any)
+	if list[0]["online"] != true || list[0]["sentinel"] != true {
+		t.Fatalf("server = %v", list[0])
+	}
+	if list[1]["online"] != false || list[1]["sentinel"] != false {
+		t.Fatalf("laptop = %v", list[1])
+	}
+}
+
+func gitIn(t *testing.T, dir string, args ...string) {
+	t.Helper()
+	cmd := exec.Command("git", append([]string{"-C", dir}, args...)...)
+	if out, err := cmd.CombinedOutput(); err != nil {
+		t.Fatalf("git %v: %v: %s", args, err, out)
+	}
+}
+
+func TestOnlyOneOfTwoDevicesTakesOverTheHub(t *testing.T) {
+	root := t.TempDir()
+	bare := filepath.Join(root, "origin.git")
+	gitIn(t, root, "init", "-q", "--bare", "-b", "main", bare)
+	a := filepath.Join(root, "a")
+	gitIn(t, root, "clone", "-q", bare, a)
+	if err := os.WriteFile(filepath.Join(a, "config.yml"), []byte(twoMacsConfig), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	gitIn(t, a, "add", "-A")
+	gitIn(t, a, "-c", "commit.gpgsign=false", "commit", "-q", "-m", "first")
+	gitIn(t, a, "push", "-q", "-u", "origin", "main")
+	b := filepath.Join(root, "b")
+	gitIn(t, root, "clone", "-q", bare, b)
+	gitIn(t, a, "config", "commit.gpgsign", "false")
+	gitIn(t, b, "config", "commit.gpgsign", "false")
+
+	// b has pulled and committed its takeover when a pushes its own.
+	beforeHubPush = func() {
+		beforeHubPush = func() {}
+		if _, err := takeOverHub(t.Context(), a, hubHolder{Active: "alice-mac"}); err != nil {
+			t.Errorf("a's takeover: %v", err)
+		}
+	}
+	t.Cleanup(func() { beforeHubPush = func() {} })
+	winner, err := takeOverHub(t.Context(), b, hubHolder{Active: "bob-mac"})
+	if !errors.Is(err, repo.ErrRejected) || winner.Active != "alice-mac" {
+		t.Fatalf("b's takeover = %+v, %v; want refused, naming alice-mac", winner, err)
+	}
+	if clean, _ := repo.Clean(t.Context(), b); !clean {
+		t.Fatal("b was left with changes")
+	}
+	freshState(t)
+	out, _ := execute(t, "--config", a, "hub", "status")
+	if !strings.Contains(out, "alice-mac is the hub") {
+		t.Fatalf("a's status: %q", out)
+	}
+}
+
+func TestHubEventsTurnsTheStreamIntoJSONLines(t *testing.T) {
+	freshState(t)
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Header.Get("Devmachine-Signature") == "" {
+			http.Error(w, "unsigned", http.StatusUnauthorized)
+			return
+		}
+		_, _ = io.WriteString(w, ": ping\n\nevent: machine\ndata: {\"name\":\"server\",\"online\":true}\n\nevent: stats\ndata: {\"name\":\"server\",\"stats\":{}}\n\n")
+	}))
+	defer srv.Close()
+	var buf bytes.Buffer
+	err := followEvents(t.Context(), &options{}, srv.URL, json.NewEncoder(&buf))
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := `{"data":{"connected":true},"type":"hub"}
+{"data":{"name":"server","online":true},"type":"machine"}
+{"data":{"name":"server","stats":{}},"type":"stats"}
+`
+	if buf.String() != want {
+		t.Fatalf("got:\n%s", buf.String())
+	}
+}
+
+func TestHubEventsStopsOnARefusal(t *testing.T) {
+	freshState(t)
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		http.Error(w, `{"error":{"kind":"unauthorized"}}`, http.StatusUnauthorized)
+	}))
+	defer srv.Close()
+	err := followEvents(t.Context(), &options{}, srv.URL, json.NewEncoder(io.Discard))
+	if !errors.Is(err, errHubRefused) {
+		t.Fatalf("err = %v", err)
+	}
+}

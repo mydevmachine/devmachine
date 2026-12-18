@@ -1482,6 +1482,106 @@ It answers nothing that changes how a machine is set up: there is no call for
 `sync`, `expose`, `dns` or `credentials`, and nothing runs as the
 administrative account.
 
+## device
+
+```
+devmachine device show
+devmachine device self <machine> | --none
+devmachine device name <name>
+```
+
+What belongs to this computer and never to the shared configuration: the
+name it goes by in the network, its key, and which machine of the
+configuration it is. They live in the device's state directory
+(`$DEVMACHINE_STATE`, then `$XDG_STATE_HOME/devmachine`, then
+`~/.local/state/devmachine`), never in the configuration's repository.
+
+- `show` prints the name, the machine and where that answer came from (the
+  device file or `config.yml`), the key's fingerprint and the public key. It
+  makes the key the first time.
+- `self` names the machine that is this computer, or `--none`. It wins over
+  `self: true` in `config.yml`, so two computers can share one
+  configuration. See [Devices and the auth file](../how-it-works/devices-and-auth.md).
+- `name` sets the name used by `auth join`. Left unset, it is the host name.
+
+## auth
+
+```
+devmachine auth list
+devmachine auth join
+devmachine auth add <name> --key <line|file> [--role principal|sentinel]
+devmachine auth rm <name>
+```
+
+The devices the hub trusts, kept in `auth.yml` in the configuration
+directory and committed with it. A principal operates the network; a
+sentinel answers for its own machine.
+
+- `join` trusts this device as a principal, with the key `device show`
+  prints.
+- `add` trusts another device's key: the line its `device show` prints, or a
+  file holding it.
+- `rm` stops trusting a device.
+
+## hub
+
+```
+devmachine hub serve [--listen 127.0.0.1:7433] [--token-file path] [--allow-login login]...
+                     [--git-sync interval]
+devmachine hub get <path> [--hub url]
+devmachine hub events [--hub url]
+devmachine hub takeover [--address url]
+devmachine hub status
+devmachine hub sync
+```
+
+The hub answers for the whole network. See
+[The hub and its sentinels](../how-it-works/hub-and-sentinels.md).
+
+- `serve` is `remote serve` plus three things: devices in `auth.yml` sign
+  their requests instead of sending a token; machines with a connected
+  sentinel are reached through it, the others over SSH; `/v1/events` streams
+  `machine` (online or offline) and `stats` events. `/v1/machines` adds
+  `online`, `sentinel`, `last_seen` and `sentinel_version` to each machine.
+  It listens on loopback only. `--token-file` is optional: without it, only
+  signed requests are answered. `--git-sync` pulls and pushes the
+  configuration's repository every interval.
+- `get` calls the API with this device's key and prints the answer.
+- `events` follows `/v1/events` with this device's key and prints one JSON
+  object per line, `{"type", "data"}`. It connects again on its own,
+  printing `{"type": "hub", "data": {"connected": false, "error"}}` while
+  the hub cannot be reached and `{"connected": true}` once it can; it stops
+  only when the hub refuses the key. The app follows the hub this way.
+- `takeover` records this device as the hub in `hub.yml`, with its public
+  key for sentinels to pin, commits and
+  pushes; when another device pushed first, it takes its commit back and
+  names the winner. It needs a clean configuration repository with a remote.
+- `status` prints which device the configuration says is the hub.
+- `sync` pulls and pushes the configuration's repository once.
+
+## sentinel
+
+```
+devmachine sentinel deploy <machine> --hub url [--hub-key key] [--binary path]
+devmachine sentinel run --hub url --hub-key key
+devmachine sentinel install --hub url --hub-key key
+devmachine sentinel uninstall
+```
+
+A sentinel answers the hub for one machine.
+
+- `deploy` runs on your computer. Over SSH as the machine's admin, it copies
+  the CLI to `/usr/local/bin/devmachine` (`--binary`, built for the
+  machine's system, or this CLI's own release when left out), makes the
+  sentinel's key on the machine, trusts it in `auth.yml` as the machine's
+  sentinel and installs the service. `--hub` is the hub's address as the
+  machine reaches it. Run it again to point the sentinel at another hub.
+- `run`, `install` and `uninstall` run on the machine. `install` writes a
+  systemd unit (Linux) or a LaunchDaemon (macOS); the sentinel keeps its key
+  and lock in `/var/lib/devmachine-sentinel` or
+  `/Library/Application Support/devmachine-sentinel`. `uninstall` removes
+  the service, the key and the lock, and leaves the binary.
+
 ## scheduled
 
 ```

@@ -170,6 +170,14 @@ func collectWorkspaceSessions(ctx context.Context, cfg config.Config, via reach,
 	}
 	ctx, cancel := context.WithTimeout(ctx, sessionsTimeout)
 	defer cancel()
+	if c, ok := via.sentinelFor(m, w.LinuxUser()); ok {
+		found, err := sessions.Collect(ctx, c)
+		if err != nil {
+			return fail(err)
+		}
+		result.Sessions = found
+		return result
+	}
 	client, _, err := dialMux(ctx, via.machine(m), w.LinuxUser())
 	if err != nil {
 		return fail(err)

@@ -1,0 +1,139 @@
+package hub
+
+import (
+	"encoding/json"
+	"fmt"
+	"io"
+	"net/http"
+	"time"
+)
+
+// PingEvery is how often an idle stream carries a comment line, so a proxy in
+// between never takes it for dead.
+var PingEvery = BeatEvery
+
+// Beat is what a sentinel posts every BeatEvery.
+type Beat struct {
+	Version string          `json:"version"`
+	Stats   json.RawMessage `json:"stats,omitempty"`
+}
+
+// ServeStream holds a sentinel's stream open and writes each request to it,
+// one `data:` line per request, until the sentinel leaves or a newer stream
+// for the same machine replaces it.
+func (r *Registry) ServeStream(w http.ResponseWriter, req *http.Request, machine string) {
+	rc := http.NewResponseController(w)
+	startStream(w, rc)
+	if err := rc.Flush(); err != nil {
+		return
+	}
+	l := r.Attach(machine)
+	defer r.Detach(l)
+	ping := time.NewTicker(PingEvery)
+	defer ping.Stop()
+	for {
+		select {
+		case <-req.Context().Done():
+			return
+		case <-l.Done():
+			return
+		case <-ping.C:
+			if !writeFlush(w, rc, ": ping\n\n") {
+				return
+			}
+		case call := <-l.Requests():
+			sealed, err := r.Seal(call)
+			if err != nil {
+				r.refuse(call, err)
+				continue
+			}
+			body, err := json.Marshal(sealed)
+			if err != nil {
+				r.refuse(call, err)
+				continue
+			}
+			if !writeFlush(w, rc, "data: "+string(body)+"\n\n") {
+				return
+			}
+		}
+	}
+}
+
+// ServeEvents streams the broker's events to a client, after one `machine`
+// event per known machine so the client starts from the current state.
+func (r *Registry) ServeEvents(w http.ResponseWriter, req *http.Request) {
+	rc := http.NewResponseController(w)
+	events, cancel := r.broker.Subscribe()
+	defer cancel()
+	startStream(w, rc)
+	for _, s := range r.Snapshot() {
+		if !writeEvent(w, rc, Event{Type: "machine", Data: map[string]any{
+			"name": s.Name, "online": s.Online, "last_seen": s.LastSeen,
+		}}) {
+			return
+		}
+	}
+	if err := rc.Flush(); err != nil {
+		return
+	}
+	ping := time.NewTicker(PingEvery)
+	defer ping.Stop()
+	for {
+		select {
+		case <-req.Context().Done():
+			return
+		case <-ping.C:
+			if !writeFlush(w, rc, ": ping\n\n") {
+				return
+			}
+		case e, ok := <-events:
+			if !ok || !writeEvent(w, rc, e) {
+				return
+			}
+		}
+	}
+}
+
+// ReadAnswer decodes a sentinel's answer and hands it to the waiting call.
+func (r *Registry) ReadAnswer(body io.Reader, machine string) error {
+	var resp Response
+	if err := json.NewDecoder(body).Decode(&resp); err != nil {
+		return fmt.Errorf("reading the answer: %w", err)
+	}
+	return r.Answer(machine, resp)
+}
+
+// ReadBeat decodes a sentinel's beat and records it.
+func (r *Registry) ReadBeat(body io.Reader, machine string) error {
+	var b Beat
+	if err := json.NewDecoder(body).Decode(&b); err != nil {
+		return fmt.Errorf("reading the beat: %w", err)
+	}
+	r.Beat(machine, b.Version, b.Stats)
+	return nil
+}
+
+// startStream starts an event stream. The server's read deadline is lifted:
+// it is meant for reading a request, and left in place it would end a stream
+// that is still in use.
+func startStream(w http.ResponseWriter, rc *http.ResponseController) {
+	_ = rc.SetReadDeadline(time.Time{})
+	w.Header().Set("Content-Type", "text/event-stream")
+	w.Header().Set("Cache-Control", "no-store")
+	w.WriteHeader(http.StatusOK)
+}
+
+func writeEvent(w io.Writer, rc *http.ResponseController, e Event) bool {
+	body, err := json.Marshal(e.Data)
+	if err != nil {
+		return true
+	}
+	return writeFlush(w, rc, "event: "+e.Type+"\ndata: "+string(body)+"\n\n")
+}
+
+func writeFlush(w io.Writer, rc *http.ResponseController, s string) bool {
+	if _, err := io.WriteString(w, s); err != nil {
+		return false
+	}
+	return rc.Flush() == nil
+}

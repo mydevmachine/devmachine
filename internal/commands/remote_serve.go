@@ -136,7 +136,11 @@ func (b serveBackend) Machines(context.Context) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	return asJSON(dir, cfg).Machines, nil
+	rows := asJSON(dir, cfg).Machines
+	if b.via.sentinels != nil {
+		return withSentinels(rows, b.via.sentinels)
+	}
+	return rows, nil
 }
 
 func (b serveBackend) Workspaces(context.Context) (any, error) {
@@ -169,6 +173,9 @@ func (b serveBackend) Stats(ctx context.Context, machine string) (any, error) {
 	// reaches.
 	if b.via.gate {
 		return nil, fmt.Errorf("%w: stats are not read through the gate", serve.ErrUnavailable)
+	}
+	if c, ok := b.via.sentinelFor(m, ""); ok {
+		return stats.Collect(ctx, c)
 	}
 	client, _, err := dial(ctx, b.via.machine(m), "")
 	if err != nil {

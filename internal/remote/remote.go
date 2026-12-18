@@ -737,6 +737,10 @@ func IsTailscaleSSH(c Client) bool {
 // see the same shell either way.
 type localClient struct{}
 
+// Local is a client that runs commands on this computer, the way a machine
+// marked self is reached.
+func Local() Client { return &localClient{} }
+
 // Run executes one command and returns its standard output, matching
 // sshClient.Run: stderr reaches only the error, never the output.
 func (c *localClient) Run(ctx context.Context, command string) (string, error) {

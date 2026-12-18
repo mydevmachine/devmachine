@@ -101,6 +101,14 @@ type Machine struct {
 	// happens to live on your computer. Self is your computer as a machine,
 	// the one the command runs on, and the two must never share a name.
 	Self bool `yaml:"self,omitempty"`
+	// SelfByDevice says Self comes from this computer's device file, not from
+	// the configuration. Such a machine may keep its hosts: the other devices
+	// of the network still reach it through them.
+	SelfByDevice bool `yaml:"-"`
+	// OtherDevice says the configuration marks this machine `self: true`, but
+	// this computer's device file names another one: it is somebody else's
+	// computer, which has no address to reach it by.
+	OtherDevice bool `yaml:"-"`
 	// Hosts are tried in order, so the first is the preferred path and the
 	// rest are fallbacks.
 	Hosts []Host `yaml:"hosts"`
@@ -308,6 +316,11 @@ func Load(dir string) (Config, error) {
 	if err := yaml.Unmarshal(body, &c); err != nil {
 		return c, fmt.Errorf("parsing %s: %w", path, err)
 	}
+	self, err := DeviceSelf()
+	if err != nil {
+		return c, err
+	}
+	c.applyDeviceSelf(self)
 
 	for i := range c.Machines {
 		c.Machines[i].KnownHostsFile = filepath.Join(dir, KnownHostsFileName)
@@ -316,7 +329,7 @@ func Load(dir string) (Config, error) {
 		if c.Machines[i].AgentKey != "" {
 			c.Machines[i].AgentKeyFile = keys.AgentFile(dir, c.Machines[i].Name)
 		}
-		if c.Machines[i].Self {
+		if (c.Machines[i].Self || c.Machines[i].OtherDevice) && len(c.Machines[i].Hosts) == 0 {
 			// A self machine has no address, so the admin-login and port
 			// defaults that only make sense for one would trip Validate's
 			// refusal of `user` and `port` on it.
@@ -501,10 +514,13 @@ func (c Config) Validate() error {
 				return fmt.Errorf("machine %q and machine %q are both `self: true`: only one machine can be your computer", selfMachine, m.Name)
 			}
 			selfMachine = m.Name
-			if err := refusesAddress(m); err != nil {
-				return err
+			if !m.SelfByDevice {
+				if err := refusesAddress(m); err != nil {
+					return err
+				}
 			}
-		} else {
+		}
+		if (!m.Self || len(m.Hosts) > 0) && !m.OtherDevice {
 			switch {
 			case len(m.Hosts) == 0:
 				return fmt.Errorf("machine %q has no address: add at least one entry under its `hosts`", m.Name)

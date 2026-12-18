@@ -68,6 +68,7 @@ list](guides/index.md).
 - [FastAPI app at your own domain](guides/fastapi-with-tls.md)
 - [LibreChat, your own AI chat ecosystem](guides/librechat.md)
 - [Open WebUI on your own server](guides/open-webui.md)
+- [Move your network to a hub](guides/move-to-a-hub.md)
 - [Expose a home server without port forwarding](guides/expose-home-server-without-port-forwarding.md)
 - [Share an app on your computer with friends](guides/share-a-local-app-with-friends.md)
 - [Claude Code, controlled from your phone](guides/claude-code-remote-control.md)
@@ -135,6 +136,10 @@ these when something behaves in a way that surprises you.
 - [Addresses and fallback](how-it-works/addresses-and-fallback.md) — how a
   server with more than one address is reached, how a private network's
   entry becomes an address, and why SSH aliases resolve when you connect.
+- [The hub and its sentinels](how-it-works/hub-and-sentinels.md) — why a
+  sentinel dials the hub, what goes through it and what still uses SSH.
+- [Devices and the auth file](how-it-works/devices-and-auth.md) — what each
+  computer keeps for itself, why `self` lives there, and who the hub trusts.
 - [Choosing a target](how-it-works/choosing-a-target.md) — why a command asks
   which server, instead of guessing.
 - [Why nothing is embedded](how-it-works/why-nothing-is-embedded.md) — why

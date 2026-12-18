@@ -8,6 +8,11 @@ devmachine apps list
 devmachine apps remove
 devmachine apps run
 devmachine apps schema
+devmachine auth
+devmachine auth add
+devmachine auth join
+devmachine auth list
+devmachine auth rm
 devmachine chat
 devmachine chat ask
 devmachine chat delete
@@ -24,6 +29,10 @@ devmachine config unset
 devmachine credentials
 devmachine credentials list
 devmachine credentials push
+devmachine device
+devmachine device name
+devmachine device self
+devmachine device show
 devmachine dns
 devmachine dns add
 devmachine dns check
@@ -38,6 +47,13 @@ devmachine expose add
 devmachine expose list
 devmachine expose rm
 devmachine help
+devmachine hub
+devmachine hub events
+devmachine hub get
+devmachine hub serve
+devmachine hub status
+devmachine hub sync
+devmachine hub takeover
 devmachine login
 devmachine logs
 devmachine logs path
@@ -101,6 +117,11 @@ devmachine secrets example
 devmachine secrets list
 devmachine secrets rm
 devmachine secrets set
+devmachine sentinel
+devmachine sentinel deploy
+devmachine sentinel install
+devmachine sentinel run
+devmachine sentinel uninstall
 devmachine sessions
 devmachine sessions keys
 devmachine sessions kill

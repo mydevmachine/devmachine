@@ -121,6 +121,9 @@ func (r *Resolution) drop(source, reason string) {
 // Resolve is ResolveAll as the list of addresses Dial tries. Only an empty
 // result is an error, and it says what was dropped.
 func Resolve(m config.Machine) ([]string, error) {
+	if m.OtherDevice && len(m.Hosts) == 0 {
+		return nil, fmt.Errorf("machine %q is another device's computer (`self: true` in config.yml, but this device is not it) and has no address: add the address the other devices reach it by under its `hosts`", m.Name)
+	}
 	r := ResolveAll(context.Background(), m)
 	if len(r.Addresses) == 0 {
 		if len(r.Dropped) > 0 {

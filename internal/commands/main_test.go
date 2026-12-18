@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"github.com/mydevmachine/devmachine/internal/config"
+	"github.com/mydevmachine/devmachine/internal/device"
 	"github.com/mydevmachine/devmachine/internal/remote"
 	"github.com/mydevmachine/devmachine/internal/secrets"
 	agentskills "github.com/mydevmachine/devmachine/internal/skills"
@@ -37,6 +38,12 @@ func TestMain(m *testing.M) {
 		return agentskills.Installer{}, errors.New("tests never read the real home")
 	}
 	os.Setenv(secrets.KeychainEnv, "off")
+	stateDir, err := os.MkdirTemp("", "devmachine-state-")
+	if err != nil {
+		fmt.Fprintln(os.Stderr, err)
+		os.Exit(1)
+	}
+	os.Setenv(device.EnvVar, stateDir)
 	aliasCLI = func() string { return "" }
 	scanHostKeyMatching = func(context.Context, config.Machine, string, string) (ssh.PublicKey, error) {
 		return nil, nil

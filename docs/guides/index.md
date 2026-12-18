@@ -30,6 +30,9 @@ session. Only a reboot stops it.
 - [What to build on Devmachine Remote](build-on-devmachine-remote.md) — a
   phone app, a page of your own, a shortcut, an agent that hands out work, a
   script and a display, each with the calls it makes.
+- [Move your network to a hub](move-to-a-hub.md) — one computer answers for
+  the network, each machine keeps a sentinel connected to it, and a second
+  computer joins with its own key.
 - [Share a session](share-a-session.md) — let someone watch, or type into,
   one of your tmux sessions for an hour, then they are out.
 - [One consultant, three startups](one-consultant-three-startups.md) — a
