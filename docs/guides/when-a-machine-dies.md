@@ -119,8 +119,8 @@ A login is a browser or a device code, so nobody can do it for you. See
 [why a login cannot be automated](../how-it-works/why-a-login-cannot-be-automated.md).
 
 **6. Join the tailnet again**, if the machine was on one, then sync once
-more: a package such as `connectors` waits for the tailnet before it
-installs.
+more: a package that publishes a service in your tailnet waits for the
+tailnet before it installs.
 
 ```
 devmachine login tailscale --machine main
