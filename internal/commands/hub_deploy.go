@@ -88,7 +88,7 @@ func hubServiceScript(p hubPlace) (string, error) {
 </dict></plist>
 `
 		return "set -e\nprintf '%s' " + q(plist) + " > " + hubPlist +
-			"\nlaunchctl bootout system/" + hubLabel + " 2>/dev/null || true\nlaunchctl bootstrap system " + hubPlist + "\n", nil
+			"\n" + relaunchDaemon(hubLabel, hubPlist), nil
 	}
 	return "", fmt.Errorf("a hub runs on Linux or macOS, not %s", p.GOOS)
 }

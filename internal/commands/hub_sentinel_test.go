@@ -41,7 +41,7 @@ func TestInstallScriptsRunTheSentinelAgainstEveryHub(t *testing.T) {
 		t.Fatal(err)
 	}
 	if !strings.Contains(mac, "<string>https://hub.example.com</string><string>--hub-key</string><string>ssh-ed25519 ") ||
-		!strings.Contains(mac, "launchctl bootstrap system") {
+		!strings.Contains(mac, "while launchctl print system/"+sentinelLabel) || !strings.Contains(mac, "launchctl bootstrap system") {
 		t.Fatalf("the macOS script:\n%s", mac)
 	}
 	for _, bad := range []string{
