@@ -68,6 +68,7 @@ list](guides/index.md).
 - [FastAPI app at your own domain](guides/fastapi-with-tls.md)
 - [LibreChat, your own AI chat ecosystem](guides/librechat.md)
 - [Open WebUI on your own server](guides/open-webui.md)
+- [Move your network to a hub](guides/move-to-a-hub.md)
 - [Expose a home server without port forwarding](guides/expose-home-server-without-port-forwarding.md)
 - [Share an app on your computer with friends](guides/share-a-local-app-with-friends.md)
 - [Claude Code, controlled from your phone](guides/claude-code-remote-control.md)
