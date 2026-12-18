@@ -8,6 +8,21 @@ page](https://github.com/mydevmachine/devmachine/releases).
 
 To get the latest version, see [Upgrade](upgrade.md).
 
+## App v0.19.0 — 2026-12-18
+
+### Added
+
+- **Settings → Hub.** Explains what a hub is and walks through it in three
+  steps: trust this Mac, run a hub on the machines you pick, and put a
+  sentinel on each machine. Each step shows its state, runs the CLI in the
+  background and shows the output. Needs CLI v0.23.0. See [Move your
+  network to a hub](guides/move-to-a-hub.md).
+- **Each machine's sentinel on Home.** A machine's card says when its
+  sentinel is online, and the app follows the hub's events instead of
+  asking every machine.
+- **A one-time offer on Home** for a network without a hub, with "Set up"
+  and "Not now".
+
 ## v0.23.0 — 2026-12-18
 
 ### Added
