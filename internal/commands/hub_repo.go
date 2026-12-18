@@ -7,6 +7,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"slices"
 	"time"
 
 	"github.com/mydevmachine/devmachine/internal/config"
@@ -16,49 +17,152 @@ import (
 	"gopkg.in/yaml.v3"
 )
 
-// hubFileName records, in the configuration's repository, which device is
-// the hub. The repository's remote is the referee: only one push can win.
+// hubFileName lists, in the configuration's repository, the devices that
+// run a hub. Every hub answers for the whole network: each sentinel keeps a
+// connection to each of them, and a client asks the first that answers.
 const hubFileName = "hub.yml"
 
-// beforeHubPush runs between a takeover's commit and its push. Tests use it
-// to let another device push first.
+// hubFormat is the version of hub.yml this CLI writes.
+const hubFormat = 1
+
+// beforeHubPush runs between a hub.yml commit and its push. Tests use it to
+// let another device push first.
 var beforeHubPush = func() {}
 
-type hubHolder struct {
-	Active  string    `yaml:"active" json:"active"`
+// hubEntry is one hub: the device that runs it, the address sentinels and
+// clients reach it at, and its public key, which sentinels pin.
+type hubEntry struct {
+	Name    string    `yaml:"name" json:"name"`
+	Address string    `yaml:"address" json:"address"`
+	Key     string    `yaml:"key" json:"key"`
 	Since   time.Time `yaml:"since" json:"since"`
-	Address string    `yaml:"address,omitempty" json:"address,omitempty"`
-	// Key is the hub's public key, which sentinels pin to run only what it signed.
-	Key string `yaml:"key,omitempty" json:"key,omitempty"`
 }
 
-func readHubHolder(dir string) (hubHolder, bool, error) {
-	var h hubHolder
+type hubFile struct {
+	Format int        `yaml:"format" json:"format"`
+	Hubs   []hubEntry `yaml:"hubs" json:"hubs"`
+}
+
+func readHubs(dir string) (hubFile, error) {
+	f := hubFile{Format: hubFormat, Hubs: []hubEntry{}}
 	body, err := os.ReadFile(filepath.Join(dir, hubFileName))
 	if errors.Is(err, os.ErrNotExist) {
-		return h, false, nil
+		return f, nil
 	}
 	if err != nil {
-		return h, false, fmt.Errorf("reading %s: %w", hubFileName, err)
+		return f, fmt.Errorf("reading %s: %w", hubFileName, err)
 	}
-	if err := yaml.Unmarshal(body, &h); err != nil {
-		return h, false, fmt.Errorf("parsing %s: %w", hubFileName, err)
+	if err := yaml.Unmarshal(body, &f); err != nil {
+		return f, fmt.Errorf("parsing %s: %w", hubFileName, err)
 	}
-	return h, h.Active != "", nil
+	if f.Format > hubFormat {
+		return f, fmt.Errorf("%s is format %d, newer than this CLI reads: update the CLI", hubFileName, f.Format)
+	}
+	if f.Hubs == nil {
+		f.Hubs = []hubEntry{}
+	}
+	return f, nil
 }
 
-func newHubTakeoverCmd(opts *options) *cobra.Command {
+// put adds the hub, or replaces the entry with its name.
+func (f *hubFile) put(h hubEntry) {
+	for i := range f.Hubs {
+		if f.Hubs[i].Name == h.Name {
+			f.Hubs[i] = h
+			return
+		}
+	}
+	f.Hubs = append(f.Hubs, h)
+}
+
+func (f *hubFile) remove(name string) bool {
+	n := len(f.Hubs)
+	f.Hubs = slices.DeleteFunc(f.Hubs, func(h hubEntry) bool { return h.Name == name })
+	return len(f.Hubs) != n
+}
+
+func writeHubs(dir string, f hubFile) error {
+	f.Format = hubFormat
+	body, err := yaml.Marshal(f)
+	if err != nil {
+		return fmt.Errorf("encoding %s: %w", hubFileName, err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, hubFileName), body, 0o644); err != nil {
+		return fmt.Errorf("writing %s: %w", hubFileName, err)
+	}
+	return nil
+}
+
+// updateHubs changes hub.yml and shares the change: it brings the
+// configuration up to date with its remote, applies change, commits and
+// pushes. When another device pushed first, it takes its commit back, pulls
+// and applies change again, so two devices editing the list at once both
+// land. Without a remote it only commits.
+func updateHubs(ctx context.Context, dir, message string, change func(*hubFile) error) error {
+	if !repo.IsRepo(dir) {
+		return errors.New("the configuration is not a git repository: `devmachine setup git` makes it one; hubs read the configuration from its remote")
+	}
+	remote, err := repo.HasRemote(ctx, dir)
+	if err != nil {
+		return err
+	}
+	for range 3 {
+		clean, err := repo.Clean(ctx, dir)
+		if err != nil {
+			return err
+		}
+		if !clean {
+			return repo.ErrDirty
+		}
+		if remote != "" {
+			if _, err := repo.InStep(ctx, dir); err != nil {
+				return err
+			}
+		}
+		f, err := readHubs(dir)
+		if err != nil {
+			return err
+		}
+		if err := change(&f); err != nil {
+			return err
+		}
+		if err := writeHubs(dir, f); err != nil {
+			return err
+		}
+		if err := repo.CommitFiles(ctx, dir, message, hubFileName); errors.Is(err, repo.ErrNothingToCommit) {
+			return nil
+		} else if err != nil {
+			return err
+		}
+		if remote == "" {
+			return nil
+		}
+		beforeHubPush()
+		err = repo.PushHead(ctx, dir)
+		if !errors.Is(err, repo.ErrRejected) {
+			return err
+		}
+		if err := repo.DropLastCommit(ctx, dir); err != nil {
+			return err
+		}
+	}
+	return errors.New("the configuration's remote kept moving: try again")
+}
+
+func newHubJoinCmd(opts *options) *cobra.Command {
 	var address string
 	c := &cobra.Command{
-		Use:   "takeover",
-		Short: "Make this device the network's hub, unless another device just did",
-		Long: "It brings the configuration up to date with its remote, records this device as the hub " +
-			"in " + hubFileName + ", commits and pushes. Two devices taking over at once both commit, but " +
-			"only one push is a fast-forward: the other is refused, takes its commit back and says who " +
-			"won. Sentinels keep the address they were deployed with: run `sentinel deploy` again for " +
-			"each machine after a takeover.",
+		Use:   "join --address <url>",
+		Short: "Add this device to the network's hubs",
+		Long: "It records this device, the address it answers at and its public key in " + hubFileName +
+			", commits and pushes. Run `hub serve` here too. Sentinels connect to the hubs they were " +
+			"deployed with: run `sentinel deploy` again for each machine so they reach this one as well. " +
+			"`hub deploy` does all of it on another machine.",
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, args []string) error {
+			if err := checkHubURL(address); err != nil {
+				return err
+			}
 			dir, _, err := config.Dir(opts.configDir)
 			if err != nil {
 				return err
@@ -67,7 +171,6 @@ func newHubTakeoverCmd(opts *options) *cobra.Command {
 			if err != nil {
 				return err
 			}
-			me := deviceName(state)
 			stateDir, err := device.Dir()
 			if err != nil {
 				return err
@@ -76,89 +179,108 @@ func newHubTakeoverCmd(opts *options) *cobra.Command {
 			if err != nil {
 				return err
 			}
-			h, err := takeOverHub(cmd.Context(), dir, hubHolder{Active: me, Since: now().UTC(), Address: address, Key: key})
-			if errors.Is(err, repo.ErrRejected) {
-				return fmt.Errorf("%s took over the hub first, on %s", h.Active, h.Since.Format(time.RFC3339))
-			}
-			if err != nil {
+			me := deviceName(state)
+			entry := hubEntry{Name: me, Address: address, Key: key, Since: now().UTC()}
+			if err := updateHubs(cmd.Context(), dir, "chore(config): add hub "+me, func(f *hubFile) error {
+				f.put(entry)
+				return nil
+			}); err != nil {
 				return err
 			}
-			cmd.Printf("%s is the hub now.\n", me)
+			cmd.Printf("%s is a hub now, at %s.\n", me, address)
 			return nil
 		},
 	}
 	c.Flags().StringVar(&address, "address", "", "the URL sentinels and clients reach this hub at")
+	_ = c.MarkFlagRequired("address")
 	return c
 }
 
-// takeOverHub records holder as the hub. On a refused push it returns the
-// holder that won, with repo.ErrRejected.
-func takeOverHub(ctx context.Context, dir string, holder hubHolder) (hubHolder, error) {
-	if !repo.IsRepo(dir) {
-		return hubHolder{}, errors.New("the configuration is not a git repository: `devmachine setup git` makes it one, and a takeover needs its remote")
+func newHubLeaveCmd(opts *options) *cobra.Command {
+	return &cobra.Command{
+		Use:   "leave [name]",
+		Short: "Take a hub out of the list, this device's by default",
+		Long: "It changes only " + hubFileName + ": stop the hub's `hub serve` (or `hub undeploy` it), " +
+			"and run `sentinel deploy` again so sentinels stop trying it.",
+		Args: cobra.MaximumNArgs(1),
+		RunE: func(cmd *cobra.Command, args []string) error {
+			dir, _, err := config.Dir(opts.configDir)
+			if err != nil {
+				return err
+			}
+			name := ""
+			if len(args) == 1 {
+				name = args[0]
+			} else {
+				_, state, err := deviceState()
+				if err != nil {
+					return err
+				}
+				name = deviceName(state)
+			}
+			if err := updateHubs(cmd.Context(), dir, "chore(config): remove hub "+name, func(f *hubFile) error {
+				if !f.remove(name) {
+					return fmt.Errorf("no hub named %q in %s", name, hubFileName)
+				}
+				return nil
+			}); err != nil {
+				return err
+			}
+			cmd.Printf("%s is no longer a hub.\n", name)
+			return nil
+		},
 	}
-	clean, err := repo.Clean(ctx, dir)
-	if err != nil {
-		return hubHolder{}, err
-	}
-	if !clean {
-		return hubHolder{}, repo.ErrDirty
-	}
-	if _, err := repo.InStep(ctx, dir); err != nil {
-		return hubHolder{}, err
-	}
-	body, err := yaml.Marshal(holder)
-	if err != nil {
-		return hubHolder{}, fmt.Errorf("encoding %s: %w", hubFileName, err)
-	}
-	if err := os.WriteFile(filepath.Join(dir, hubFileName), body, 0o644); err != nil {
-		return hubHolder{}, fmt.Errorf("writing %s: %w", hubFileName, err)
-	}
-	if err := repo.Commit(ctx, dir, "chore(config): hub taken over by "+holder.Active); err != nil {
-		return hubHolder{}, err
-	}
-	beforeHubPush()
-	err = repo.PushHead(ctx, dir)
-	if errors.Is(err, repo.ErrRejected) {
-		if derr := repo.DropLastCommit(ctx, dir); derr != nil {
-			return hubHolder{}, derr
-		}
-		if _, serr := repo.InStep(ctx, dir); serr != nil {
-			return hubHolder{}, serr
-		}
-		winner, _, rerr := readHubHolder(dir)
-		if rerr != nil {
-			return hubHolder{}, rerr
-		}
-		return winner, repo.ErrRejected
-	}
-	return holder, err
 }
 
 func newHubStatusCmd(opts *options) *cobra.Command {
 	return &cobra.Command{
 		Use:   "status",
-		Short: "Which device is the hub, as the configuration says",
+		Short: "The network's hubs, and whether each answers this device",
 		Args:  cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, args []string) error {
 			dir, _, err := config.Dir(opts.configDir)
 			if err != nil {
 				return err
 			}
-			h, ok, err := readHubHolder(dir)
+			f, err := readHubs(dir)
 			if err != nil {
 				return err
 			}
-			if opts.format == formatJSON {
-				return writeJSON(cmd.OutOrStdout(), map[string]any{"hub": h, "set": ok})
+			type row struct {
+				hubEntry
+				Answers bool   `json:"answers"`
+				Error   string `json:"error,omitempty"`
 			}
-			if !ok {
-				cmd.Println("No device has taken over the hub. `devmachine hub takeover` makes this one the hub.")
+			rows := make([]row, 0, len(f.Hubs))
+			for _, h := range f.Hubs {
+				r := row{hubEntry: h}
+				ctx, cancel := context.WithTimeout(cmd.Context(), 5*time.Second)
+				resp, err := signedGetAt(ctx, h.Address, "/v1/health")
+				cancel()
+				if err == nil {
+					r.Answers = resp.StatusCode == 200
+					if !r.Answers {
+						r.Error = resp.Status
+					}
+					resp.Body.Close()
+				} else {
+					r.Error = err.Error()
+				}
+				rows = append(rows, r)
+			}
+			if opts.format == formatJSON {
+				return writeJSON(cmd.OutOrStdout(), map[string]any{"hubs": rows})
+			}
+			if len(rows) == 0 {
+				cmd.Println("No hub yet. `devmachine hub deploy <machine>` runs one on a machine, `hub join` on this device.")
 				return nil
 			}
-			cmd.Printf("%s is the hub, since %s.\n", h.Active, h.Since.Format(time.RFC3339))
-			if h.Address != "" {
-				cmd.Printf("It answers at %s.\n", h.Address)
+			for _, r := range rows {
+				state := "answers"
+				if !r.Answers {
+					state = "does not answer: " + r.Error
+				}
+				cmd.Printf("%s  %s  %s\n", r.Name, r.Address, state)
 			}
 			return nil
 		},

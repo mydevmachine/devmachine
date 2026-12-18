@@ -89,16 +89,29 @@ a request another key signed, one meant for another machine, one more than
 5 minutes old, or one it already ran. So a sentinel pointed at the wrong
 address, or reached by somebody in between, runs nothing.
 
-## One hub at a time
+## Several hubs
 
-Several devices may be able to run the hub, but only one should at a time.
-`hub takeover` records the hub in `hub.yml` in the configuration and pushes
-it; two devices taking over at once both commit, only one push is a
-fast-forward, and the other takes its commit back and says who won. The
-configuration's remote is the referee, so no device needs to reach another
-to decide. `hub.yml` also records the new hub's public key. Sentinels keep
-the address and the key they were deployed with: after a takeover, deploy
-them again, or they refuse the new hub's requests.
+A network may run more than one hub, and each answers for all of it.
+`hub.yml`, in the configuration, lists them: each hub's name, the address
+sentinels and clients reach it at, and its public key. Every sentinel keeps a
+connection open to every hub it was deployed with, so each hub sees every
+machine, and a client asks the first hub that answers. When one hub's
+computer is off, the others keep answering, and nothing has to fail over.
 
-`hub serve --git-sync` keeps the configuration's repository in step with its
-remote, so a device that takes over later starts from what the last hub saw.
+Requests from two hubs to the same machine take turns on the sentinel's lock.
+
+`hub join` and `hub leave` change `hub.yml` and push it. When two devices
+change it at once, the push that is not a fast-forward is refused; that
+device pulls, applies its change again and pushes. The configuration's
+remote is the referee, so no device needs to reach another.
+
+`hub deploy` runs a hub on any machine of the configuration: it clones the
+configuration there with a git key of its own, and `hub serve --git-sync`
+keeps that clone in step with the remote, so a new trusted device or
+sentinel reaches every hub within a minute. Sentinels keep the hubs and keys
+they were deployed with: after a hub joins or leaves, run `sentinel deploy`
+again for each machine.
+
+A hub reaches a machine that has no sentinel over SSH, with the keys of the
+computer it runs on. A deployed hub has none of yours, so give every machine
+you want reached through it a sentinel.

@@ -23,7 +23,7 @@ func newHubGetCmd(opts *options) *cobra.Command {
 		Use:   "get <path>",
 		Short: "Call the hub's API with this device's key and print the answer",
 		Long: "It signs the request with this device's key, so it needs no token: the device must be " +
-			"trusted in " + auth.FileName + ". --hub defaults to the address in " + hubFileName + ".",
+			"trusted in " + auth.FileName + ". Without --hub it asks the hubs in " + hubFileName + " in turn, and the first that answers does.",
 		Example: "  devmachine hub get /v1/machines\n  devmachine hub get /v1/sessions?workspace=alice",
 		Args:    cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
@@ -128,23 +128,35 @@ func followEvents(ctx context.Context, opts *options, hubURL string, out *json.E
 	return scan.Err()
 }
 
-// signedGet sends a GET signed with this device's key to the hub at
-// hubURL, or at the address hub.yml records when hubURL is empty.
+// signedGet sends a GET signed with this device's key to the hub at hubURL
+// or, when hubURL is empty, to each hub in hub.yml in turn until one answers.
 func signedGet(ctx context.Context, opts *options, hubURL, path string) (*http.Response, error) {
-	if hubURL == "" {
-		dir, _, err := config.Dir(opts.configDir)
-		if err != nil {
-			return nil, err
-		}
-		h, ok, err := readHubHolder(dir)
-		if err != nil {
-			return nil, err
-		}
-		if !ok || h.Address == "" {
-			return nil, errors.New("no hub address: give --hub, or take over with `hub takeover --address`")
-		}
-		hubURL = h.Address
+	if hubURL != "" {
+		return signedGetAt(ctx, hubURL, path)
 	}
+	dir, _, err := config.Dir(opts.configDir)
+	if err != nil {
+		return nil, err
+	}
+	f, err := readHubs(dir)
+	if err != nil {
+		return nil, err
+	}
+	if len(f.Hubs) == 0 {
+		return nil, errors.New("no hub in " + hubFileName + ": give --hub, or run `hub deploy` or `hub join` first")
+	}
+	var errs []error
+	for _, h := range f.Hubs {
+		resp, err := signedGetAt(ctx, h.Address, path)
+		if err == nil {
+			return resp, nil
+		}
+		errs = append(errs, fmt.Errorf("%s: %w", h.Name, err))
+	}
+	return nil, errors.Join(errs...)
+}
+
+func signedGetAt(ctx context.Context, hubURL, path string) (*http.Response, error) {
 	stateDir, err := device.Dir()
 	if err != nil {
 		return nil, err

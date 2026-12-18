@@ -1526,18 +1526,34 @@ sentinel answers for its own machine.
 ## hub
 
 ```
+devmachine hub deploy <machine> [--binary path] [--port 7533]
+devmachine hub undeploy <machine> [--port 7533]
+devmachine hub status
 devmachine hub serve [--listen 127.0.0.1:7433] [--token-file path] [--allow-login login]...
                      [--git-sync interval]
+devmachine hub join --address url
+devmachine hub leave [name]
 devmachine hub get <path> [--hub url]
 devmachine hub events [--hub url]
-devmachine hub takeover [--address url]
-devmachine hub status
 devmachine hub sync
 ```
 
-The hub answers for the whole network. See
+The hub answers for the whole network, and a network may have several. See
 [The hub and its sentinels](../how-it-works/hub-and-sentinels.md).
 
+- `deploy` runs a hub on a machine of the configuration. Over SSH it copies
+  the CLI to `/usr/local/libexec/devmachine/devmachine`, makes the hub's own
+  key, clones the configuration's repository with a git key of its own
+  (added to the GitHub repository as a deploy key with write access, through
+  `gh`), runs `hub serve --git-sync 1m` as a service under the machine's
+  admin login, and puts the port on the machine's tailnet address with
+  `tailscale serve --tcp`. It then adds the hub to `hub.yml` and pushes. Run
+  `sentinel deploy` for each machine afterwards. Without `gh`, it prints the
+  git key to add by hand, and running it again picks up where it stopped.
+- `undeploy` stops and removes a machine's hub, its keys and its clone, takes
+  the port off the tailnet and removes it from `hub.yml`. The deploy key
+  stays on GitHub.
+- `status` lists the hubs in `hub.yml` and whether each answers this device.
 - `serve` is `remote serve` plus three things: devices in `auth.yml` sign
   their requests instead of sending a token; machines with a connected
   sentinel are reached through it, the others over SSH; `/v1/events` streams
@@ -1546,41 +1562,48 @@ The hub answers for the whole network. See
   It listens on loopback only. `--token-file` is optional: without it, only
   signed requests are answered. `--git-sync` pulls and pushes the
   configuration's repository every interval.
+- `join` adds this device to `hub.yml` as a hub, at `--address`, with its
+  public key; `leave` takes a hub out, this device's by default. Both commit
+  only `hub.yml` and push, and when another device pushed first they pull and
+  apply the change again. They need the configuration in a repository with a
+  remote and no uncommitted change to a tracked file.
 - `get` calls the API with this device's key and prints the answer.
 - `events` follows `/v1/events` with this device's key and prints one JSON
   object per line, `{"type", "data"}`. It connects again on its own,
   printing `{"type": "hub", "data": {"connected": false, "error"}}` while
   the hub cannot be reached and `{"connected": true}` once it can; it stops
   only when the hub refuses the key. The app follows the hub this way.
-- `takeover` records this device as the hub in `hub.yml`, with its public
-  key for sentinels to pin, commits and
-  pushes; when another device pushed first, it takes its commit back and
-  names the winner. It needs a clean configuration repository with a remote.
-- `status` prints which device the configuration says is the hub.
+- Without `--hub`, `get` and `events` ask the hubs in `hub.yml` in order, and
+  the first that answers does.
 - `sync` pulls and pushes the configuration's repository once.
 
 ## sentinel
 
 ```
-devmachine sentinel deploy <machine> --hub url [--hub-key key] [--binary path]
-devmachine sentinel run --hub url --hub-key key
-devmachine sentinel install --hub url --hub-key key
+devmachine sentinel deploy <machine> [--hub url --hub-key key]... [--binary path]
+devmachine sentinel run (--hub url --hub-key key)...
+devmachine sentinel install (--hub url --hub-key key)...
 devmachine sentinel uninstall
 ```
 
-A sentinel answers the hub for one machine.
+A sentinel answers the hubs for one machine. It keeps one connection open to
+each hub it was given, and answers every one of them.
 
 - `deploy` runs on your computer. Over SSH as the machine's admin, it copies
-  the CLI to `/usr/local/bin/devmachine` (`--binary`, built for the
-  machine's system, or this CLI's own release when left out), makes the
-  sentinel's key on the machine, trusts it in `auth.yml` as the machine's
-  sentinel and installs the service. `--hub` is the hub's address as the
-  machine reaches it. Run it again to point the sentinel at another hub.
-- `run`, `install` and `uninstall` run on the machine. `install` writes a
-  systemd unit (Linux) or a LaunchDaemon (macOS); the sentinel keeps its key
-  and lock in `/var/lib/devmachine-sentinel` or
+  the CLI to `/usr/local/libexec/devmachine/devmachine` (`--binary`, built
+  for the machine's system, or this CLI's own release when left out), makes
+  the sentinel's key on the machine, trusts it in `auth.yml` as the machine's
+  sentinel and installs the service. Without `--hub`, it points the sentinel
+  at every hub in `hub.yml`, with the address and key recorded there. Run it
+  again after a hub joins or leaves.
+- `run`, `install` and `uninstall` run on the machine. Give `--hub` and
+  `--hub-key` once for each hub, in pairs. `install` writes a systemd unit
+  (Linux) or a LaunchDaemon (macOS); the sentinel keeps its key and lock in
+  `/var/lib/devmachine-sentinel` or
   `/Library/Application Support/devmachine-sentinel`. `uninstall` removes
   the service, the key and the lock, and leaves the binary.
+- The sentinel runs a workspace's commands in that account's own shell, as an
+  SSH login would, so the account's `PATH` (MacPorts, Homebrew, mise) holds.
 
 ## scheduled
 

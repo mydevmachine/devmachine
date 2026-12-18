@@ -21,19 +21,22 @@ import (
 	"github.com/spf13/cobra"
 )
 
-func TestInstallScriptsRunTheSentinelAgainstTheHub(t *testing.T) {
+func TestInstallScriptsRunTheSentinelAgainstEveryHub(t *testing.T) {
 	key, _ := device.PublicKey(t.TempDir())
-	linux, err := installScript("linux", "http://100.64.0.1:7433", key)
+	other, _ := device.PublicKey(t.TempDir())
+	two := []hubTarget{{URL: "http://100.64.0.1:7533", Key: key}, {URL: "http://100.64.0.2:7533", Key: other}}
+	linux, err := installScript("linux", two)
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, want := range []string{"ExecStart=" + sentinelBinary + " sentinel run --hub http://100.64.0.1:7433 --hub-key \"ssh-ed25519 ",
+	for _, want := range []string{"ExecStart=" + sentinelBinary + " sentinel run --hub http://100.64.0.1:7533 --hub-key \"ssh-ed25519 ",
+		" --hub http://100.64.0.2:7533 --hub-key \"ssh-ed25519 ",
 		device.EnvVar + "=" + sentinelStateLinux, "systemctl restart devmachine-sentinel"} {
 		if !strings.Contains(linux, want) {
 			t.Fatalf("the Linux script lacks %q:\n%s", want, linux)
 		}
 	}
-	mac, err := installScript("darwin", "https://hub.example.com", key)
+	mac, err := installScript("darwin", []hubTarget{{URL: "https://hub.example.com", Key: key}})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -49,15 +52,75 @@ func TestInstallScriptsRunTheSentinelAgainstTheHub(t *testing.T) {
 		"http://hub.example.com/?a=b",
 		"http://hub\".example.com",
 	} {
-		if _, err := installScript("linux", bad, key); err == nil {
+		if _, err := installScript("linux", []hubTarget{{URL: bad, Key: key}}); err == nil {
 			t.Fatalf("%q was accepted", bad)
 		}
 	}
-	if _, err := installScript("linux", "http://100.64.0.1:7433", "not a key"); err == nil {
+	if _, err := installScript("linux", []hubTarget{{URL: "http://100.64.0.1:7433", Key: "not a key"}}); err == nil {
 		t.Fatal("a hub key that is not a key was accepted")
 	}
-	if _, err := installScript("windows", "http://100.64.0.1:7433", key); err == nil {
+	if _, err := installScript("linux", nil); err == nil {
+		t.Fatal("no hub was accepted")
+	}
+	if _, err := installScript("windows", two); err == nil {
 		t.Fatal("an unsupported system was accepted")
+	}
+}
+
+func TestPairHubsWantsAKeyForEachHub(t *testing.T) {
+	key, _ := device.PublicKey(t.TempDir())
+	if _, err := pairHubs([]string{"http://100.64.0.1:7533", "http://100.64.0.2:7533"}, []string{key}); err == nil {
+		t.Fatal("two hubs with one key were accepted")
+	}
+	hubs, err := pairHubs([]string{"http://100.64.0.1:7533"}, []string{key + " a comment"})
+	if err != nil || len(hubs) != 1 || strings.Contains(hubs[0].Key, "comment") {
+		t.Fatalf("pairHubs = %+v, %v; want one hub with the key in one canonical line", hubs, err)
+	}
+}
+
+func TestHubServiceScriptRunsTheHubAsTheAdmin(t *testing.T) {
+	p := hubPlace{GOOS: "linux", State: hubStateLinux, User: "alice", Port: 7533}
+	unit, err := hubServiceScript(p)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{"User=alice", config.EnvVar + "=" + hubStateLinux + "/config",
+		sentinelBinary + " hub serve --listen 127.0.0.1:7533 --git-sync 1m", "systemctl restart devmachine-hub"} {
+		if !strings.Contains(unit, want) {
+			t.Fatalf("the unit lacks %q:\n%s", want, unit)
+		}
+	}
+	p.GOOS, p.State = "darwin", hubStateMac
+	plist, err := hubServiceScript(p)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(plist, "<key>UserName</key><string>alice</string>") || !strings.Contains(plist, "launchctl bootstrap system "+hubPlist) {
+		t.Fatalf("the plist:\n%s", plist)
+	}
+	for _, bad := range []hubPlace{
+		{GOOS: "linux", State: hubStateLinux, User: "alice\nExecStartPre=id", Port: 7533},
+		{GOOS: "linux", State: hubStateLinux, User: "alice", Port: 0},
+		{GOOS: "windows", State: hubStateLinux, User: "alice", Port: 7533},
+	} {
+		if _, err := hubServiceScript(bad); err == nil {
+			t.Fatalf("%+v was accepted", bad)
+		}
+	}
+}
+
+func TestGithubRepoReadsTheConfigurationsRemote(t *testing.T) {
+	for url, want := range map[string]string{
+		"git@github.com:alice/devmachine-config.git":        "alice/devmachine-config",
+		"https://github.com/alice/devmachine-config":        "alice/devmachine-config",
+		"ssh://git@github.com/alice/devmachine-config.git/": "alice/devmachine-config",
+	} {
+		if m := githubRepo.FindStringSubmatch(url); m == nil || m[1] != want {
+			t.Fatalf("%s read as %v; want %s", url, m, want)
+		}
+	}
+	if githubRepo.MatchString("git@gitlab.example.com:alice/config.git") {
+		t.Fatal("a remote that is not GitHub matched")
 	}
 }
 
@@ -123,7 +186,7 @@ func gitIn(t *testing.T, dir string, args ...string) {
 	}
 }
 
-func TestOnlyOneOfTwoDevicesTakesOverTheHub(t *testing.T) {
+func TestTwoDevicesJoiningAtOnceBothLandInTheHubList(t *testing.T) {
 	root := t.TempDir()
 	bare := filepath.Join(root, "origin.git")
 	gitIn(t, root, "init", "-q", "--bare", "-b", "main", bare)
@@ -139,26 +202,79 @@ func TestOnlyOneOfTwoDevicesTakesOverTheHub(t *testing.T) {
 	gitIn(t, root, "clone", "-q", bare, b)
 	gitIn(t, a, "config", "commit.gpgsign", "false")
 	gitIn(t, b, "config", "commit.gpgsign", "false")
+	// A file git does not track neither blocks the change nor goes in it.
+	if err := os.WriteFile(filepath.Join(b, "notes.txt"), []byte("mine"), 0o600); err != nil {
+		t.Fatal(err)
+	}
 
-	// b has pulled and committed its takeover when a pushes its own.
+	add := func(dir, name string) error {
+		return updateHubs(t.Context(), dir, "chore(config): add hub "+name, func(f *hubFile) error {
+			f.put(hubEntry{Name: name, Address: "http://100.64.0.9:7533", Key: "ssh-ed25519 AAAA"})
+			return nil
+		})
+	}
+	// b has pulled and committed its entry when a pushes its own.
 	beforeHubPush = func() {
 		beforeHubPush = func() {}
-		if _, err := takeOverHub(t.Context(), a, hubHolder{Active: "alice-mac"}); err != nil {
-			t.Errorf("a's takeover: %v", err)
+		if err := add(a, "alice-hub"); err != nil {
+			t.Errorf("a's join: %v", err)
 		}
 	}
 	t.Cleanup(func() { beforeHubPush = func() {} })
-	winner, err := takeOverHub(t.Context(), b, hubHolder{Active: "bob-mac"})
-	if !errors.Is(err, repo.ErrRejected) || winner.Active != "alice-mac" {
-		t.Fatalf("b's takeover = %+v, %v; want refused, naming alice-mac", winner, err)
+	if err := add(b, "bob-hub"); err != nil {
+		t.Fatalf("b's join: %v", err)
 	}
-	if clean, _ := repo.Clean(t.Context(), b); !clean {
-		t.Fatal("b was left with changes")
+	f, err := readHubs(b)
+	if err != nil {
+		t.Fatal(err)
 	}
-	freshState(t)
-	out, _ := execute(t, "--config", a, "hub", "status")
-	if !strings.Contains(out, "alice-mac is the hub") {
-		t.Fatalf("a's status: %q", out)
+	if len(f.Hubs) != 2 || f.Hubs[0].Name != "alice-hub" || f.Hubs[1].Name != "bob-hub" {
+		t.Fatalf("hubs = %+v; want alice-hub then bob-hub", f.Hubs)
+	}
+	// The same entry again commits nothing and takes back nothing.
+	head := func() string {
+		out, _ := exec.Command("git", "-C", b, "rev-parse", "HEAD").Output()
+		return strings.TrimSpace(string(out))
+	}
+	before := head()
+	beforeHubPush = func() { t.Error("pushed with nothing committed") }
+	if err := updateHubs(t.Context(), b, "chore(config): add hub bob-hub", func(f *hubFile) error {
+		f.put(f.Hubs[1])
+		return nil
+	}); err != nil || head() != before {
+		t.Fatalf("an unchanged list = %v, HEAD %s; want nil and HEAD %s", err, head(), before)
+	}
+	beforeHubPush = func() {}
+	tracked, _ := repo.Tracked(t.Context(), b)
+	for _, name := range tracked {
+		if name == "notes.txt" {
+			t.Fatal("the untracked file went in the commit")
+		}
+	}
+	if err := updateHubs(t.Context(), b, "chore(config): remove hub alice-hub", func(f *hubFile) error {
+		f.remove("alice-hub")
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	gitIn(t, a, "pull", "-q", "--ff-only")
+	f, _ = readHubs(a)
+	if len(f.Hubs) != 1 || f.Hubs[0].Name != "bob-hub" {
+		t.Fatalf("a sees %+v; want only bob-hub", f.Hubs)
+	}
+}
+
+func TestReadHubsRefusesANewerFormat(t *testing.T) {
+	dir := t.TempDir()
+	if err := os.WriteFile(filepath.Join(dir, hubFileName), []byte("format: 9\nhubs: []\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := readHubs(dir); err == nil {
+		t.Fatal("a newer hub.yml was read")
+	}
+	f, err := readHubs(t.TempDir())
+	if err != nil || len(f.Hubs) != 0 {
+		t.Fatalf("no hub.yml = %+v, %v; want an empty list", f, err)
 	}
 }
 
@@ -195,5 +311,27 @@ func TestHubEventsStopsOnARefusal(t *testing.T) {
 	err := followEvents(t.Context(), &options{}, srv.URL, json.NewEncoder(io.Discard))
 	if !errors.Is(err, errHubRefused) {
 		t.Fatalf("err = %v", err)
+	}
+}
+
+func TestHubGetAsksTheNextHubWhenOneIsDown(t *testing.T) {
+	freshState(t)
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		_, _ = io.WriteString(w, `{"from":"second"}`)
+	}))
+	defer srv.Close()
+	down := httptest.NewServer(http.NotFoundHandler())
+	downURL := down.URL
+	down.Close()
+	dir := writeConfigDir(t, twoMacsConfig)
+	if err := writeHubs(dir, hubFile{Hubs: []hubEntry{
+		{Name: "alice-hub", Address: downURL, Key: "ssh-ed25519 AAAA"},
+		{Name: "bob-hub", Address: srv.URL, Key: "ssh-ed25519 AAAA"},
+	}}); err != nil {
+		t.Fatal(err)
+	}
+	out, err := execute(t, "--config", dir, "hub", "get", "/v1/health")
+	if err != nil || !strings.Contains(out, "second") {
+		t.Fatalf("hub get = %q, %v; want the second hub's answer", out, err)
 	}
 }

@@ -48,12 +48,15 @@ devmachine expose list
 devmachine expose rm
 devmachine help
 devmachine hub
+devmachine hub deploy
 devmachine hub events
 devmachine hub get
+devmachine hub join
+devmachine hub leave
 devmachine hub serve
 devmachine hub status
 devmachine hub sync
-devmachine hub takeover
+devmachine hub undeploy
 devmachine login
 devmachine logs
 devmachine logs path
