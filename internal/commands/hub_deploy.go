@@ -272,7 +272,9 @@ func deployHub(ctx context.Context, cmd *cobra.Command, raw, root remote.Client,
 	}
 
 	cmd.PrintErrf("Cloning the configuration on %s...\n", m.Name)
-	ssh := "ssh -i " + p.gitKey() + " -o IdentitiesOnly=yes -o StrictHostKeyChecking=accept-new -o UserKnownHostsFile=" + p.State + "/known_hosts"
+	// git runs core.sshCommand through a shell: the double quotes keep the
+	// space in macOS's "Application Support" inside one argument.
+	ssh := `ssh -i "` + p.gitKey() + `" -o IdentitiesOnly=yes -o StrictHostKeyChecking=accept-new -o UserKnownHostsFile="` + p.State + `/known_hosts"`
 	clone := "set -e; cfg=" + q(p.config()) + "; " +
 		"if [ -d \"$cfg/.git\" ]; then git -C \"$cfg\" pull -q --ff-only; " +
 		"else GIT_SSH_COMMAND=" + q(ssh) + " git clone -q " + q(remoteURL) + " \"$cfg\"; fi; " +
@@ -291,7 +293,7 @@ func deployHub(ctx context.Context, cmd *cobra.Command, raw, root remote.Client,
 		return hubEntry{}, fmt.Errorf("installing the hub service: %w", err)
 	}
 	portText := strconv.Itoa(p.Port)
-	if _, err := raw.Run(ctx, tailscaleFind+`"$ts" serve --bg --http=`+portText+` http://127.0.0.1:`+portText+` >/dev/null`); err != nil {
+	if _, err := raw.Run(ctx, tailscaleFind+`"$ts" serve --bg --tcp=`+portText+` tcp://127.0.0.1:`+portText+` >/dev/null`); err != nil {
 		return hubEntry{}, fmt.Errorf("putting the hub on the tailnet: %w", err)
 	}
 	return entry, nil
@@ -349,7 +351,7 @@ func newHubUndeployCmd(opts *options) *cobra.Command {
 				if strings.TrimSpace(kernel) == remote.KernelDarwin {
 					p.GOOS, p.State = "darwin", hubStateMac
 				}
-				if _, err := raw.Run(ctx, tailscaleFind+`"$ts" serve --http=`+strconv.Itoa(port)+` off >/dev/null 2>&1 || true`); err != nil {
+				if _, err := raw.Run(ctx, tailscaleFind+`"$ts" serve --tcp=`+strconv.Itoa(port)+` off >/dev/null 2>&1 || true`); err != nil {
 					return fmt.Errorf("taking the hub off the tailnet: %w", err)
 				}
 				if _, err := elevate(raw).Run(ctx, hubUninstallScript(p)); err != nil {

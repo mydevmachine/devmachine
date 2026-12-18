@@ -192,7 +192,7 @@ func TestAsUserRunsThroughSudoOnlyForAnotherAccount(t *testing.T) {
 	if _, err := c.Run(context.Background(), "tmux ls"); err != nil {
 		t.Fatal(err)
 	}
-	want := `sudo -n -H -u 'alice' -- /bin/bash -c 'cd ~ && tmux ls'`
+	want := `sudo -n -H -u 'alice' -- /bin/sh -c ` + quote(loginShell) + ` sh 'tmux ls'`
 	if base.last != want {
 		t.Fatalf("ran %q; want %q", base.last, want)
 	}

@@ -28,8 +28,17 @@ func AsUser(base remote.Client, user, current string) remote.Client {
 	return asUser{base: base, user: user}
 }
 
+// loginShell runs $1 in the account's own shell with -c, as sshd does for a
+// command: zsh reads ~/.zshenv that way, which is where a Mac account gets
+// the PATH to MacPorts or Homebrew. An account without a usable shell gets
+// bash.
+const loginShell = `s=$(getent passwd "$(id -un)" 2>/dev/null | cut -d: -f7); ` +
+	`[ -n "$s" ] || s=$(dscl . -read "/Users/$(id -un)" UserShell 2>/dev/null | sed 's/^UserShell: //'); ` +
+	`case "$s" in *nologin|*false|"") s=/bin/bash ;; esac; [ -x "$s" ] || s=/bin/bash; ` +
+	`cd ~ && exec "$s" -c "$1"`
+
 func (c asUser) wrap(command string) string {
-	return "sudo -n -H -u " + quote(c.user) + " -- /bin/bash -c " + quote("cd ~ && "+command)
+	return "sudo -n -H -u " + quote(c.user) + " -- /bin/sh -c " + quote(loginShell) + " sh " + quote(command)
 }
 
 func (c asUser) Run(ctx context.Context, command string) (string, error) {
