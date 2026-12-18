@@ -120,6 +120,11 @@ After a hub joins or leaves, run `sentinel deploy` again for each machine.
 Nothing to set: once `hub.yml` is in the configuration, the app follows
 `devmachine hub events` and shows each machine's sentinel on its Home card.
 
+The app can do steps 2 to 4 for you: Settings → Hub explains the hub, trusts
+this Mac, runs a hub on the machines you pick and installs the sentinels,
+showing each command's output. A network with no hub sees the offer once, at
+the bottom of Home.
+
 ## Taking it back
 
 - `devmachine sentinel uninstall`, on the machine, removes its service and
