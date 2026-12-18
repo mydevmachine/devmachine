@@ -231,6 +231,20 @@ func TestTwoDevicesJoiningAtOnceBothLandInTheHubList(t *testing.T) {
 	if len(f.Hubs) != 2 || f.Hubs[0].Name != "alice-hub" || f.Hubs[1].Name != "bob-hub" {
 		t.Fatalf("hubs = %+v; want alice-hub then bob-hub", f.Hubs)
 	}
+	// The same entry again commits nothing and takes back nothing.
+	head := func() string {
+		out, _ := exec.Command("git", "-C", b, "rev-parse", "HEAD").Output()
+		return strings.TrimSpace(string(out))
+	}
+	before := head()
+	beforeHubPush = func() { t.Error("pushed with nothing committed") }
+	if err := updateHubs(t.Context(), b, "chore(config): add hub bob-hub", func(f *hubFile) error {
+		f.put(f.Hubs[1])
+		return nil
+	}); err != nil || head() != before {
+		t.Fatalf("an unchanged list = %v, HEAD %s; want nil and HEAD %s", err, head(), before)
+	}
+	beforeHubPush = func() {}
 	tracked, _ := repo.Tracked(t.Context(), b)
 	for _, name := range tracked {
 		if name == "notes.txt" {

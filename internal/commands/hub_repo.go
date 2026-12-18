@@ -129,7 +129,9 @@ func updateHubs(ctx context.Context, dir, message string, change func(*hubFile) 
 		if err := writeHubs(dir, f); err != nil {
 			return err
 		}
-		if err := repo.CommitFiles(ctx, dir, message, hubFileName); err != nil {
+		if err := repo.CommitFiles(ctx, dir, message, hubFileName); errors.Is(err, repo.ErrNothingToCommit) {
+			return nil
+		} else if err != nil {
 			return err
 		}
 		if remote == "" {

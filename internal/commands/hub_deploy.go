@@ -264,12 +264,6 @@ func deployHub(ctx context.Context, cmd *cobra.Command, raw, root remote.Client,
 		return hubEntry{}, err
 	}
 	entry := hubEntry{Name: name, Address: address, Key: strings.TrimSpace(info.PublicKey), Since: now().UTC()}
-	if err := updateHubs(ctx, dir, "chore(config): add hub "+name, func(f *hubFile) error {
-		f.put(entry)
-		return nil
-	}); err != nil {
-		return hubEntry{}, err
-	}
 
 	cmd.PrintErrf("Cloning the configuration on %s...\n", m.Name)
 	// git runs core.sshCommand through a shell: the double quotes keep the
@@ -293,10 +287,28 @@ func deployHub(ctx context.Context, cmd *cobra.Command, raw, root remote.Client,
 		return hubEntry{}, fmt.Errorf("installing the hub service: %w", err)
 	}
 	portText := strconv.Itoa(p.Port)
-	if _, err := raw.Run(ctx, tailscaleFind+`"$ts" serve --bg --tcp=`+portText+` tcp://127.0.0.1:`+portText+` >/dev/null`); err != nil {
+	if _, err := tailscaleClient(p.GOOS, raw, root).Run(ctx, tailscaleFind+`"$ts" serve --bg --tcp=`+portText+` tcp://127.0.0.1:`+portText+` >/dev/null`); err != nil {
 		return hubEntry{}, fmt.Errorf("putting the hub on the tailnet: %w", err)
 	}
+	// Recorded last: a hub that never came up is never in the list that
+	// sentinels and clients try.
+	if err := updateHubs(ctx, dir, "chore(config): add hub "+name, func(f *hubFile) error {
+		f.put(entry)
+		return nil
+	}); err != nil {
+		return hubEntry{}, err
+	}
 	return entry, nil
+}
+
+// tailscaleClient is who may change `tailscale serve`: root on Linux, where
+// the admin login may not be tailscale's operator, and the admin login on
+// macOS, where the CLI talks to the Tailscale app of the logged-in account.
+func tailscaleClient(goos string, raw, root remote.Client) remote.Client {
+	if goos == "darwin" {
+		return raw
+	}
+	return root
 }
 
 // tailnetAddress is http://<the machine's tailnet IPv4>:port.
@@ -351,7 +363,9 @@ func newHubUndeployCmd(opts *options) *cobra.Command {
 				if strings.TrimSpace(kernel) == remote.KernelDarwin {
 					p.GOOS, p.State = "darwin", hubStateMac
 				}
-				if _, err := raw.Run(ctx, tailscaleFind+`"$ts" serve --tcp=`+strconv.Itoa(port)+` off >/dev/null 2>&1 || true`); err != nil {
+				// A port that was never served is fine; any other failure is not.
+				off := tailscaleFind + `out=$("$ts" serve --tcp=` + strconv.Itoa(port) + ` off 2>&1) || case "$out" in *"not found"*|*"does not exist"*|*"no "*) ;; *) echo "$out" >&2; exit 1 ;; esac`
+				if _, err := tailscaleClient(p.GOOS, raw, elevate(raw)).Run(ctx, off); err != nil {
 					return fmt.Errorf("taking the hub off the tailnet: %w", err)
 				}
 				if _, err := elevate(raw).Run(ctx, hubUninstallScript(p)); err != nil {

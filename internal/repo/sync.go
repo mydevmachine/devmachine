@@ -106,7 +106,12 @@ func DropLastCommit(ctx context.Context, dir string) error {
 	return nil
 }
 
-// CommitFiles commits only the named files, whatever else the tree holds.
+// ErrNothingToCommit means the named files already match HEAD.
+var ErrNothingToCommit = errors.New("nothing to commit")
+
+// CommitFiles commits only the named files, whatever else the tree holds. It
+// returns ErrNothingToCommit when they match HEAD, so a caller never takes
+// back a commit it did not make.
 func CommitFiles(ctx context.Context, dir, message string, files ...string) error {
 	if strings.Contains(message, "\n") {
 		return fmt.Errorf("commit message has more than one line: %q", message)
@@ -119,7 +124,7 @@ func CommitFiles(ctx context.Context, dir, message string, files ...string) erro
 	}
 	if _, err := run(ctx, dir, append([]string{"commit", "-q", "-m", message, "--"}, files...)...); err != nil {
 		if strings.Contains(err.Error(), "nothing to commit") || strings.Contains(err.Error(), "no changes added") {
-			return nil
+			return ErrNothingToCommit
 		}
 		return fmt.Errorf("git commit: %w", err)
 	}
