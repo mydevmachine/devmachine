@@ -23,8 +23,8 @@ import (
 
 // Backoff bounds the wait between two attempts to reach the hub.
 var (
-	BackoffMin = time.Second
-	BackoffMax = 30 * time.Second
+	BackoffFirst = time.Second
+	BackoffLongest = 30 * time.Second
 )
 
 // Options is how a sentinel reaches its hub and what it answers with.
@@ -70,15 +70,15 @@ func Run(ctx context.Context, o Options) error {
 		o.Log = io.Discard
 	}
 	o.Hub = strings.TrimRight(o.Hub, "/")
-	wait := BackoffMin
+	wait := BackoffFirst
 	for {
 		started := o.Now()
 		err := session(ctx, o, seen)
 		if ctx.Err() != nil {
 			return nil
 		}
-		if o.Now().Sub(started) > BackoffMax {
-			wait = BackoffMin
+		if o.Now().Sub(started) > BackoffLongest {
+			wait = BackoffFirst
 		}
 		fmt.Fprintf(o.Log, "the hub connection ended: %v; trying again in %s\n", err, wait)
 		select {
@@ -86,7 +86,7 @@ func Run(ctx context.Context, o Options) error {
 			return nil
 		case <-time.After(wait):
 		}
-		wait = min(wait*2, BackoffMax)
+		wait = min(wait*2, BackoffLongest)
 	}
 }
 

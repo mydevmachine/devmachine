@@ -81,9 +81,9 @@ func waitFor(t *testing.T, what string, ok func() bool) {
 }
 
 func TestTheSentinelAnswersTheHubAndComesBackAfterTheHubRestarts(t *testing.T) {
-	saved := BackoffMin
-	BackoffMin = 20 * time.Millisecond
-	t.Cleanup(func() { BackoffMin = saved })
+	saved := BackoffFirst
+	BackoffFirst = 20 * time.Millisecond
+	t.Cleanup(func() { BackoffFirst = saved })
 
 	signer, f := sentinelKey(t)
 	hubKey, _ := sentinelKey(t)
