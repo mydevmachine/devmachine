@@ -122,10 +122,11 @@ func CommitFiles(ctx context.Context, dir, message string, files ...string) erro
 	if _, err := run(ctx, dir, append([]string{"add", "--"}, files...)...); err != nil {
 		return fmt.Errorf("git add: %w", err)
 	}
+	// diff --quiet exits 0 when the staged files match HEAD.
+	if _, err := run(ctx, dir, append([]string{"diff", "--cached", "--quiet", "--"}, files...)...); err == nil {
+		return ErrNothingToCommit
+	}
 	if _, err := run(ctx, dir, append([]string{"commit", "-q", "-m", message, "--"}, files...)...); err != nil {
-		if strings.Contains(err.Error(), "nothing to commit") || strings.Contains(err.Error(), "no changes added") {
-			return ErrNothingToCommit
-		}
 		return fmt.Errorf("git commit: %w", err)
 	}
 	return nil
