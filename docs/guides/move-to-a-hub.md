@@ -69,19 +69,30 @@ there and push, or trust its key from a computer already trusted:
 devmachine auth add bob-laptop --key "ssh-ed25519 AAAA…" --role principal
 ```
 
-## 3. Start the hub
+## 3. Run the hubs
 
-On the computer that stays on:
+Pick one or two machines that stay on, inside your tailnet. Two is better:
+when one is off, the other answers.
 
 ```sh
-devmachine hub takeover --address http://100.64.0.1:7433
-devmachine hub serve --git-sync 1m
+devmachine hub deploy main
+devmachine hub deploy office
+devmachine hub status
 ```
 
-`takeover` records it in `hub.yml` and pushes; `--git-sync` keeps the
-configuration in step with its remote while the hub runs. Run `hub serve` as
-a service, the way [Devmachine Remote](devmachine-remote.md) runs
-`remote serve`. Check it from any trusted computer:
+Each `deploy` installs the CLI on the machine, runs `hub serve` there as a
+service under its admin login, puts it on the machine's tailnet address with
+`tailscale serve`, and records it in `hub.yml`. The hub clones your
+configuration with a git key of its own; with the `gh` CLI logged in, that
+key is added to the repository as a deploy key for you. Without it, `deploy`
+prints the key: add it to the repository with write access and run `deploy`
+again.
+
+A computer of yours that stays on can be a hub too: run `hub serve --git-sync
+1m` there as a service, publish it with `tailscale serve`, then
+`devmachine hub join --address http://100.64.0.1:7433`.
+
+Check from any trusted computer:
 
 ```sh
 devmachine hub get /v1/machines
@@ -90,14 +101,17 @@ devmachine hub get /v1/machines
 ## 4. Put a sentinel on each machine
 
 ```sh
-devmachine sentinel deploy main --hub http://100.64.0.1:7433
+devmachine sentinel deploy main
 ```
 
 It logs in over SSH one last time, installs the sentinel as a service and
-trusts its key. From then on the hub answers that machine's sessions and
-stats through it: `hub get /v1/machines` shows `"online": true`. A machine
-without a sentinel, such as one that is not yours to run a service on, keeps
-being reached over SSH.
+trusts its key. The sentinel connects to every hub in `hub.yml`. From then on
+the hubs answer that machine's sessions and stats through it: `hub get
+/v1/machines` shows `"online": true`. A machine without a sentinel, such as
+one that is not yours to run a service on or one outside your tailnet, keeps
+being reached over SSH from your computer.
+
+After a hub joins or leaves, run `sentinel deploy` again for each machine.
 
 `sync`, `setup`, and your own `ssh` and `mosh` still log in directly.
 
@@ -110,6 +124,7 @@ Nothing to set: once `hub.yml` is in the configuration, the app follows
 
 - `devmachine sentinel uninstall`, on the machine, removes its service and
   key; `devmachine auth rm main` stops trusting it.
-- Stop `hub serve`. Clients go back to SSH by themselves.
+- `devmachine hub undeploy main` removes a hub. Clients go back to SSH by
+  themselves when no hub answers.
 - `devmachine device self <machine>` or removing the device file restores
   what `self: true` says.
