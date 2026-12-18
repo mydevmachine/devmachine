@@ -260,9 +260,18 @@ func installScript(goos string, targets []hubTarget) (string, error) {
 `
 		return "set -e\nmkdir -p " + q(sentinelStateMac) + "\nchmod 700 " + q(sentinelStateMac) +
 			"\nprintf '%s' " + q(plist) + " > " + sentinelPlist +
-			"\nlaunchctl bootout system/" + sentinelLabel + " 2>/dev/null || true\nlaunchctl bootstrap system " + sentinelPlist + "\n", nil
+			"\n" + relaunchDaemon(sentinelLabel, sentinelPlist), nil
 	}
 	return "", fmt.Errorf("a sentinel runs on Linux or macOS, not %s", goos)
+}
+
+// relaunchDaemon unloads a LaunchDaemon and loads it again. bootout returns
+// before launchd has let the old job go, and a bootstrap at that moment fails
+// with "5: Input/output error", so it waits for the job to be gone first.
+func relaunchDaemon(label, plist string) string {
+	return "launchctl bootout system/" + label + " 2>/dev/null || true\n" +
+		"i=0; while launchctl print system/" + label + " >/dev/null 2>&1 && [ $i -lt 50 ]; do sleep 0.2; i=$((i+1)); done\n" +
+		"launchctl bootstrap system " + plist + "\n"
 }
 
 func uninstallScript(goos string) string {
@@ -443,7 +452,9 @@ os=$(uname -s | tr A-Z a-z)
 arch=$(uname -m); case "$arch" in x86_64) arch=amd64 ;; aarch64) arch=arm64 ;; esac
 tmp=$(mktemp -d)
 mkdir -p "$(dirname ` + sentinelBinary + `)"
-curl -fsSL "https://github.com/mydevmachine/devmachine/releases/download/v` + v + `/devmachine_` + v + `_${os}_${arch}.tar.gz" | tar -xz -C "$tmp" devmachine
+url="https://github.com/mydevmachine/devmachine/releases/download/v` + v + `/devmachine_` + v + `_${os}_${arch}.tar.gz"
+curl -fsSL -o "$tmp/release.tar.gz" "$url" || { echo "the machine could not download $url: give --binary" >&2; rm -rf "$tmp"; exit 1; }
+tar -xzf "$tmp/release.tar.gz" -C "$tmp" devmachine
 install -m 0755 "$tmp/devmachine" ` + sentinelBinary + `.new
 mv -f ` + sentinelBinary + `.new ` + sentinelBinary + `
 rm -rf "$tmp"
