@@ -130,10 +130,25 @@ func runMachinesReplace(ctx context.Context, dir string, in io.Reader, out io.Wr
 	}
 
 	// The facts belong to the server that died. The bootstrap records the new
-	// one's as it goes, so they are cleared first.
+	// one's as it goes, so they are cleared first, and put back if the run
+	// fails: until it succeeds, the configuration still points at the old one.
+	previous, hadFacts, err := facts.Load(dir, name)
+	if err != nil {
+		return err
+	}
 	if err := facts.Remove(dir, name); err != nil {
 		return err
 	}
+	succeeded := false
+	defer func() {
+		if succeeded {
+			return
+		}
+		_ = facts.Remove(dir, name)
+		if hadFacts {
+			_, _ = facts.Save(dir, name, previous)
+		}
+	}()
 	prep, err := newAnsiblePrep(dir, cfg.Packages, r, in, opts, func(pkg string) error {
 		_, err := addMachinePackage(dir, name, pkg)
 		return err
@@ -162,6 +177,7 @@ func runMachinesReplace(ctx context.Context, dir string, in io.Reader, out io.Wr
 			return err
 		}
 	}
+	succeeded = true
 	repo.AutoCommit(ctx, dir, "chore(config): replace machine "+name)
 
 	if updated, err := config.Load(dir); err == nil {

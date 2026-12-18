@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"github.com/mydevmachine/devmachine/internal/config"
+	"github.com/mydevmachine/devmachine/internal/facts"
 	"github.com/mydevmachine/devmachine/internal/hostkeys"
 )
 
@@ -110,5 +111,23 @@ func TestReplacedHostsPutsTheNewAddressWhereTheFirstLiteralWas(t *testing.T) {
 		if got := replacedHosts(old, "198.51.100.40"); !slices.Equal(got, tt.want) {
 			t.Errorf("replacedHosts(%v) = %v, want %v", tt.old, got, tt.want)
 		}
+	}
+}
+
+func TestMachinesReplaceKeepsTheOldFactsWhenItFails(t *testing.T) {
+	dir := writeConfigDir(t, rebuiltMachine)
+	old := facts.Facts{System: "Linux", Distribution: "Ubuntu"}
+	if _, err := facts.Save(dir, "main", old); err != nil {
+		t.Fatal(err)
+	}
+	steps := stubBootstrap(t, bootstrapStubs{keyWorks: false})
+
+	if _, err := executeWithInput(t, "", "--config", dir, "machines", "replace", "main",
+		"--address", "198.51.100.40", "--fingerprint", hostkeys.Fingerprint(steps.hostKey)); err == nil {
+		t.Fatal("a key that does not log in, and no password, was accepted")
+	}
+	got, found, err := facts.Load(dir, "main")
+	if err != nil || !found || got.Distribution != "Ubuntu" {
+		t.Fatalf("facts = %+v, %v, %v; want the old server's kept", got, found, err)
 	}
 }
