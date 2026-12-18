@@ -8,6 +8,15 @@ page](https://github.com/mydevmachine/devmachine/releases).
 
 To get the latest version, see [Upgrade](upgrade.md).
 
+## v0.23.1 — 2026-12-18
+
+### Fixed
+
+- **Reinstalling a sentinel or a hub on a Mac** no longer fails with
+  "Bootstrap failed: 5" and leaves it stopped.
+- **A machine that cannot download the release** now says so and asks for
+  `--binary`, instead of a bare `tar` error.
+
 ## App v0.19.0 — 2026-12-18
 
 ### Added
