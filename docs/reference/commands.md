@@ -350,6 +350,7 @@ devmachine machines password-login <name> [--off | --keep a,b | --on] [--check] 
 devmachine machines scan --address <a> [--port p]   the SSH fingerprint of a server not added yet; writes nothing
 devmachine machines edit <name> [--set k=v] [--unset k] [--location l] [--check] [--yes]   change a machine's package settings or location
 devmachine machines rm <name> [--yes]     forget a machine; the server keeps running
+devmachine machines replace <name> --address <a> [--port p] [--fingerprint <SHA256:…>] [--password-stdin] [--package-manager brew|ports] [--install-prerequisites]   put a new server in its place, keeping its name, workspaces and packages
 devmachine machines create-local <name> [--distro ubuntu|arch] [--cpus n] [--memory GiB] [--disk GiB] [--add [--key k] [--no-essentials] [--no-aliases] [--location l]]   a machine on your computer
 devmachine machines start <name>          start a local machine
 devmachine machines stop <name>           stop a local machine
@@ -411,6 +412,18 @@ A machine no command has read yet has no `observed` key. The names
 follow Ansible's facts; `path_prefix` is `[]` on Linux. Why this lives
 beside `config.yml` and not in it: [what the CLI knows about a
 machine](../how-it-works/what-the-cli-knows-about-a-machine.md).
+
+`replace` is for the day a server dies or is rebuilt: the new one answers
+at a new address, with a new host key and only a root password. It runs
+the bootstrap `add` runs (trust the host key, log in with the machine's key
+or once with the password, prove the key, turn password login off, install
+Ansible) against `--address` only, and writes nothing until the key is
+proved. Then it swaps the machine's literal addresses for the new one, keeps
+private entries such as `tailscale:<name>`, trusts the new host key, and
+clears what the CLI knew about the old server. Workspaces, packages,
+settings and published apps stay exactly as they were, so `sync` builds the
+same machine again. A machine that logs in with an agent key is refused:
+`rm` it and `add` it again. See [when a machine dies](../guides/when-a-machine-dies.md).
 
 `edit` changes a machine's `settings:` and nothing else, the way
 `workspaces edit` does for a workspace. `--set <package>.<name>=<value>`

@@ -37,6 +37,12 @@ func refreshAliases(cfg config.Config, out io.Writer) error {
 		return err
 	}
 	changed, err := aliases.WriteChanged(path, block)
+	if errors.Is(err, aliases.ErrOtherConfig) {
+		// An automatic refresh never takes another configuration's aliases;
+		// the command that triggered it still did its work.
+		fmt.Fprintf(out, "left the SSH aliases alone: %v\n", err)
+		return nil
+	}
 	if err != nil {
 		return err
 	}

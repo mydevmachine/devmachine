@@ -35,6 +35,7 @@ func newMachinesCmd(opts *options) *cobra.Command {
 		newMachinesScanCmd(opts),
 		newMachinesEditCmd(opts),
 		newMachinesRmCmd(opts),
+		newMachinesReplaceCmd(opts),
 		newMachinesCreateLocalCmd(opts),
 		newMachinesStartCmd(),
 		newMachinesStopCmd(),
@@ -600,7 +601,7 @@ func runMachinesAdd(ctx context.Context, dir string, in io.Reader, out io.Writer
 		return err
 	}
 
-	if updated, err := config.Load(dir); err == nil {
+	if updated, err := config.Load(dir); err == nil && !opts.noAliases {
 		if err := refreshAliases(updated, out); err != nil {
 			return err
 		}

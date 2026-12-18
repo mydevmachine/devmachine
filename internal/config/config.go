@@ -1172,6 +1172,25 @@ func SetMachineLocation(dir, name, location string) error {
 	})
 }
 
+// SetMachinePort writes a machine's SSH port, as `machines replace` does when
+// the new server answers on another one.
+func SetMachinePort(dir, name string, port int) error {
+	return locked(dir, func() error {
+		return editDocument(dir, func(root *yaml.Node) error {
+			machines := field(root, "machines")
+			if machines != nil && machines.Kind == yaml.SequenceNode {
+				for _, entry := range machines.Content {
+					if entry.Kind == yaml.MappingNode && scalar(field(entry, "name")) == name {
+						setField(entry, "port", intNode(port))
+						return nil
+					}
+				}
+			}
+			return fmt.Errorf("`machines` has no entry named %q", name)
+		})
+	})
+}
+
 // SetMachinePasswordLoginKeep replaces one machine's `password_login_keep:`
 // and leaves every other field, and every comment, as it was. An empty list
 // removes the key.

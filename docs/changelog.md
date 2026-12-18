@@ -8,6 +8,27 @@ page](https://github.com/mydevmachine/devmachine/releases).
 
 To get the latest version, see [Upgrade](upgrade.md).
 
+## Unreleased
+
+### Added
+
+- **`machines replace`.** Puts a new server in place of one that died or was
+  rebuilt: new address, new host key, root password once. The machine keeps
+  its name, workspaces, packages and settings, so `sync` builds it again. See
+  [when a machine dies](guides/when-a-machine-dies.md).
+- **What you need**, a page that says what devmachine requires (a computer
+  and a machine over SSH) and what a domain, a private network or Tailscale
+  each add.
+
+### Fixed
+
+- **SSH aliases of another configuration** are no longer overwritten when a
+  second configuration (a scratch copy, a test) writes to the same file. It
+  says so and leaves them alone.
+- **One machine with no trusted host key** no longer stops the SSH aliases
+  of every other machine: its workspaces are skipped until it is trusted.
+- **`machines add --no-aliases`** now writes no aliases at all.
+
 ## v0.23.1 — 2026-12-18
 
 ### Fixed
