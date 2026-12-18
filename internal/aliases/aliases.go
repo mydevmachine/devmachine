@@ -17,6 +17,7 @@ import (
 	"github.com/mydevmachine/devmachine/internal/config"
 	"github.com/mydevmachine/devmachine/internal/hostkeys"
 	"github.com/mydevmachine/devmachine/internal/remote"
+	"golang.org/x/crypto/ssh/knownhosts"
 )
 
 // The block's markers. Everything between them belongs to the CLI, and
@@ -107,6 +108,14 @@ func List(cfg config.Config, opts Options) ([]Alias, error) {
 			return nil, err
 		}
 		key, err := store.Key(machine.Name, machine.Port)
+		var unknown *knownhosts.KeyError
+		if errors.As(err, &unknown) {
+			// A machine this computer has not trusted yet, such as every
+			// machine of a configuration just cloned onto a new computer:
+			// its workspaces get entries once `machines trust` or `setup`
+			// records its key, and the others are written meanwhile.
+			continue
+		}
 		if err != nil {
 			return nil, fmt.Errorf("reading SSH host trust for machine %q: %w", machine.Name, err)
 		}
@@ -247,6 +256,22 @@ func Write(path, block string) error {
 	return err
 }
 
+// ErrOtherConfig means the file's managed block was written from another
+// configuration directory. Replacing it would take away that
+// configuration's aliases, as a scratch copy of a configuration once did.
+var ErrOtherConfig = errors.New("the SSH aliases belong to another configuration")
+
+var configWord = regexp.MustCompile(`ProxyCommand \S+ --config ('(?:[^']|'\\'')*'|\S+) ssh-proxy`)
+
+// blockConfig is the configuration directory a block's aliases were written
+// from, as its ProxyCommand lines name it; "" when they name none.
+func blockConfig(block string) string {
+	if m := configWord.FindStringSubmatch(block); m != nil {
+		return m[1]
+	}
+	return ""
+}
+
 // WriteChanged is Write, reporting whether the file's content actually
 // changed. Automatic refreshes — after a workspace or a machine changes —
 // only have something worth printing when it did.
@@ -267,6 +292,10 @@ func WriteChanged(path, block string) (bool, error) {
 	stop := strings.LastIndex(current, End)
 	switch {
 	case start >= 0 && stop > start:
+		if theirs, ours := blockConfig(current[start:stop]), blockConfig(block); theirs != "" && ours != "" && theirs != ours {
+			return false, fmt.Errorf("%w: %s holds the aliases of %s, not %s; give this configuration an ssh_aliases_path of its own",
+				ErrOtherConfig, path, theirs, ours)
+		}
 		user = strings.Trim(current[:start]+"\n"+current[stop+len(End):], "\n")
 	default:
 		user = strings.Trim(current, "\n")

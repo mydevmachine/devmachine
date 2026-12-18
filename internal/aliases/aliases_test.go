@@ -3,6 +3,7 @@ package aliases
 import (
 	"crypto/ed25519"
 	"crypto/rand"
+	"errors"
 	"os"
 	"path/filepath"
 	"strings"
@@ -457,6 +458,7 @@ func TestRenderSaysWhichMachineHasNoAddressLeft(t *testing.T) {
 		Machines:   []config.Machine{{Name: "main", Hosts: []config.Host{{Address: "tailscale:main"}}, User: "root", Port: 22}},
 		Workspaces: []config.Workspace{{Name: "alice", Machine: "main"}},
 	}
+	pinMachine(t, &cfg.Machines[0], false)
 
 	_, err := Render(cfg, Options{})
 	if err == nil {
@@ -544,5 +546,50 @@ func TestListSkipsAWorkspaceOnASelfMachine(t *testing.T) {
 	}
 	if len(found) != 0 {
 		t.Fatalf("a self machine's workspace produced an alias: %#v", found)
+	}
+}
+
+func TestListSkipsAMachineThisComputerHasNotTrustedYet(t *testing.T) {
+	cfg := twoAddresses(t)
+	cfg.Machines = append(cfg.Machines, config.Machine{
+		Name: "fresh", Hosts: []config.Host{{Address: "203.0.113.20"}}, User: "root", Port: 22,
+		KnownHostsFile: filepath.Join(t.TempDir(), "known_hosts"),
+	})
+	cfg.Workspaces = append(cfg.Workspaces, config.Workspace{Name: "bob", Machine: "fresh"})
+
+	found, err := List(cfg, Options{CLI: "/usr/local/bin/devmachine"})
+	if err != nil {
+		t.Fatalf("one untrusted machine stopped every alias: %v", err)
+	}
+	for _, a := range found {
+		if strings.HasPrefix(a.Name, "bob") {
+			t.Fatalf("wrote %s for a machine with no recorded host key", a.Name)
+		}
+	}
+	if len(found) == 0 || found[0].Name != "alice-devmachine" {
+		t.Fatalf("aliases = %+v, want alice's", found)
+	}
+}
+
+func TestWriteRefusesTheAliasesOfAnotherConfiguration(t *testing.T) {
+	theirs := "Host alice-devmachine\n    ProxyCommand /bin/devmachine --config /home/alice/.config/devmachine ssh-proxy main %p\n"
+	path := fileWith(t, Begin+"\n"+theirs+End+"\nHost work\n    HostName 203.0.113.9\n")
+	ours := "Host bob-devmachine\n    ProxyCommand /bin/devmachine --config /tmp/scratch ssh-proxy main %p\n"
+
+	changed, err := WriteChanged(path, ours)
+	if !errors.Is(err, ErrOtherConfig) || changed {
+		t.Fatalf("WriteChanged = %v, %v; want ErrOtherConfig and no change", changed, err)
+	}
+	if got := read(t, path); !strings.Contains(got, "alice-devmachine") || strings.Contains(got, "bob-devmachine") {
+		t.Fatalf("the file changed:\n%s", got)
+	}
+
+	// The same configuration rewrites its own block as before.
+	same := "Host carol-devmachine\n    ProxyCommand /bin/devmachine --config /home/alice/.config/devmachine ssh-proxy main %p\n"
+	if _, err := WriteChanged(path, same); err != nil {
+		t.Fatal(err)
+	}
+	if got := read(t, path); !strings.Contains(got, "carol-devmachine") || !strings.Contains(got, "Host work") {
+		t.Fatalf("own block not rewritten:\n%s", got)
 	}
 }

@@ -18,6 +18,12 @@ computer, while you wait for a real one.
 
 - [Getting started](getting-started.md) — install devmachine, connect it to a
   server, and see that it works.
+- [What you need](what-you-need.md) — a computer and a machine you reach
+  over SSH; what a domain, a private network or Tailscale add, and what
+  works without them.
+- [When a machine dies](guides/when-a-machine-dies.md) — keep working on
+  your other machines, put a new server in its place with one command, and
+  sync it back.
 - [Set up with a coding agent](agent-setup.md) — hand this page to your coding
   agent. It asks what it needs and does the setup, except the steps only you
   can do.
@@ -68,7 +74,6 @@ list](guides/index.md).
 - [FastAPI app at your own domain](guides/fastapi-with-tls.md)
 - [LibreChat, your own AI chat ecosystem](guides/librechat.md)
 - [Open WebUI on your own server](guides/open-webui.md)
-- [Move your network to a hub](guides/move-to-a-hub.md)
 - [Expose a home server without port forwarding](guides/expose-home-server-without-port-forwarding.md)
 - [Share an app on your computer with friends](guides/share-a-local-app-with-friends.md)
 - [Claude Code, controlled from your phone](guides/claude-code-remote-control.md)
@@ -101,6 +106,7 @@ list](guides/index.md).
 - [Point your domain with GoDaddy](guides/godaddy-dns.md)
 - [Contribute to a Ruby on Rails project](guides/ruby-on-rails.md)
 - [Your own Tailscale with Headscale](guides/headscale.md)
+- [Move your network to a hub](guides/move-to-a-hub.md)
 - [One set of skills for every workspace](guides/shared-skills-for-every-workspace.md)
 
 ## Concepts
