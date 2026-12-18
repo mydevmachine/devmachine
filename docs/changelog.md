@@ -8,6 +8,30 @@ page](https://github.com/mydevmachine/devmachine/releases).
 
 To get the latest version, see [Upgrade](upgrade.md).
 
+## v0.23.0 — 2026-12-18
+
+### Added
+
+- **Hubs and sentinels.** A hub answers for your whole network, and each
+  machine runs a sentinel that keeps one connection open to it, so your
+  computer stops logging in to every machine to read its sessions and stats.
+  Everything is optional: a machine without a sentinel is reached over SSH
+  as before. See [Move your network to a hub](guides/move-to-a-hub.md) and
+  [The hub and its sentinels](how-it-works/hub-and-sentinels.md).
+  - `devmachine hub deploy <machine>` runs a hub on a machine of yours,
+    published on its tailnet address. Run two, and one keeps answering
+    while the other is off. `hub status` lists them, `hub undeploy` removes
+    one.
+  - `devmachine sentinel deploy <machine>` installs the sentinel and points
+    it at every hub. The machine opens no port.
+  - `devmachine device` gives each computer its own key, and `devmachine
+    auth` says which devices the hubs trust. Requests are signed both ways,
+    and a sentinel runs only what its hubs signed for its own machine.
+  - `devmachine hub get` and `hub events` call the hub with this device's
+    key. The hub also serves `/v1/openapi.json`, `/v1/config`, `/v1/boards`,
+    `/v1/widgets` and `/v1/apps`, so another client can draw what the app
+    draws.
+
 ## App v0.18.0 — 2026-12-17
 
 ### Added
