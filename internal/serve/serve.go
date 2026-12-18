@@ -110,6 +110,7 @@ func Handler(b Backend, o Options) http.Handler {
 	mux.HandleFunc("GET /v1/health", func(w http.ResponseWriter, _ *http.Request) {
 		write(w, http.StatusOK, map[string]any{"ok": true, "version": o.Version})
 	})
+	mountOpenAPI(mux)
 	if lib, ok := b.(Library); ok {
 		mountLibrary(mux, lib)
 	}

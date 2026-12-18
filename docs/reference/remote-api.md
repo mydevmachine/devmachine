@@ -34,6 +34,15 @@ curl -H "Authorization: Bearer $TOKEN" "$REMOTE/v1/health"
 {"ok": true, "version": "1.2.3"}
 ```
 
+## For a program in another language
+
+`GET /v1/openapi.json` answers an OpenAPI 3.1 description of every call on
+this page. Generate types or a client from it, for example
+`npx openapi-typescript openapi.json -o devmachine.d.ts`. The widget and app
+formats a client draws are not in it: they have their own contracts,
+`/v1/widgets/contract` and `/v1/apps/contract`, each with a `format` number a
+client checks against the one it was built for.
+
 ## Read
 
 ### `GET /v1/machines`
@@ -262,6 +271,7 @@ them, and change nothing.
 | `GET /v1/widgets/contract` | as `widgets schema --json`: surfaces, views, sizes and providers |
 | `GET /v1/apps` | as `apps list --format json` |
 | `GET /v1/apps/contract` | as `apps schema --json` |
+| `GET /v1/openapi.json` | the OpenAPI 3.1 description of this API |
 
 A client checks `format` in each contract against the one it was built for,
 and reads a board's `problems` the way `widgets validate` reports them.
