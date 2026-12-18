@@ -24,9 +24,11 @@ type Step struct {
 	Pushed int
 }
 
-// Clean says whether the working tree matches HEAD.
+// Clean says whether the tracked files match HEAD. A file git does not track
+// is left out: it neither blocks a fast-forward nor goes in a commit of
+// CommitFiles.
 func Clean(ctx context.Context, dir string) (bool, error) {
-	out, err := run(ctx, dir, "status", "--porcelain")
+	out, err := run(ctx, dir, "status", "--porcelain", "--untracked-files=no")
 	if err != nil {
 		return false, fmt.Errorf("git status: %w", err)
 	}
@@ -100,6 +102,26 @@ func PushHead(ctx context.Context, dir string) error {
 func DropLastCommit(ctx context.Context, dir string) error {
 	if _, err := run(ctx, dir, "reset", "-q", "--hard", "HEAD~1"); err != nil {
 		return fmt.Errorf("git reset: %w", err)
+	}
+	return nil
+}
+
+// CommitFiles commits only the named files, whatever else the tree holds.
+func CommitFiles(ctx context.Context, dir, message string, files ...string) error {
+	if strings.Contains(message, "\n") {
+		return fmt.Errorf("commit message has more than one line: %q", message)
+	}
+	if unsafe := Unsafe(files); len(unsafe) > 0 {
+		return fmt.Errorf("refusing to commit %s: it must never reach this history", strings.Join(unsafe, " "))
+	}
+	if _, err := run(ctx, dir, append([]string{"add", "--"}, files...)...); err != nil {
+		return fmt.Errorf("git add: %w", err)
+	}
+	if _, err := run(ctx, dir, append([]string{"commit", "-q", "-m", message, "--"}, files...)...); err != nil {
+		if strings.Contains(err.Error(), "nothing to commit") || strings.Contains(err.Error(), "no changes added") {
+			return nil
+		}
+		return fmt.Errorf("git commit: %w", err)
 	}
 	return nil
 }
