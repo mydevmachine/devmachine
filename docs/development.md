@@ -202,6 +202,9 @@ The floor is **80%**, and it is a floor rather than a target: it is set at a
 number the tree already clears, so it catches a regression instead of teaching
 everybody to ignore a red gate. Raise it when the number earns it.
 
+The test output goes to `coverage.log`. When a test fails, `make cover`
+prints the failing tests from it, so a red CI run shows which one.
+
 `internal/remote` is the low one, and honestly so — half of it only runs against
 a real machine, and those tests skip without one. `make test-vps` is what
 exercises them.
