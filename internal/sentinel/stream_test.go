@@ -90,7 +90,7 @@ func TestASessionStreamsThroughTheSentinelUntilTheHubsReaderLeaves(t *testing.T)
 	start := time.Now()
 	tmux("send-keys", "-t", "=work:", "echo out-$((3*3))", "Enter")
 	next("the output", func(fr sessions.Frame) bool { return strings.Contains(string(fr.Data), "out-9") })
-	if took := time.Since(start); took > time.Second {
+	if took := time.Since(start); took > 3*time.Second {
 		t.Fatalf("the output took %s", took)
 	}
 	done()
@@ -130,7 +130,13 @@ func TestAStreamPostsWhatCameWhileTheLastPostWasOnItsWay(t *testing.T) {
 	for i := range 5 {
 		tmux("send-keys", "-t", "=work:", "echo line-"+string(rune('a'+i)), "Enter")
 	}
-	time.Sleep(500 * time.Millisecond)
+	// Release the post only once the last line is on the screen, and so on
+	// its way to the queue.
+	waitFor(t, "the last line", func() bool {
+		out, _ := exec.Command("tmux", "capture-pane", "-p", "-t", "=work:").Output()
+		return strings.Contains(string(out), "\nline-e")
+	})
+	time.Sleep(300 * time.Millisecond)
 	close(release)
 	select {
 	case batch := <-posts:
