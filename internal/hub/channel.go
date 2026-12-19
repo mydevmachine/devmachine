@@ -25,6 +25,17 @@ type Beat struct {
 	// Machine is the machine's latest reading in the devmachine-app shape,
 	// from a sentinel that watches it. An earlier sentinel sends none.
 	Machine json.RawMessage `json:"machine,omitempty"`
+	// Git is the repositories that moved since the sentinel's last beat to
+	// this hub.
+	Git []GitChange `json:"git,omitempty"`
+}
+
+// GitChange says what moved in a repository a session works in: head,
+// index or refs.
+type GitChange struct {
+	Path    string   `json:"path"`
+	Owner   string   `json:"owner,omitempty"`
+	Changed []string `json:"changed"`
 }
 
 // ServeStream holds a sentinel's stream open and writes each request to it,
@@ -81,7 +92,7 @@ func (r *Registry) ServeEvents(w http.ResponseWriter, req *http.Request) {
 	defer cancel()
 	startStream(w, rc)
 	q := req.URL.Query()
-	wantStats, wantPorts := q.Get(EventMachineStats) == "1", q.Get("ports") == "1"
+	wantStats, wantPorts, wantGit := q.Get(EventMachineStats) == "1", q.Get("ports") == "1", q.Get(EventGit) == "1"
 	for _, s := range r.Snapshot() {
 		if !writeEvent(w, rc, Event{Type: "machine", Data: map[string]any{
 			"name": s.Name, "online": s.Online, "last_seen": s.LastSeen,
@@ -130,7 +141,7 @@ func (r *Registry) ServeEvents(w http.ResponseWriter, req *http.Request) {
 			}
 			// Readings and ports reach only a client that asks for them, so a
 			// client from before them keeps the stream it knows.
-			if (e.Type == EventMachineStats && !wantStats) || (e.Type == EventPort && !wantPorts) {
+			if (e.Type == EventMachineStats && !wantStats) || (e.Type == EventPort && !wantPorts) || (e.Type == EventGit && !wantGit) {
 				continue
 			}
 			if !writeEvent(w, rc, e) {

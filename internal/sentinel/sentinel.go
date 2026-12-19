@@ -222,14 +222,18 @@ func (o Options) beats(ctx context.Context) {
 		defer stop()
 		changed = ch
 	}
-	o.beat(ctx, true)
+	var sent uint64
+	if o.Watch != nil {
+		sent = o.Watch.sentTo(o.Hub)
+	}
+	sent = o.beat(ctx, true, sent)
 	last := o.Now()
 	for {
 		select {
 		case <-ctx.Done():
 			return
 		case <-tick.C:
-			o.beat(ctx, true)
+			sent = o.beat(ctx, true, sent)
 			last = o.Now()
 		case <-changed:
 			if wait := MinBetween - o.Now().Sub(last); wait > 0 {
@@ -239,19 +243,26 @@ func (o Options) beats(ctx context.Context) {
 				case <-time.After(wait):
 				}
 			}
-			o.beat(ctx, false)
+			sent = o.beat(ctx, false, sent)
 			last = o.Now()
 		}
 	}
 }
 
 // beat posts a beat; full adds the figures read for it, which a beat for a
-// change leaves out, the hub keeping the last ones.
-func (o Options) beat(ctx context.Context, full bool) {
+// change leaves out, the hub keeping the last ones. It carries the
+// repository changes after the one numbered sent, and returns the number of
+// the last one the hub took.
+func (o Options) beat(ctx context.Context, full bool, sent uint64) uint64 {
 	b := hub.Beat{Version: o.Version, Verifies: o.Verifies != nil && o.Verifies(), Capabilities: Capabilities}
+	next := sent
 	if o.Watch != nil {
 		b.Capabilities = append(append([]string{}, Capabilities...), CapEventsStats, CapEventsPorts)
 		b.Machine = o.Watch.Latest()
+		if o.Watch.Git {
+			b.Capabilities = append(b.Capabilities, CapEventsGit)
+			b.Git, next = o.Watch.gitSince(sent)
+		}
 	}
 	if full && o.Stats != nil {
 		if s, err := o.Stats(ctx); err == nil {
@@ -260,9 +271,16 @@ func (o Options) beat(ctx context.Context, full bool) {
 			}
 		}
 	}
-	if err := o.post(ctx, "/v1/sentinel/beat", b); err != nil && ctx.Err() == nil {
-		fmt.Fprintf(o.Log, "sending a beat: %v\n", err)
+	if err := o.post(ctx, "/v1/sentinel/beat", b); err != nil {
+		if ctx.Err() == nil {
+			fmt.Fprintf(o.Log, "sending a beat: %v\n", err)
+		}
+		return sent
 	}
+	if o.Watch != nil && next != sent {
+		o.Watch.markSent(o.Hub, next)
+	}
+	return next
 }
 
 func (o Options) post(ctx context.Context, path string, v any) error {

@@ -18,6 +18,10 @@ To get the latest version, see [Upgrade](upgrade.md).
   as soon as a shown value changes or a port opens or closes, and nothing
   while nothing changes. Sentinels list `events.stats` and `events.ports`,
   so a client keeps its own timer for one that does not.
+- **Repository events.** `/v1/events?git=1` sends a `git` event within about
+  a second when a repository a session works in moves (a commit, a checkout,
+  staging, a fetch), naming the repository and what moved. Sentinels list
+  `events.git`.
 
 - **A sentinel per workspace.** `sentinel deploy <machine> --workspace
   <name>` runs a sentinel as that workspace's account, without root, and

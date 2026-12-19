@@ -134,7 +134,7 @@ func TestHealthListsWhatThisServerCanDo(t *testing.T) {
 	hub := Handler(&fakeBackend{}, Options{Clients: OneToken(token), Devices: func() (auth.File, error) { return auth.File{}, nil },
 		Hub: hubpkg.NewRegistry(hubpkg.NewBroker())})
 	_, body = call(t, hub, "GET", "/v1/health", "", nil)
-	if fmt.Sprint(body["capabilities"]) != "[files signatures sentinels events events.stats events.ports]" {
+	if fmt.Sprint(body["capabilities"]) != "[files signatures sentinels events events.stats events.ports events.git]" {
 		t.Fatalf("a hub lists %v", body["capabilities"])
 	}
 }

@@ -361,6 +361,19 @@ and reads a board's `problems` the way `widgets validate` reports them.
   account's ports and processes. A machine sends them when its
   `sentinel_capabilities` list `events.stats` and `events.ports`; for any
   other, keep your own timer.
+- **Repository events** on `GET /v1/events?git=1`. `git` is `{"name",
+  "workspace", "path", "owner", "changed"}`: a repository a session works
+  in moved, `changed` listing `head` (a commit, a checkout), `index`
+  (staging) and `refs` (a branch, a tag, a fetch). It names the repository
+  and nothing else: read what you need from it. The sentinel finds the
+  repositories from the folders of the processes inside tmux, every 10
+  seconds, and checks them every second, so a commit arrives in about a
+  second. `owner` is the account working in it, which `GET /v1/workspaces`
+  maps to a workspace; `workspace` is set when a workspace's own sentinel
+  saw it, and then `owner` is left out. The machine's sentinel follows a
+  repository only into folders its account owns, at most 50 repositories
+  an account and 200 a machine. A machine sends them when its `sentinel_capabilities` list
+  `events.git`.
 - **Session events** on `GET /v1/events?sessions=1`, or
   `?workspace=web&workspace=api` for some workspaces only. A client that
   asks for neither gets the stream above, unchanged. Each `session` event is

@@ -13,6 +13,7 @@ import (
 	"fmt"
 	"slices"
 	"sort"
+	"strings"
 	"sync"
 	"time"
 
@@ -375,6 +376,12 @@ func (r *Registry) beat(sentinel string, b Beat, lists bool) {
 	s := r.state(machine)
 	s.LastSeen = r.now()
 	whole := r.reader(machine) == l
+	// The machine's own sentinel sees every repository; without it, each
+	// workspace's sentinel sees its own, and none sees another's.
+	var moved []GitEvent
+	if len(b.Git) > 0 && (l.sentinel.Workspace == "" || r.choose(machine, "") == nil) {
+		moved = gitEvents(machine, l.sentinel.Workspace, b.Git)
+	}
 	var reading json.RawMessage
 	var ports []PortEvent
 	if whole {
@@ -401,12 +408,59 @@ func (r *Registry) beat(sentinel string, b Beat, lists bool) {
 	for _, p := range ports {
 		r.broker.Publish(Event{Type: EventPort, Data: p})
 	}
+	for _, g := range moved {
+		r.broker.Publish(Event{Type: EventGit, Data: g})
+	}
+}
+
+// maxGitPerBeat is the most repository changes one beat may carry.
+const maxGitPerBeat = 64
+
+// gitEvents turns what a sentinel says moved into events, keeping only the
+// kinds there are and a sane path. A workspace's sentinel speaks for its
+// workspace only: the account it names is dropped, the workspace stands.
+func gitEvents(machine, workspace string, changes []GitChange) []GitEvent {
+	var out []GitEvent
+	for _, g := range changes {
+		if len(out) == maxGitPerBeat {
+			break
+		}
+		if !strings.HasPrefix(g.Path, "/") || len(g.Path) > 4096 {
+			continue
+		}
+		var kinds []string
+		for _, k := range g.Changed {
+			if (k == "head" || k == "index" || k == "refs") && !slices.Contains(kinds, k) {
+				kinds = append(kinds, k)
+			}
+		}
+		if len(kinds) == 0 {
+			continue
+		}
+		owner := g.Owner
+		if workspace != "" {
+			owner = ""
+		}
+		out = append(out, GitEvent{Name: machine, Workspace: workspace, Path: g.Path, Owner: owner, Changed: kinds})
+	}
+	return out
+}
+
+// GitEvent says a repository a session works in moved. Workspace is set when
+// a workspace's own sentinel saw it; Owner is the account working in it.
+type GitEvent struct {
+	Name      string   `json:"name"`
+	Workspace string   `json:"workspace,omitempty"`
+	Path      string   `json:"path"`
+	Owner     string   `json:"owner,omitempty"`
+	Changed   []string `json:"changed"`
 }
 
 // Event types a client gets only when it asks for them.
 const (
 	EventMachineStats = "machine_stats"
 	EventPort         = "port"
+	EventGit          = "git"
 )
 
 // MachineStatsEvent is a machine's reading in the devmachine-app shape.

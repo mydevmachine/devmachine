@@ -24,6 +24,8 @@ import (
 	"github.com/mydevmachine/devmachine/internal/auth"
 	"github.com/mydevmachine/devmachine/internal/config"
 	"github.com/mydevmachine/devmachine/internal/device"
+	"github.com/mydevmachine/devmachine/internal/gitwatch"
+	"github.com/mydevmachine/devmachine/internal/hub"
 	"github.com/mydevmachine/devmachine/internal/remote"
 	"github.com/mydevmachine/devmachine/internal/repo"
 	"github.com/mydevmachine/devmachine/internal/sentinel"
@@ -116,8 +118,9 @@ func newSentinelRunCmd() *cobra.Command {
 				go syncRegistry(ctx, store, hubs, signer, cmd.ErrOrStderr())
 				cmd.PrintErrf("Changes run only with the signature of a device in the trust registry %s.\n", check.Anchor)
 			}
-			watch := &sentinel.Watch{}
+			watch := &sentinel.Watch{Git: true}
 			go watchMachine(ctx, stats.NewLive(runtime.GOOS), watch, time.Second)
+			go watchRepositories(ctx, gitwatch.New(runtime.GOOS), watch, time.Second)
 			// One connection per hub, all answering through the same ops and
 			// lock: a request from either hub waits for the other's to finish.
 			errs := make(chan error, len(hubs))
@@ -1002,6 +1005,25 @@ func watchMachine(ctx context.Context, live *stats.Live, watch *sentinel.Watch, 
 				last, first = m, false
 			}
 		}
+		select {
+		case <-ctx.Done():
+			return
+		case <-tick.C:
+		}
+	}
+}
+
+// watchRepositories looks every interval for repositories that moved, and
+// queues them on watch.
+func watchRepositories(ctx context.Context, w *gitwatch.Watcher, watch *sentinel.Watch, every time.Duration) {
+	tick := time.NewTicker(every)
+	defer tick.Stop()
+	for {
+		var changes []hub.GitChange
+		for _, c := range w.Pass(ctx) {
+			changes = append(changes, hub.GitChange{Path: c.Path, Owner: c.Owner, Changed: c.Changed})
+		}
+		watch.AddGit(changes)
 		select {
 		case <-ctx.Done():
 			return

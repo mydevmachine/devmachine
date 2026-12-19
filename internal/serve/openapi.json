@@ -715,6 +715,17 @@
             "description": "Send port events ({name, port, owner, change}) when a TCP port starts (opened) or stops (closed) listening on a machine; owner is the account, or null. Only from a sentinel whose sentinel_capabilities list events.ports."
           },
           {
+            "name": "git",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "1"
+              ]
+            },
+            "description": "Send git events ({name, workspace, path, owner, changed}) when a repository a session works in moves; changed lists head, index and refs. Read the details yourself. Only from a sentinel whose sentinel_capabilities list events.git."
+          },
+          {
             "name": "workspace",
             "in": "query",
             "schema": {

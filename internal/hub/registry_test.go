@@ -588,3 +588,49 @@ func TestAMachineBackFromOfflineStartsFromItsNextReading(t *testing.T) {
 		}
 	}
 }
+
+func TestAWorkspacesSentinelsRepositoriesCountOnlyWithoutTheMachinesOwn(t *testing.T) {
+	broker := NewBroker()
+	events, stop := broker.Subscribe()
+	defer stop()
+	r := NewRegistry(broker)
+	web := r.AttachSentinel(Sentinel{Name: "main.web", Machine: "main", Workspace: "web"})
+	defer r.Detach(web)
+	beat := func(who string) {
+		_ = r.ReadBeat(strings.NewReader(`{"version":"1","git":[{"path":"/home/web/app","owner":"web","changed":["head"]}]}`), who)
+	}
+	beat("main.web")
+	whole := r.Attach("main")
+	beat("main.web")
+	beat("main")
+	r.Detach(whole)
+	var got []string
+	for {
+		select {
+		case e := <-events:
+			if g, ok := e.Data.(GitEvent); ok {
+				got = append(got, g.Workspace)
+			}
+			continue
+		default:
+		}
+		break
+	}
+	if strings.Join(got, ",") != "web," {
+		t.Fatalf("git events from %q", got)
+	}
+}
+
+func TestAWorkspacesSentinelSpeaksOnlyForItsWorkspaceAboutRepositories(t *testing.T) {
+	got := gitEvents("main", "web", []GitChange{
+		{Path: "/home/web/app", Owner: "api", Changed: []string{"head", "head", "rm -rf"}},
+		{Path: "relative", Changed: []string{"head"}},
+		{Path: "/home/web/x", Changed: []string{"nothing"}},
+	})
+	if len(got) != 1 || got[0].Owner != "" || got[0].Workspace != "web" || strings.Join(got[0].Changed, ",") != "head" {
+		t.Fatalf("got %+v", got)
+	}
+	if own := gitEvents("main", "", []GitChange{{Path: "/home/web/app", Owner: "web", Changed: []string{"refs"}}}); own[0].Owner != "web" {
+		t.Fatalf("the machine's sentinel lost the owner: %+v", own)
+	}
+}
