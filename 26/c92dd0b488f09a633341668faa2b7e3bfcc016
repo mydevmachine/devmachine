@@ -1,0 +1,23 @@
+.gitignore
+  s_a03a01f733f843::t_c9a7f4663e290a 4
+Makefile
+  s_a03a01f733f843::t_6c9df625b87ba1 29-30
+docs/development.md
+  s_a03a01f733f843::t_fbed0f7f54401d 205-207
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "26c92dd0b488f09a633341668faa2b7e3bfcc016",
+  "prompts": {},
+  "sessions": {
+    "s_a03a01f733f843": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "21f065e4-fac2-461b-b284-ee518236ec8d",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Djalma Araujo <djalma@nossomos.cc>"
+    }
+  }
+}
