@@ -243,3 +243,19 @@ func TestAgainstARealTmuxAViewLeftBehindGoesWithTheNextStream(t *testing.T) {
 		t.Fatalf("the view left behind is still there:\n%s", list)
 	}
 }
+
+func TestAgainstARealTmuxStoppingAStreamOverAndOverLeavesTheServerUp(t *testing.T) {
+	c := realTmux(t)
+	c.tmux(t, "new-session", "-d", "-s", "work", "sh")
+	c.tmux(t, "send-keys", "-t", "=work:", "while :; do echo busy; sleep 0.01; done", "Enter")
+	for range 15 {
+		ctx, cancel := context.WithCancel(context.Background())
+		got := &frames{}
+		done := make(chan error, 1)
+		go func() { done <- Follow(ctx, c, "work", got.add) }()
+		got.wait(t, "output", func(fs []Frame) bool { return len(output(fs)) > 0 })
+		cancel()
+		<-done
+	}
+	c.tmux(t, "has-session", "-t", "=work")
+}
