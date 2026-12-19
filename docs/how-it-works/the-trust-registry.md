@@ -219,10 +219,15 @@ approval.
   `trust-anchor`, not in `device.yml`, so an earlier CLI rewriting
   `device.yml` cannot drop it.
 - Hubs keep trusting `auth.yml` until they are deployed with a trust anchor.
-  `update` and `doctor` name every hub still trusting `auth.yml`, because
-  the weakness stays until the last one moves.
-- Once every hub has an anchor, `auth.yml` is frozen: its format is raised,
-  so an earlier CLI refuses to write it and says to update the CLI.
+  `doctor`, on a device that pinned an anchor, names every hub still
+  trusting `auth.yml` (check `trust registry`), because the weakness stays
+  until the last one moves.
+- Once `auth registry push` reaches every hub, `auth.yml` is frozen: its
+  format becomes 2, it is kept for its history, and a CLI that knows the
+  format refuses to write it and points at the registry. `sentinel deploy`
+  trusts a new sentinel in the registry instead. A CLI from before the
+  registry does not check the format and may still write the file, but no
+  hub reads it any more, so that changes nothing.
 - `auth join`, `auth add`, `auth rm` and `auth list` keep their names; with
   the registry on they write and read the log.
 

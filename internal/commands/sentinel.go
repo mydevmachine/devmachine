@@ -26,6 +26,7 @@ import (
 	"github.com/mydevmachine/devmachine/internal/repo"
 	"github.com/mydevmachine/devmachine/internal/sentinel"
 	"github.com/mydevmachine/devmachine/internal/stats"
+	"github.com/mydevmachine/devmachine/internal/trust"
 	"github.com/spf13/cobra"
 	"golang.org/x/crypto/ssh"
 )
@@ -466,8 +467,16 @@ rm -rf "$tmp"
 }
 
 // trustSentinel puts the sentinel's key in the auth file, replacing an older
-// key the same machine had.
+// key the same machine had; in the registry instead, when this device pinned
+// one.
 func trustSentinel(cmd *cobra.Command, dir, name, key string) error {
+	r, err := openRegistryIn(dir, cmd.ErrOrStderr())
+	if err != nil {
+		return err
+	}
+	if r != nil {
+		return trustSentinelInRegistry(cmd, r, name, key)
+	}
 	f, err := auth.Read(dir)
 	if err != nil {
 		return err
@@ -486,4 +495,29 @@ func trustSentinel(cmd *cobra.Command, dir, name, key string) error {
 	}
 	repo.AutoCommit(cmd.Context(), dir, "chore(config): trust sentinel "+name)
 	return nil
+}
+
+func trustSentinelInRegistry(cmd *cobra.Command, r *registry, name, key string) error {
+	r.refresh(cmd.Context())
+	st, err := r.store.State()
+	if err != nil {
+		return err
+	}
+	old, had := st.Named(name)
+	if had {
+		if strings.TrimSpace(old.Key) == strings.TrimSpace(key) {
+			return nil
+		}
+		if err := r.write(cmd.Context(), trust.OpRemove, &trust.Device{Name: name}); err != nil {
+			return err
+		}
+	}
+	err = r.write(cmd.Context(), trust.OpAdd, &trust.Device{Name: name, Role: auth.Sentinel, Machine: name, Key: strings.TrimSpace(key)})
+	if err != nil && had {
+		if back := r.write(cmd.Context(), trust.OpAdd, &old.Device); back != nil {
+			return fmt.Errorf("trusting the new key of %s: %w; and putting its old key back: %v, so it is trusted under neither", name, err, back)
+		}
+		return fmt.Errorf("trusting the new key of %s: %w; its old key is trusted again", name, err)
+	}
+	return err
 }

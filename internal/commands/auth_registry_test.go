@@ -135,12 +135,8 @@ func TestTheRegistryTrustsWhatItsLogSaysAndNothingPushedToGit(t *testing.T) {
 		t.Fatal("the operator is not trusted after the push")
 	}
 
-	if _, err := w.as("mallory", "", "auth", "join"); err != nil {
-		t.Fatal(err)
-	}
-	if f, _ := auth.Read(w.config); len(f.Devices) != 3 {
-		t.Fatalf("mallory did not reach auth.yml: %+v", f.Devices)
-	}
+	pushed := "format: 1\ndevices:\n  - name: mallory\n    role: principal\n    key: " + w.key("mallory") + "\n    added: 2026-12-19T00:00:00Z\n"
+	writeCommandFile(t, filepath.Join(w.config, auth.FileName), pushed)
 	if w.health("mallory", 0) {
 		t.Fatal("a key written to auth.yml was trusted")
 	}
@@ -295,3 +291,85 @@ type fixedAnswer struct {
 }
 
 func (f fixedAnswer) Run(context.Context, string) (string, error) { return f.out, nil }
+
+func TestAuthYmlFreezesOnceEveryHubTakesTheLog(t *testing.T) {
+	w := newRegistryWorld(t)
+	w.as("operator", "", "auth", "join")
+	out, _ := w.as("operator", "", "auth", "registry", "init", "--yes")
+	w.startHubs(anchorLine.FindStringSubmatch(out)[1])
+	out, err := w.as("operator", "", "auth", "registry", "push")
+	if err != nil || !strings.Contains(out, "frozen") {
+		t.Fatalf("push did not freeze auth.yml: %v\n%s", err, out)
+	}
+	f, err := auth.Read(w.config)
+	if err != nil || f.Format != auth.FormatFrozen || len(f.Devices) != 1 {
+		t.Fatalf("auth.yml after the freeze: %+v %v", f, err)
+	}
+	if _, err := w.as("mallory", "", "auth", "join"); err == nil || !strings.Contains(err.Error(), "frozen") {
+		t.Fatalf("a device without the registry wrote a frozen auth.yml: %v", err)
+	}
+	cmd := NewRootCmd()
+	cmd.SetErr(&bytes.Buffer{})
+	cmd.SetContext(t.Context())
+	mainKey := w.key("main")
+	t.Setenv(device.EnvVar, w.states["operator"])
+	if err := trustSentinel(cmd, w.config, "main", mainKey); err != nil {
+		t.Fatalf("sentinel deploy's trust step: %v", err)
+	}
+	if !w.health("operator", 1) {
+		t.Fatal("the operator lost trust")
+	}
+	anchor, _ := readAnchor(w.states["operator"])
+	st, err := trust.Replay(anchor, mustLog(t, w.states["operator"]))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if d, ok := st.Named("main"); !ok || d.Role != auth.Sentinel || d.Machine != "main" {
+		t.Fatalf("main is not a trusted sentinel in the registry: %+v %v", d, ok)
+	}
+	if f, _ := auth.Read(w.config); len(f.Devices) != 1 {
+		t.Fatal("the sentinel went to the frozen auth.yml")
+	}
+}
+
+func TestDoctorNamesAHubStillTrustingAuthYml(t *testing.T) {
+	w := newRegistryWorld(t)
+	w.as("operator", "", "auth", "join")
+	out, _ := w.as("operator", "", "auth", "registry", "init", "--yes")
+	anchor := anchorLine.FindStringSubmatch(out)[1]
+	w.startHubs(anchor)
+	plain := httptest.NewServer(serve.Handler(serveBackend{}, serve.Options{
+		Clients: func() ([]serve.Client, error) { return nil, nil },
+		Devices: func() (auth.File, error) { return auth.Read(w.config) },
+	}))
+	t.Cleanup(plain.Close)
+	body := mustRead(t, filepath.Join(w.config, hubFileName)) +
+		"  - name: old-hub\n    address: " + plain.URL + "\n    key: " + w.key("old-hub-key") + "\n    since: 2026-12-19T00:00:00Z\n"
+	writeCommandFile(t, filepath.Join(w.config, hubFileName), body)
+	w.t.Setenv(device.EnvVar, w.states["operator"])
+	c, ok := trustRegistryCheck(t.Context(), &options{configDir: w.config})
+	if !ok || c.Status != "warn" || !strings.Contains(c.Detail, "old-hub (trusts auth.yml)") || strings.Contains(c.Detail, "a-hub") {
+		t.Fatalf("%+v %v", c, ok)
+	}
+}
+
+func TestAuthYmlIsNotFrozenWhileItTrustsADeviceTheRegistryDoesNot(t *testing.T) {
+	w := newRegistryWorld(t)
+	w.as("operator", "", "auth", "join")
+	out, _ := w.as("operator", "", "auth", "registry", "init", "--yes")
+	w.startHubs(anchorLine.FindStringSubmatch(out)[1])
+	f, _ := auth.Read(w.config)
+	if err := f.Add(auth.Device{Name: "legacy", Role: auth.Principal, Key: "ssh-rsa AAAAB3NzaC1yc2EAAAADAQABAAAAgQDIvRYpTRvYk/LHuAhR1gXzKl9SsPzFn9NMvQ/vmQ0SkYqj4NIbyLW1kLx8c1a8WMMWg5GKPKdWxJEo5JL0ZPy0zGFMNbJePdnXT1YX7sKbW+7QjF5kbB5aYU7MZQZo+Pmh/GSuGlNj2DiH0fPo8ZrxSeO4J7s9N5lKrJK1y1dxmw=="}); err != nil {
+		t.Fatal(err)
+	}
+	if err := auth.Write(w.config, f); err != nil {
+		t.Fatal(err)
+	}
+	out, err := w.as("operator", "", "auth", "registry", "push")
+	if err != nil || !strings.Contains(out, "is not frozen") || !strings.Contains(out, "legacy") {
+		t.Fatalf("%v\n%s", err, out)
+	}
+	if f, _ := auth.Read(w.config); f.Format == auth.FormatFrozen {
+		t.Fatal("auth.yml was frozen with a device the registry lacks")
+	}
+}

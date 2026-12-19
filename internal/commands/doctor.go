@@ -86,6 +86,9 @@ func doctorEvery(cmd *cobra.Command, opts *options, dir, pinned string, machines
 		reports = append(reports, machineReport{Machine: m.Name, Checks: checks, OK: ok})
 	}
 	local := freshnessChecks(cmd.Context(), pinned)
+	if c, ok := trustRegistryCheck(cmd.Context(), opts); ok {
+		local = append(local, c)
+	}
 	ok := len(failed) == 0 && doctor.OK(local)
 
 	if opts.format == formatJSON {
