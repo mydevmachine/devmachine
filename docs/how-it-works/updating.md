@@ -1,6 +1,6 @@
 # Updating
 
-`devmachine update` does five things in a row. Most of what it does is plain;
+`devmachine update` does six things in a row. Most of what it does is plain;
 these are the parts that are not.
 
 ## It stops before your machines
@@ -154,3 +154,37 @@ GitHub allows 60 unauthenticated API requests an hour, and `doctor` runs
 often, so its answers are kept for 6 hours in your cache folder. `update`
 always asks GitHub again, and stores what it hears, so `doctor` is current
 right after an update.
+
+## The network moves last, hubs first
+
+A hub and a sentinel are the same binary as the CLI, installed on a machine
+at `/usr/local/libexec/devmachine/devmachine`. They keep running the version
+they were installed with until something replaces it, so after a release the
+network is a mix: a CLI that knows a new call, a hub or sentinel that does
+not. Every side keeps serving the other the way it did, so the mix works;
+the network step is what brings it to one version.
+
+It moves hubs before sentinels. A new hub still serves an older sentinel,
+and the hub is where the new calls arrive, so a sentinel is only ever asked
+for what it knows.
+
+On each machine it puts the new version next to the old one: the old binary
+is kept as `devmachine.previous`, the new one goes in, the hub restarts and
+must answer its health call as the new version, then the sentinel restarts
+and must show up online, at the new version, through a hub, and list each
+workspace's sessions. Only then is the machine done. If anything does not
+answer within 90 seconds, the previous binary goes back and both restart on
+it, so a failed upgrade leaves the machine where it was. Sessions live in
+tmux, under the workspace accounts, so no restart ends one.
+
+A machine that cannot be reached is skipped and named, and the next
+`update` picks it up. Running it again does only what is left: a machine
+already at this version is `current`. `devmachine update --rollback
+<machine>` puts the kept version back later, for a machine where the new one
+misbehaves.
+
+When this computer cannot ask a hub (no hub in `hub.yml`, or this device is
+not trusted), the sentinel is checked as a running service on the machine
+instead. `doctor` notes a machine whose hub or sentinel runs an older
+version, with the command that upgrades it; it is a `warn`, never a `fail`.
+

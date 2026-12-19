@@ -63,6 +63,9 @@ type updateFlags struct {
 	cliOnly      bool
 	noMachines   bool
 	continueFrom string
+	check        bool
+	rollback     string
+	binary       string
 }
 
 // How the running CLI was installed, as `update --cli-only --format json`
@@ -106,13 +109,18 @@ func newUpdateCmd(opts *options) *cobra.Command {
 	var flags updateFlags
 	c := &cobra.Command{
 		Use:   "update",
-		Short: "Bring the CLI, packages pin and skills up to date, then check every machine",
+		Short: "Bring the CLI, packages pin and skills up to date, then the machines and the network",
 		Long: "In order: updates the CLI itself, pins the newest packages release, refreshes " +
-			"the skills on your computer, runs doctor, and runs `sync --check` on every " +
-			"reachable machine.\n\n" +
+			"the skills on your computer, runs doctor, runs `sync --check` on every " +
+			"reachable machine, and plans the network: each machine whose hub or sentinel runs " +
+			"another version, hubs first.\n\n" +
 			"Nothing on a machine changes unless you answer yes to the one question at the " +
 			"end, or pass --yes. Without a terminal and without --yes, it stops and prints " +
-			"the sync command to run later.",
+			"the commands to run later. --check prints the plan and changes nothing.\n\n" +
+			"A machine is upgraded next to the version it had: the new binary goes in, the hub " +
+			"restarts and must answer, then the sentinel restarts and must answer through a hub. " +
+			"If either does not, the previous binary goes back. Sessions run in tmux and are " +
+			"never ended. `--rollback <machine>` puts the previous version back later.",
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, args []string) error {
 			u := &updater{cmd: cmd, opts: opts, flags: flags, out: cmd.OutOrStdout()}
@@ -134,9 +142,21 @@ func newUpdateCmd(opts *options) *cobra.Command {
 				}
 				return u.runNoMachines(cmd.Context())
 			}
+			if flags.rollback != "" {
+				if err := u.prepare(); err != nil {
+					return err
+				}
+				return u.rollbackMachine(cmd.Context(), flags.rollback)
+			}
+			if flags.check {
+				if opts.format == formatJSON {
+					u.out = cmd.ErrOrStderr()
+				}
+				return u.runCheck(cmd.Context())
+			}
 			if opts.format == formatJSON {
 				return errors.New("update is for a person to read; --format json is supported only with " +
-					"--cli-only or --no-machines: use `doctor` and `sync --check` with --format json instead")
+					"--cli-only, --no-machines or --check")
 			}
 			return u.run(cmd.Context())
 		},
@@ -147,7 +167,13 @@ func newUpdateCmd(opts *options) *cobra.Command {
 		"update the CLI, packages pin and skills, then stop: no doctor, no sync, no question")
 	c.Flags().BoolVar(&flags.skipCLI, "skip-cli", false, "do not update the CLI itself")
 	c.Flags().BoolVar(&flags.skipPackages, "skip-packages", false, "do not move the packages pin")
-	c.Flags().BoolVar(&flags.yes, "yes", false, "apply the sync without asking; this changes machines")
+	c.Flags().BoolVar(&flags.yes, "yes", false, "apply the sync and upgrade the network without asking; this changes machines")
+	c.Flags().BoolVar(&flags.check, "check", false,
+		"print what the sync and the network upgrade would change, and change nothing")
+	c.Flags().StringVar(&flags.rollback, "rollback", "",
+		"put back, on this machine, the hub and sentinel version it ran before its last upgrade")
+	c.Flags().StringVar(&flags.binary, "binary", "",
+		"the devmachine binary built for the machines (default: this CLI's release, downloaded on each machine)")
 	c.Flags().StringVar(&flags.continueFrom, selfupdate.ContinueFlag, "", "the version the CLI was updated from")
 	_ = c.Flags().MarkHidden(selfupdate.ContinueFlag)
 	return c
@@ -171,7 +197,7 @@ type updater struct {
 // cliOnlyConflict refuses a flag that belongs to a step --cli-only never runs,
 // rather than ignoring it.
 func cliOnlyConflict(cmd *cobra.Command, opts *options) error {
-	for _, name := range []string{"skip-cli", "skip-packages", "yes", "no-machines"} {
+	for _, name := range []string{"skip-cli", "skip-packages", "yes", "no-machines", "check", "rollback", "binary"} {
 		if cmd.Flags().Changed(name) {
 			return fmt.Errorf("--cli-only updates only the CLI; it cannot be combined with --%s", name)
 		}
@@ -187,6 +213,11 @@ func cliOnlyConflict(cmd *cobra.Command, opts *options) error {
 func noMachinesConflict(cmd *cobra.Command, opts *options) error {
 	if cmd.Flags().Changed("yes") {
 		return errors.New("--no-machines never syncs, so there is nothing for --yes to answer")
+	}
+	for _, name := range []string{"check", "rollback", "binary"} {
+		if cmd.Flags().Changed(name) {
+			return fmt.Errorf("--no-machines never reaches a machine; it cannot be combined with --%s", name)
+		}
 	}
 	if opts.machine != "" {
 		return errors.New("--no-machines never reaches a machine; it cannot be combined with --machine")
@@ -303,7 +334,7 @@ func (u *updater) run(ctx context.Context) error {
 	if err := u.prepare(); err != nil {
 		return err
 	}
-	u.steps = 5
+	u.steps = 6
 
 	u.header(1, "CLI")
 	cli, handedOver := u.cliStep(ctx)
@@ -322,7 +353,30 @@ func (u *updater) run(ctx context.Context) error {
 	u.finish(u.doctorStep(ctx))
 
 	u.header(5, "Sync check")
-	u.finish(u.syncStep(ctx))
+	sync := u.syncCheck(ctx)
+	if sync.done != nil {
+		u.finish(*sync.done)
+	}
+
+	u.header(6, "Network")
+	network := u.networkCheck(ctx)
+	if !network.pending() {
+		u.finish(u.networkApply(ctx, network, false))
+	}
+
+	if question := applyQuestion(sync.done == nil, network.pending()); question != "" {
+		apply, err := u.approve(question)
+		if err != nil {
+			u.finish(stepResult{"sync", stepFailed, err.Error()})
+			return u.summary()
+		}
+		if sync.done == nil {
+			u.finish(u.syncApply(ctx, sync, apply))
+		}
+		if network.pending() {
+			u.finish(u.networkApply(ctx, network, apply))
+		}
+	}
 
 	return u.summary()
 }
@@ -641,72 +695,87 @@ func reachable(m config.Machine, checks []doctor.Check) bool {
 	return true
 }
 
-// syncStep runs `sync --check` on every reachable machine, says what would
-// change, and asks one question before applying any of it.
-func (u *updater) syncStep(ctx context.Context) stepResult {
+// syncPlan is what the sync check found: the machines a sync would change,
+// and the ones it could not check.
+type syncPlan struct {
+	pending, failed, unreachable []string
+	// done is the step's result when there is nothing to apply.
+	done *stepResult
+}
+
+func (p syncPlan) withUnreachable(r stepResult) stepResult {
+	if len(p.unreachable) > 0 {
+		r.detail = strings.Join(append([]string{r.detail}, p.unreachable...), "; ")
+	}
+	return r
+}
+
+// syncCheck runs `sync --check` on every reachable machine and says what
+// would change. It applies nothing: that waits for the one question.
+func (u *updater) syncCheck(ctx context.Context) syncPlan {
 	const name = "sync"
+	var p syncPlan
 	if problem := u.configProblem(name); problem != nil {
-		return *problem
+		p.done = problem
+		return p
 	}
 	if len(u.machines) == 0 {
-		return stepResult{name, stepSkipped, "no machine is configured"}
+		p.done = &stepResult{name, stepSkipped, "no machine is configured"}
+		return p
 	}
-
-	var pending, failed, unreachable []string
 	for _, m := range u.machines {
 		if !u.reachable[m.Name] {
 			u.say("  " + m.Name + ": unreachable, so its sync check is skipped")
-			unreachable = append(unreachable, m.Name+" skipped (unreachable)")
+			p.unreachable = append(p.unreachable, m.Name+" skipped (unreachable)")
 			continue
 		}
 		changes, err := u.checkMachine(ctx, m.Name)
 		if err != nil {
 			u.say(fmt.Sprintf("  %s: the sync check failed: %v", m.Name, err))
-			failed = append(failed, m.Name)
+			p.failed = append(p.failed, m.Name)
 			continue
 		}
 		if changes > 0 {
-			pending = append(pending, m.Name)
+			p.pending = append(p.pending, m.Name)
 		}
 	}
-
-	withUnreachable := func(r stepResult) stepResult {
-		if len(unreachable) > 0 {
-			r.detail = strings.Join(append([]string{r.detail}, unreachable...), "; ")
-		}
-		return r
-	}
-
-	if len(pending) == 0 {
+	if len(p.pending) == 0 {
+		var r stepResult
 		switch {
-		case len(failed) > 0:
-			return withUnreachable(stepResult{name, stepFailed, "the check failed on " + strings.Join(failed, ", ")})
-		case len(unreachable) == len(u.machines):
-			return stepResult{name, stepSkipped, strings.Join(unreachable, "; ")}
-		case len(unreachable) > 0:
-			return withUnreachable(stepResult{name, stepNothing, "every reachable machine matches the configuration"})
+		case len(p.failed) > 0:
+			r = p.withUnreachable(stepResult{name, stepFailed, "the check failed on " + strings.Join(p.failed, ", ")})
+		case len(p.unreachable) == len(u.machines):
+			r = stepResult{name, stepSkipped, strings.Join(p.unreachable, "; ")}
+		case len(p.unreachable) > 0:
+			r = p.withUnreachable(stepResult{name, stepNothing, "every reachable machine matches the configuration"})
+		default:
+			r = stepResult{name, stepNothing, "every machine matches the configuration"}
 		}
-		return stepResult{name, stepNothing, "every machine matches the configuration"}
+		p.done = &r
 	}
+	return p
+}
 
-	apply, err := u.approve()
-	if err != nil {
-		return stepResult{name, stepFailed, err.Error()}
+// syncApply applies what syncCheck found, or says how to apply it later.
+func (u *updater) syncApply(ctx context.Context, p syncPlan, apply bool) stepResult {
+	const name = "sync"
+	if p.done != nil {
+		return *p.done
 	}
 	if !apply {
 		u.say("")
 		u.say("  Nothing was applied. To apply it later:")
 		var commands []string
-		for _, m := range pending {
+		for _, m := range p.pending {
 			command := u.syncCommand(m)
 			commands = append(commands, "`"+command+"`")
 			u.say("    " + command)
 		}
-		return withUnreachable(stepResult{name, stepSkipped, "not applied; run " + strings.Join(commands, ", ")})
+		return p.withUnreachable(stepResult{name, stepSkipped, "not applied; run " + strings.Join(commands, ", ")})
 	}
-
+	failed := p.failed
 	var applied []string
-	for _, m := range pending {
+	for _, m := range p.pending {
 		if err := u.applyMachine(ctx, m); err != nil {
 			u.say(fmt.Sprintf("  %s: the sync failed: %v", m, err))
 			failed = append(failed, m)
@@ -715,9 +784,9 @@ func (u *updater) syncStep(ctx context.Context) stepResult {
 		applied = append(applied, m)
 	}
 	if len(failed) > 0 {
-		return withUnreachable(stepResult{name, stepFailed, "failed on " + strings.Join(failed, ", ")})
+		return p.withUnreachable(stepResult{name, stepFailed, "failed on " + strings.Join(failed, ", ")})
 	}
-	return withUnreachable(stepResult{name, stepUpdated, "applied to " + strings.Join(applied, ", ")})
+	return p.withUnreachable(stepResult{name, stepUpdated, "applied to " + strings.Join(applied, ", ")})
 }
 
 // checkMachine runs a dry run on one machine and prints what it would change.
@@ -756,7 +825,7 @@ func (u *updater) checkMachine(ctx context.Context, machine string) (int, error)
 
 // approve is the one question `update` asks. Nobody at a terminal, and no
 // --yes, is a no: a machine never changes on an answer nobody gave.
-func (u *updater) approve() (bool, error) {
+func (u *updater) approve(question string) (bool, error) {
 	if u.flags.yes {
 		return true, nil
 	}
@@ -764,7 +833,7 @@ func (u *updater) approve() (bool, error) {
 	if !fromATerminal(in) {
 		return false, nil
 	}
-	return confirm(in, u.out, "Apply these changes with sync?")
+	return confirm(in, u.out, question)
 }
 
 func (u *updater) applyMachine(ctx context.Context, machine string) error {

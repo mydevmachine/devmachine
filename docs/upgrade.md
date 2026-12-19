@@ -8,30 +8,31 @@ teach your coding agent the CLI. One command brings all three up to date:
 devmachine update
 ```
 
-Then it checks your machines and shows what a sync would change. Nothing on
+Then it checks your machines, shows what a sync would change, and plans the
+network: each machine whose hub or sentinel runs another version. Nothing on
 a server changes until you say yes.
 
 ## What you see
 
 ```
 $ devmachine update
-==> 1/5 CLI
+==> 1/6 CLI
   0.7.17 → v0.7.18
   upgrading through Homebrew
   ...
   starting the new version for the remaining steps
-==> 1/5 CLI
+==> 1/6 CLI
   updated: 0.7.17 → 0.7.18
 
-==> 2/5 Packages
+==> 2/6 Packages
   packages v16 → v17
   updated: v16 → v17
 
-==> 3/5 Skills
+==> 3/6 Skills
   use-devmachine from packages v17 for claude
   updated: 1 filesystem change(s)
 
-==> 4/5 Doctor
+==> 4/6 Doctor
   machine main:
     pass  configuration       machine "main", 1 address(es), admin root, port 22, 1 workspace(s)
     pass  host key            SHA256:... at 203.0.113.10
@@ -39,12 +40,15 @@ $ devmachine update
     ...
   ok: 1 machine(s)
 
-==> 5/5 Sync check
+==> 5/6 Sync check
   main: 3 change(s) would be made
     ~ zsh : Install zsh
     ~ workspace : Create the account
     ~ workspace : Write the SSH keys
-Apply these changes with sync? [y/N]: n
+
+==> 6/6 Network
+  main (hub and sentinel): upgrade 0.7.17 → 0.7.18
+Apply these changes with sync, and upgrade the network? [y/N]: n
 
   Nothing was applied. To apply it later:
     devmachine sync
@@ -56,9 +60,10 @@ Summary
   skills    updated (1 filesystem change(s))
   doctor    ok (1 machine(s))
   sync      skipped (not applied; run `devmachine sync`)
+  network   skipped (not applied; run `devmachine update --skip-cli`)
 ```
 
-The five steps:
+The six steps:
 
 1. **The CLI.** With Homebrew, through `brew upgrade`; otherwise from the
    release archive, checked against its published checksum. The new version
@@ -72,18 +77,28 @@ The five steps:
 4. **Doctor.** Checks every machine. A problem is shown and does not stop the
    update; a machine it cannot reach skips the last step.
 5. **Sync check.** A dry run on every machine it reached, listing what would
-   change, then one question. Answer `y` to apply it now.
+   change.
+6. **Network.** Each machine with a hub or a sentinel, and the version it
+   runs. One that runs an older version than this CLI is planned for an
+   upgrade, hubs first. Then one question for this step and the sync. Answer
+   `y` to apply both now. See [Upgrading an existing
+   network](guides/upgrading-an-existing-network.md).
 
-With more than one machine, `--machine <name>` limits steps 4 and 5 to that
+With more than one machine, `--machine <name>` limits steps 4 to 6 to that
 one. `--skip-cli` and `--skip-packages` leave those alone. `--yes` answers
 the question for you — only for automation you trust to change servers.
 `--cli-only` updates the CLI and stops there: nothing else is read or
 changed. The Devmachine app's "Update CLI" button runs it.
 `--no-machines` updates the CLI, the packages pin and the skills, and stops
 before doctor and the sync check: your computer only, no question.
+`--check` runs doctor, the sync check and the network plan, and changes
+nothing; with `--format json` it prints the plan for a program to read.
+`--rollback <machine>` puts back the hub and sentinel version a machine ran
+before its last upgrade. `--binary` gives the CLI built for the machines,
+in place of the release each machine downloads.
 
 Without a terminal (a cron job, a pipe) `update` never asks and never
-applies: it prints the `sync` command to run later. How and why each step
+applies: it prints the commands to run later. How and why each step
 works: [Updating](how-it-works/updating.md). Every flag:
 [`update`](reference/commands.md#update).
 

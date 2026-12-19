@@ -18,6 +18,13 @@ make accept
 test suite against it. `make accept` runs the CLI acceptance suite. Both must
 be green.
 
+One scenario, `network-upgrade`, is the upgrade gate: it builds a network
+with the last published release (a hub, a machine with a root sentinel, two
+workspaces with a session each), runs `devmachine update` with this build and
+then `update --rollback`, and checks at every step that both sessions are
+still listed through the hub and still running. No release goes out without
+it passing.
+
 Each acceptance scenario gets its own VM, cloned from one base VM that
 `machines create-local` builds and stops right after cloud-init. The base is
 kept between runs, as `devmachine-accept-base-<hash>`, and rebuilt when the

@@ -129,7 +129,52 @@ func machineChecks(ctx context.Context, opts *options, dir, machine string) []do
 	if found, err := credentialsOnMachine(ctx, &machineOpts); err == nil {
 		wanted = found.wanted
 	}
-	return doctor.RunWithScanner(ctx, dir, machine, dial, scanHostKey, wanted)
+	checks := doctor.RunWithScanner(ctx, dir, machine, dial, scanHostKey, wanted)
+	if c, ok := layoutCheck(ctx, &machineOpts, checks); ok {
+		checks = append(checks, c)
+	}
+	return checks
+}
+
+// CheckNetwork is the doctor check that names a machine whose hub or
+// sentinel runs an older version than this CLI.
+const CheckNetwork = "network"
+
+// layoutCheck reads which hub and sentinel run on a machine doctor reached.
+// A machine still on an earlier version is a note with the command that
+// upgrades it, never a failure; a machine with neither gets no check.
+func layoutCheck(ctx context.Context, opts *options, checks []doctor.Check) (doctor.Check, bool) {
+	cfg, err := loadConfig(opts)
+	if err != nil {
+		return doctor.Check{}, false
+	}
+	var m config.Machine
+	switch {
+	case opts.machine != "":
+		if m, err = cfg.Machine(opts.machine); err != nil {
+			return doctor.Check{}, false
+		}
+	case len(cfg.Machines) == 1:
+		m = cfg.Machines[0]
+	default:
+		return doctor.Check{}, false
+	}
+	if m.Self || !isRelease(version) || !reachable(m, checks) {
+		return doctor.Check{}, false
+	}
+	l, err := (&updater{}).layoutOf(ctx, m)
+	if err != nil || (!l.Hub && !l.Sentinel) {
+		return doctor.Check{}, false
+	}
+	l = planLayout(l, "")
+	switch l.Plan {
+	case layoutUpgrade:
+		return doctor.Check{Name: CheckNetwork, Status: doctor.StatusWarn,
+			Detail: describeLayout(l) + "; `devmachine update` upgrades it"}, true
+	case layoutNewer:
+		return doctor.Check{Name: CheckNetwork, Status: doctor.StatusWarn, Detail: describeLayout(l)}, true
+	}
+	return doctor.Check{Name: CheckNetwork, Status: doctor.StatusPass, Detail: describeLayout(l)}, true
 }
 
 func printChecks(out io.Writer, indent string, checks []doctor.Check) {
