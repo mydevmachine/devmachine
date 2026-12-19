@@ -120,7 +120,9 @@ func followOnce(ctx context.Context, client remote.Client, name string, send fun
 // a write to a broken pipe ends the whole server, every session of the
 // account with it. So tmux writes to cat, which is never gone before it:
 // when cat cannot write on, the script tells tmux to detach and drains what
-// is left. The name is checked, so it is safe inline.
+// is left. Stopping the stream signals its whole process group; the reading
+// side ignores the signal and ends when tmux does, at the end of its output.
+// The name is checked, so it is safe inline.
 func followScript(name string) string {
 	// A checked name holds no quote or space, and the script is already
 	// inside single quotes.
@@ -143,7 +145,7 @@ func followScript(name string) string {
 		`  while sleep ` + strconv.Itoa(int(keepAlive/time.Second)) + `; do echo "display -p ok" || break; done`,
 		`  rm -rf "$d"; } > "$f" 2>/dev/null &`,
 		"tmux -u -C new-session -t =" + name + ` -s "` + ViewPrefix + `$$" -f ignore-size < "$f" |`,
-		`  { cat || { echo detach-client 1<>"$f"; exec cat >/dev/null; }; }`,
+		`  { trap "" TERM INT HUP; cat || { echo detach-client 1<>"$f"; exec cat >/dev/null; }; }`,
 	}, "\n")
 	return "sh -c '" + body + "'"
 }
