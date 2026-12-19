@@ -1,0 +1,39 @@
+docs/changelog.md
+  s_a03a01f733f843::t_b4ac4872d7a4ca 18-20
+docs/how-it-works/hub-and-sentinels.md
+  s_a03a01f733f843::t_88608f6c14d09b 153-169
+docs/reference/commands.md
+  s_a03a01f733f843::t_f6ff61d3168bf9 1603,1624-1626
+docs/reference/remote-api.md
+  s_a03a01f733f843::t_1fe191aa6b59a3 372-373
+internal/commands/hub.go
+  s_a03a01f733f843::t_731de2fc0fe4f0 163-165
+internal/commands/hub_sentinel_test.go
+  s_a03a01f733f843::t_aae74c16e07672 5,17,369-402
+internal/commands/remote_serve.go
+  s_a03a01f733f843::t_b9519d5681ff18 188-194
+internal/commands/sentinel.go
+  s_a03a01f733f843::t_1524ef552e2826 13,20,436-437,489-504,512-518,520-521,532-559,562,571-572,576-739,777-779,781,783-790
+internal/hub/registry.go
+  s_a03a01f733f843::t_4a8f3e4efc4813 348-351,366,425-436
+internal/hub/registry_test.go
+  s_a03a01f733f843::t_1a045483531c43 434-450
+internal/serve/openapi.json
+  s_a03a01f733f843::t_fd9d68b21d99c9 956-962
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "b04c2ce3bf71e70787a091b318cd21bcc0147991",
+  "prompts": {},
+  "sessions": {
+    "s_a03a01f733f843": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "21f065e4-fac2-461b-b284-ee518236ec8d",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Djalma Araujo <djalma@nossomos.cc>"
+    }
+  }
+}
