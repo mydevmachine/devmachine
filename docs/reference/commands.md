@@ -1542,6 +1542,44 @@ sentinel answers for its own machine.
   file holding it.
 - `rm` stops trusting a device.
 
+## pair
+
+```
+devmachine pair new [--hub url] [--ttl 15m] [--name name]
+devmachine pair join <link> [--name name]
+devmachine pair pending [--hub url]
+devmachine pair approve <id> --code <code> [--hub url]
+devmachine pair deny <id> [--hub url]
+devmachine pair devices [--hub url]
+devmachine pair revoke <name> [--hub url]
+```
+
+Adds a device with a single-use ticket instead of `auth add --key`. The hub
+must run with pairing on, which is off by default and stays off until the
+feature has been reviewed. `auth join` and `auth add` keep working.
+
+- `new` asks the hub (the first in `hub.yml` unless `--hub`) for a ticket and
+  prints a `devmachine://pair?…` link and its QR code. The link carries the
+  hub's address, its key's fingerprint and the ticket. The hub keeps only the
+  ticket's hash, for `--ttl` (a day at most). A new ticket replaces your
+  previous unused one. `--name` fixes the name the device is trusted under;
+  without it the device's `--name` counts, else its computer's name.
+- `join` runs on the new device. It makes the device's key if there is
+  none, sends the public key with the ticket, checks that the answer is
+  signed by the hub key the link names, prints a code, and waits.
+- `pending` lists the devices waiting, each with its code.
+- `approve` checks that `--code` matches the waiting request, tells the
+  hub, then trusts the key the way `auth add` does (an entry in the
+  registry, or `auth.yml` committed and pushed). Both screens show a code
+  made from the key alone, so a swapped key shows a different code.
+- `deny` refuses a waiting device.
+- `devices` lists the trusted devices with when the hub last saw each.
+- `revoke` removes a device's trust and has every hub refuse its key at once
+  and end what it has open, before the change reaches them. A hub keeps
+  refusing it while it runs with pairing on, until the key is trusted again.
+  A sentinel that checks signatures stops trusting the key when the change
+  reaches it.
+
 ## hub
 
 ```

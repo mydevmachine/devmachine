@@ -433,6 +433,38 @@ and reads a board's `problems` the way `widgets validate` reports them.
 - **`/v1/sentinel/*`**, the sentinels' own channel, which answers no other
   key and no token.
 
+## Pairing
+
+A hub run with pairing on lists `pairing` on `/v1/health`. Pairing is off by
+default until it has been reviewed. These are the calls an app makes to join
+with a link a principal's `devmachine pair new` printed
+(`devmachine://pair?hub=…&key=SHA256:…&t=…`):
+
+- `POST /v1/pair/requests`, unsigned, with `{"ticket", "key", "name"?,
+  "device_name"?}`. The ticket's name wins over `name`, and `name` over
+  `device_name`. A name or key already trusted answers `409 taken` and
+  leaves the ticket unspent. `key` is the new device's public key, as one
+  authorized_keys line. It answers `201` with `{"id", "name", "code",
+  "fingerprint", "expires", "hub_key", "signature"}`, or `403 no-ticket`.
+  Check that `hub_key`'s fingerprint is the link's `key`, then check
+  `signature` (an SSH signature, base64) with it over
+  `devmachine-pair-v1\n<id>\n<fingerprint>\n<hash>`, where `<hash>` is the
+  hex SHA-256 of `devmachine-pair-ticket\n<ticket>`. Show `code`, and compute
+  it yourself too: take the SHA-256 of `devmachine-pair-code\n<key>`, with
+  the key as one line without a comment; read bytes 0–3 and 4–7 as
+  big-endian integers, and print each modulo 1000 as three digits, a space
+  between.
+- `GET /v1/pair/requests/{id}/state`, signed with the new key (the usual
+  signature headers), answers `{"state"}`: `pending`, `approved`, `denied`
+  or `expired`. Once `approved`, the device is in when its signed calls stop
+  answering `401`.
+
+A principal's own key opens `POST /v1/pair/tickets`, `GET
+/v1/pair/requests`, `POST /v1/pair/requests/{id}/approve|deny`, `POST
+/v1/pair/revoke` and `GET /v1/pair/devices`; `devmachine pair` wraps them.
+Approving does not trust anybody: the principal writes the trust first, as
+`auth add` does. A revoked key is refused at once and its open streams end.
+
 ## Errors
 
 A call that fails answers its status and one object:

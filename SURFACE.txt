@@ -94,6 +94,14 @@ devmachine packages rm
 devmachine packages schema
 devmachine packages update
 devmachine packages validate
+devmachine pair
+devmachine pair approve
+devmachine pair deny
+devmachine pair devices
+devmachine pair join
+devmachine pair new
+devmachine pair pending
+devmachine pair revoke
 devmachine remote
 devmachine remote allow
 devmachine remote deny
