@@ -1,6 +1,7 @@
 package serve
 
 import (
+	"context"
 	"errors"
 	"io"
 	"net/http"
@@ -24,7 +25,7 @@ func streaming(path string) bool {
 // mountHub adds the sentinel channel and the event stream. The machine a
 // sentinel answers for is the name its key is trusted under, never a value
 // it sends.
-func mountHub(mux *http.ServeMux, reg *hub.Registry) {
+func mountHub(mux *http.ServeMux, reg *hub.Registry, refresh func(context.Context, []string)) {
 	mux.HandleFunc("GET "+streamPath, func(w http.ResponseWriter, r *http.Request) {
 		d, _ := caller(r)
 		reg.ServeStream(w, r, d.Name)
@@ -57,6 +58,13 @@ func mountHub(mux *http.ServeMux, reg *hub.Registry) {
 		}
 	})
 	mux.HandleFunc("GET "+eventsPath, reg.ServeEvents)
+	mux.HandleFunc("GET "+eventsPath+"/snapshot", func(w http.ResponseWriter, r *http.Request) {
+		scope := r.URL.Query()["workspace"]
+		if refresh != nil {
+			refresh(r.Context(), scope)
+		}
+		write(w, http.StatusOK, reg.Feed().Snapshot(scope))
+	})
 }
 
 var errBadBody = errors.New("the body is not the JSON this call reads")

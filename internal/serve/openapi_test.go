@@ -26,7 +26,7 @@ func TestTheOpenAPIDocumentListsEveryPublicRoute(t *testing.T) {
 		}
 	}
 	route := regexp.MustCompile(`HandleFunc\("(GET|POST|DELETE|PUT) (/v1/[^"]+)"`)
-	routed := []string{"GET " + eventsPath}
+	routed := []string{"GET " + eventsPath, "GET " + eventsPath + "/snapshot"}
 	for _, file := range []string{"serve.go", "library.go", "openapi.go"} {
 		body, err := os.ReadFile(file)
 		if err != nil {

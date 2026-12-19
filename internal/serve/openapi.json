@@ -664,7 +664,7 @@
       "get": {
         "summary": "Events",
         "operationId": "events",
-        "description": "Hub only. A server-sent event stream: `machine` events ({name, online, last_seen}) first for every machine with a sentinel, then on each change; `stats` ({name, stats}) with each beat.",
+        "description": "Hub only. A server-sent event stream: `machine` events ({name, online, last_seen}) first for every machine with a sentinel, then on each change; `stats` ({name, stats}) with each beat. With `sessions=1`, or one `workspace` per workspace to follow, it also sends `session` events ({workspace, machine, revision, change, session}) where change is created, ended or changed. Each has an `id:` to resume from with `Last-Event-ID` (or `since`). `revision` counts one workspace's changes, so a skipped one means a lost event. An id the hub can no longer resume from gets a `reset` event, and the stream ends: read `/v1/events/snapshot` and open it again from its `event_id`.",
         "responses": {
           "200": {
             "description": "The stream.",
@@ -672,6 +672,117 @@
               "text/event-stream": {
                 "schema": {
                   "type": "string"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "parameters": [
+          {
+            "name": "sessions",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "1"
+              ]
+            },
+            "description": "Send session events for every workspace."
+          },
+          {
+            "name": "workspace",
+            "in": "query",
+            "schema": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "style": "form",
+            "explode": true,
+            "description": "Send session events for this workspace only; repeat for each."
+          },
+          {
+            "name": "since",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            },
+            "description": "The event id to resume after, for a client that cannot send Last-Event-ID."
+          }
+        ]
+      }
+    },
+    "/v1/events/snapshot": {
+      "get": {
+        "summary": "Sessions snapshot",
+        "operationId": "eventsSnapshot",
+        "description": "Hub only. Reads the sessions of each workspace (every one, or each `workspace` given) and answers them with the id of the last session event, to open `/v1/events` from.",
+        "parameters": [
+          {
+            "name": "workspace",
+            "in": "query",
+            "schema": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "style": "form",
+            "explode": true
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The snapshot.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "event_id",
+                    "workspaces"
+                  ],
+                  "properties": {
+                    "event_id": {
+                      "type": "string"
+                    },
+                    "workspaces": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "required": [
+                          "workspace",
+                          "machine",
+                          "revision",
+                          "sessions"
+                        ],
+                        "properties": {
+                          "workspace": {
+                            "type": "string"
+                          },
+                          "machine": {
+                            "type": "string"
+                          },
+                          "revision": {
+                            "type": "integer"
+                          },
+                          "sessions": {
+                            "type": "array",
+                            "items": {
+                              "type": "object"
+                            }
+                          },
+                          "error": {
+                            "type": "string"
+                          }
+                        }
+                      }
+                    }
+                  }
                 }
               }
             }

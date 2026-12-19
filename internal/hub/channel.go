@@ -82,6 +82,23 @@ func (r *Registry) ServeEvents(w http.ResponseWriter, req *http.Request) {
 	if err := rc.Flush(); err != nil {
 		return
 	}
+	// Session events only reach a client that asks for them, so a client
+	// from before them keeps the stream it knows.
+	var sessionEvents <-chan feedEvent
+	if follow, scope := followSessions(req); follow {
+		replay, sub, ok := r.feed.subscribe(lastEventID(req), scope)
+		if !ok {
+			writeFlush(w, rc, resetEvent)
+			return
+		}
+		defer r.feed.unsubscribe(sub)
+		for _, e := range replay {
+			if !r.feed.writeEvent(w, rc, e) {
+				return
+			}
+		}
+		sessionEvents = sub.ch
+	}
 	ping := time.NewTicker(PingEvery)
 	defer ping.Stop()
 	for {
@@ -94,6 +111,14 @@ func (r *Registry) ServeEvents(w http.ResponseWriter, req *http.Request) {
 			}
 		case e, ok := <-events:
 			if !ok || !writeEvent(w, rc, e) {
+				return
+			}
+		case e, ok := <-sessionEvents:
+			if !ok {
+				writeFlush(w, rc, resetEvent)
+				return
+			}
+			if !r.feed.writeEvent(w, rc, e) {
 				return
 			}
 		}
