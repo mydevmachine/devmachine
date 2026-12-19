@@ -15,7 +15,7 @@ const IgnoreHeading = "# Written by `devmachine setup git`. Everything here is a
 
 // Ignored is what a configuration directory's .gitignore must hold.
 func Ignored() []string {
-	return []string{"keys/", "secrets.json", "cache/", "history.log", "*.env", "state/", "packages/.install-*", "chats/", "logs/"}
+	return []string{"keys/", "secrets.json", "private.yml", "cache/", "history.log", "*.env", "state/", "packages/.install-*", "chats/", "logs/"}
 }
 
 // GitIgnore renders the file.
@@ -49,7 +49,7 @@ func isUnsafe(p string) bool {
 	switch {
 	case strings.HasPrefix(p, "keys/"):
 		return !strings.HasSuffix(p, ".pub")
-	case p == "secrets.json":
+	case p == "secrets.json", p == "private.yml":
 		return true
 	case strings.HasPrefix(p, "cache/"):
 		return true

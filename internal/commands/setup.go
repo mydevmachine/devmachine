@@ -1195,6 +1195,10 @@ func writeConfig(dir, path string, file configFile, exclusive bool) error {
 		return err
 	}
 	defer unlock()
+	if config.IsSplit(dir) {
+		return fmt.Errorf("%s holds the private layer of an earlier configuration, which would be read over this one: "+
+			"`devmachine config join` it, or move it away, first", filepath.Join(dir, config.PrivateFileName))
+	}
 	flags := os.O_WRONLY | os.O_CREATE | os.O_TRUNC
 	if exclusive {
 		flags = os.O_WRONLY | os.O_CREATE | os.O_EXCL

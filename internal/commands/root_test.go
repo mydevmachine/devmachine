@@ -7,6 +7,8 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/mydevmachine/devmachine/internal/config"
 )
 
 // execute runs the command tree with args and returns what it printed.
@@ -512,5 +514,41 @@ func TestConfigShowJSONDefaultsAreNeverNull(t *testing.T) {
 	}
 	if !strings.Contains(out, `"workspace": []`) || !strings.Contains(out, `"credentials": {}`) {
 		t.Fatalf("empty defaults or credentials are not [] / {}: %s", out)
+	}
+}
+
+func TestConfigSplitShowsFirstAndRefusesWhileHubsReadTheRepository(t *testing.T) {
+	dir := writeConfigDir(t, "machines:\n  - name: main\n    hosts: [203.0.113.10]\ndomain: example.com\n")
+	out, err := execute(t, "--config", dir, "config", "split")
+	if err != nil || !strings.Contains(out, "machines.main.hosts") || !strings.Contains(out, "Nothing moved") {
+		t.Fatalf("%v\n%s", err, out)
+	}
+	if _, err := os.Stat(filepath.Join(dir, config.PrivateFileName)); err == nil {
+		t.Fatal("a plan moved the fields")
+	}
+	out, err = execute(t, "--config", dir, "config", "split", "--yes")
+	if err != nil || !strings.Contains(out, "Split.") {
+		t.Fatalf("%v\n%s", err, out)
+	}
+	if out, err := execute(t, "--config", dir, "config", "show"); err != nil || !strings.Contains(out, "203.0.113.10") {
+		t.Fatalf("the split configuration does not show whole: %v\n%s", err, out)
+	}
+	if _, err := execute(t, "--config", dir, "config", "join"); err != nil {
+		t.Fatal(err)
+	}
+
+	withHub := writeConfigDir(t, "machines:\n  - name: main\n    hosts: [203.0.113.10]\n")
+	writeCommandFile(t, filepath.Join(withHub, hubFileName), "format: 1\nhubs:\n  - name: h\n    address: http://100.64.0.1:7533\n    key: ssh-ed25519 AAAA\n    since: 2026-12-19T00:00:00Z\n")
+	if _, err := execute(t, "--config", withHub, "config", "split", "--yes"); err == nil || !strings.Contains(err.Error(), "hubs") {
+		t.Fatalf("split with hubs: %v", err)
+	}
+}
+
+func TestSetupDoesNotWriteOverAnEarlierPrivateLayer(t *testing.T) {
+	dir := t.TempDir()
+	writeCommandFile(t, filepath.Join(dir, config.PrivateFileName), "format: 1\ndomain: old.example.com\n")
+	err := writeConfig(dir, filepath.Join(dir, config.FileName), configFile{Domain: "new.example.com"}, false)
+	if err == nil || !strings.Contains(err.Error(), config.PrivateFileName) {
+		t.Fatalf("got %v", err)
 	}
 }

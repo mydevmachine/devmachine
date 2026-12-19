@@ -1,0 +1,448 @@
+package config
+
+import (
+	"errors"
+	"fmt"
+	"os"
+	"path/filepath"
+	"slices"
+	"strings"
+
+	"gopkg.in/yaml.v3"
+)
+
+// PrivateFileName holds the private layer of a split configuration: where
+// the machines are and how they are reached, which workspace is on which
+// machine, and what is published. It never goes in the repository.
+const PrivateFileName = "private.yml"
+
+// GuardMachine is the first machine of a split config.yml. A release that
+// predates the split stops at it, because it has no address, with a message
+// that says what to do; this release never shows it.
+const GuardMachine = "update-the-devmachine-cli"
+
+const guardComment = "This configuration is split: addresses, logins, placement and domains are in\n" +
+	PrivateFileName + ", which stays out of git. A devmachine CLI from before the split\n" +
+	"stops at the machine below and asks for an address: update it instead."
+
+// The fields of the private layer. Everything else is shareable.
+var (
+	privateTop       = []string{"domain", "dns_provider", "ssh_aliases_path"}
+	privateMachine   = []string{"hosts", "user", "port", "key", "agent_key", "self", "password_login_keep"}
+	privateWorkspace = []string{"machine", "user", "routes"}
+)
+
+// ErrNoPrivateLayer means config.yml is split and its private layer is not
+// on this computer.
+var ErrNoPrivateLayer = errors.New("this configuration is split and its private layer (" + PrivateFileName + ") is not on this computer")
+
+// IsSplit says whether dir holds a split configuration.
+func IsSplit(dir string) bool {
+	_, err := os.Stat(filepath.Join(dir, PrivateFileName))
+	return err == nil
+}
+
+// readDocument reads config.yml as one document: in a split configuration,
+// with the private layer put back where each field belongs, so every editor
+// sees the whole configuration and writeDocument can take it apart again.
+func readDocument(dir string) (*yaml.Node, error) {
+	path := filepath.Join(dir, FileName)
+	body, err := os.ReadFile(path)
+	if err != nil {
+		return nil, err
+	}
+	var document yaml.Node
+	if err := yaml.Unmarshal(body, &document); err != nil {
+		return nil, fmt.Errorf("parsing %s: %w", path, err)
+	}
+	if len(document.Content) == 0 || document.Content[0].Kind != yaml.MappingNode {
+		return &document, nil
+	}
+	root := document.Content[0]
+	guarded := dropGuard(root)
+	if !IsSplit(dir) {
+		if guarded {
+			return nil, ErrNoPrivateLayer
+		}
+		return &document, nil
+	}
+	if both, _ := PrivateFields(body); len(both) > 0 {
+		return nil, fmt.Errorf("%s holds %s, which the split configuration keeps in %s: move %s there, "+
+			"or finish an interrupted `devmachine config join` by running it again",
+			FileName, strings.Join(both, ", "), PrivateFileName, plural(len(both), "it", "them"))
+	}
+	private, err := readPrivate(dir)
+	if err != nil {
+		return nil, err
+	}
+	if err := merge(root, private); err != nil {
+		return nil, err
+	}
+	return &document, nil
+}
+
+func readPrivate(dir string) (*yaml.Node, error) {
+	path := filepath.Join(dir, PrivateFileName)
+	body, err := os.ReadFile(path)
+	if err != nil {
+		return nil, fmt.Errorf("reading %s: %w", path, err)
+	}
+	var document yaml.Node
+	if err := yaml.Unmarshal(body, &document); err != nil {
+		return nil, fmt.Errorf("parsing %s: %w", path, err)
+	}
+	if len(document.Content) == 0 {
+		return &yaml.Node{Kind: yaml.MappingNode, Tag: "!!map"}, nil
+	}
+	root := document.Content[0]
+	if root.Kind != yaml.MappingNode {
+		return nil, fmt.Errorf("%s is not a configuration", path)
+	}
+	if f := scalar(field(root, "format")); f != "" && f != "1" {
+		return nil, fmt.Errorf("%s has format %s, newer than this CLI reads: update the CLI", path, f)
+	}
+	return root, nil
+}
+
+// writeDocument writes a document readDocument gave, splitting it again when
+// the configuration is split.
+func writeDocument(dir string, document *yaml.Node, mode os.FileMode) error {
+	path := filepath.Join(dir, FileName)
+	if !IsSplit(dir) || len(document.Content) == 0 || document.Content[0].Kind != yaml.MappingNode {
+		return writeYAML(path, document, mode)
+	}
+	old, err := readPrivate(dir)
+	if err != nil {
+		return err
+	}
+	shared, private := partition(document.Content[0])
+	addGuard(shared)
+	privatePath := filepath.Join(dir, PrivateFileName)
+	// Every entry the old private layer had stays in it until config.yml no
+	// longer names it: a crash between the two writes then loses nothing.
+	if union := withLeftovers(private, old); union != nil {
+		if err := writeYAML(privatePath, privateDocument(union), 0o600); err != nil {
+			return err
+		}
+	}
+	if err := writeYAML(path, &yaml.Node{Kind: yaml.DocumentNode, HeadComment: document.HeadComment, Content: []*yaml.Node{shared}}, mode); err != nil {
+		return err
+	}
+	return writeYAML(privatePath, privateDocument(private), 0o600)
+}
+
+func privateDocument(root *yaml.Node) *yaml.Node {
+	return &yaml.Node{Kind: yaml.DocumentNode, Content: []*yaml.Node{root}}
+}
+
+// withLeftovers is the new private layer plus the old entries it no longer
+// has, or nil when it has them all.
+func withLeftovers(private, old *yaml.Node) *yaml.Node {
+	union := &yaml.Node{Kind: yaml.MappingNode, Tag: "!!map", Content: slices.Clone(private.Content)}
+	added := false
+	for _, section := range []string{"machines", "workspaces"} {
+		before := field(old, section)
+		if before == nil || before.Kind != yaml.SequenceNode {
+			continue
+		}
+		now := field(private, section)
+		list := &yaml.Node{Kind: yaml.SequenceNode, Tag: "!!seq"}
+		if now != nil {
+			list.Content = slices.Clone(now.Content)
+		}
+		for _, entry := range before.Content {
+			if entryNamed(now, scalar(field(entry, "name"))) == nil {
+				list.Content = append(list.Content, entry)
+				added = true
+			}
+		}
+		setField(union, section, list)
+	}
+	if !added {
+		return nil
+	}
+	return union
+}
+
+// merge puts each private field back on its entry, by name. A private entry
+// with no entry of its name is refused, so a rename by hand never drops an
+// address in silence.
+func merge(root, private *yaml.Node) error {
+	for _, key := range privateTop {
+		moveField(private, root, key)
+	}
+	if err := mergeEntries(root, private, "machines", privateMachine); err != nil {
+		return err
+	}
+	return mergeEntries(root, private, "workspaces", privateWorkspace)
+}
+
+func mergeEntries(root, private *yaml.Node, section string, keys []string) error {
+	theirs := field(private, section)
+	if theirs == nil || theirs.Kind != yaml.SequenceNode {
+		return nil
+	}
+	ours := field(root, section)
+	for _, p := range theirs.Content {
+		name := scalar(field(p, "name"))
+		entry := entryNamed(ours, name)
+		if entry == nil {
+			return fmt.Errorf("%s has %s %q, which %s does not: rename it in both files, or take it out of %s",
+				PrivateFileName, strings.TrimSuffix(section, "s"), name, FileName, PrivateFileName)
+		}
+		for _, key := range keys {
+			moveField(p, entry, key)
+		}
+	}
+	return nil
+}
+
+// moveField moves one field, key node and comments included, from one
+// mapping to the end of another.
+func moveField(from, to *yaml.Node, key string) {
+	for i := 0; i+1 < len(from.Content); i += 2 {
+		if from.Content[i].Value != key {
+			continue
+		}
+		k, v := from.Content[i], from.Content[i+1]
+		from.Content = slices.Delete(from.Content, i, i+2)
+		setField(to, key, nil)
+		to.Content = append(to.Content, k, v)
+		return
+	}
+}
+
+// partition takes a whole configuration apart: the shareable document keeps
+// the person's own layout, and the private one gets every private field, by
+// name. An entry the shareable side no longer has is not kept.
+func partition(root *yaml.Node) (shared, private *yaml.Node) {
+	shared = root
+	private = &yaml.Node{Kind: yaml.MappingNode, Tag: "!!map"}
+	setField(private, "format", intNode(1))
+	// A comment at the top of the file sits on its first key: it stays at the
+	// top even when that key is private.
+	var top string
+	if len(shared.Content) > 0 && slices.Contains(privateTop, shared.Content[0].Value) {
+		top, shared.Content[0].HeadComment = shared.Content[0].HeadComment, ""
+	}
+	for _, key := range privateTop {
+		moveField(shared, private, key)
+	}
+	if top != "" && len(shared.Content) > 0 {
+		shared.Content[0].HeadComment = joinComments(top, shared.Content[0].HeadComment)
+	}
+	partitionEntries(shared, private, "machines", privateMachine)
+	partitionEntries(shared, private, "workspaces", privateWorkspace)
+	return shared, private
+}
+
+func partitionEntries(shared, private *yaml.Node, section string, keys []string) {
+	entries := field(shared, section)
+	if entries == nil || entries.Kind != yaml.SequenceNode {
+		return
+	}
+	out := &yaml.Node{Kind: yaml.SequenceNode, Tag: "!!seq"}
+	for _, entry := range entries.Content {
+		p := &yaml.Node{Kind: yaml.MappingNode, Tag: "!!map"}
+		for _, key := range keys {
+			moveField(entry, p, key)
+		}
+		if len(p.Content) > 0 {
+			p.Content = append([]*yaml.Node{
+				{Kind: yaml.ScalarNode, Tag: "!!str", Value: "name"},
+				{Kind: yaml.ScalarNode, Tag: "!!str", Value: scalar(field(entry, "name"))},
+			}, p.Content...)
+			out.Content = append(out.Content, p)
+		}
+	}
+	if len(out.Content) > 0 {
+		setField(private, section, out)
+	}
+}
+
+func entryNamed(list *yaml.Node, name string) *yaml.Node {
+	if list == nil || list.Kind != yaml.SequenceNode {
+		return nil
+	}
+	for _, entry := range list.Content {
+		if scalar(field(entry, "name")) == name {
+			return entry
+		}
+	}
+	return nil
+}
+
+// dropGuard takes the guard machine out, and says whether it was there.
+func dropGuard(root *yaml.Node) bool {
+	machines := field(root, "machines")
+	if machines == nil || machines.Kind != yaml.SequenceNode {
+		return false
+	}
+	for i, entry := range machines.Content {
+		if scalar(field(entry, "name")) == GuardMachine {
+			machines.Content = slices.Delete(machines.Content, i, i+1)
+			return true
+		}
+	}
+	return false
+}
+
+func addGuard(root *yaml.Node) {
+	machines := field(root, "machines")
+	if machines == nil || machines.Kind != yaml.SequenceNode {
+		machines = &yaml.Node{Kind: yaml.SequenceNode, Tag: "!!seq"}
+		setField(root, "machines", machines)
+	}
+	guard := &yaml.Node{Kind: yaml.MappingNode, Tag: "!!map", HeadComment: guardComment, Content: []*yaml.Node{
+		{Kind: yaml.ScalarNode, Tag: "!!str", Value: "name"},
+		{Kind: yaml.ScalarNode, Tag: "!!str", Value: GuardMachine},
+	}}
+	machines.Content = append([]*yaml.Node{guard}, machines.Content...)
+}
+
+// PrivateFields lists the private fields a config.yml body holds, as
+// section.name.field: what a split configuration must never commit.
+func PrivateFields(body []byte) ([]string, error) {
+	var document yaml.Node
+	if err := yaml.Unmarshal(body, &document); err != nil {
+		return nil, err
+	}
+	if len(document.Content) == 0 || document.Content[0].Kind != yaml.MappingNode {
+		return nil, nil
+	}
+	root := document.Content[0]
+	var out []string
+	for _, key := range privateTop {
+		if field(root, key) != nil {
+			out = append(out, key)
+		}
+	}
+	for _, s := range []struct {
+		section string
+		keys    []string
+	}{{"machines", privateMachine}, {"workspaces", privateWorkspace}} {
+		entries := field(root, s.section)
+		if entries == nil || entries.Kind != yaml.SequenceNode {
+			continue
+		}
+		for _, entry := range entries.Content {
+			for _, key := range s.keys {
+				if field(entry, key) != nil {
+					out = append(out, s.section+"."+scalar(field(entry, "name"))+"."+key)
+				}
+			}
+		}
+	}
+	return out, nil
+}
+
+// Split moves the private layer out of config.yml into private.yml. Joined
+// does the reverse. Both keep everything the person wrote.
+func Split(dir string) error {
+	return locked(dir, func() error {
+		if IsSplit(dir) {
+			return errors.New("the configuration is already split")
+		}
+		document, err := readDocument(dir)
+		if err != nil {
+			return err
+		}
+		if len(document.Content) == 0 || document.Content[0].Kind != yaml.MappingNode {
+			return fmt.Errorf("%s is not a configuration", FileName)
+		}
+		path := filepath.Join(dir, FileName)
+		mode := modeOf(path)
+		if err := ignorePrivate(dir); err != nil {
+			return err
+		}
+		shared, private := partition(document.Content[0])
+		addGuard(shared)
+		privatePath := filepath.Join(dir, PrivateFileName)
+		if err := writeYAML(privatePath, privateDocument(private), 0o600); err != nil {
+			return err
+		}
+		if err := writeYAML(path, document, mode); err != nil {
+			// config.yml is still whole: without private.yml it is not split.
+			_ = os.Remove(privatePath)
+			return err
+		}
+		return nil
+	})
+}
+
+// ignorePrivate makes sure git never picks private.yml up, in a repository
+// whose .gitignore predates it.
+func ignorePrivate(dir string) error {
+	if _, err := os.Stat(filepath.Join(dir, ".git")); err != nil {
+		return nil
+	}
+	path := filepath.Join(dir, ".gitignore")
+	body, err := os.ReadFile(path)
+	if err != nil && !errors.Is(err, os.ErrNotExist) {
+		return err
+	}
+	for _, line := range strings.Split(string(body), "\n") {
+		if strings.TrimSpace(line) == PrivateFileName {
+			return nil
+		}
+	}
+	if len(body) > 0 && !strings.HasSuffix(string(body), "\n") {
+		body = append(body, '\n')
+	}
+	return replaceFile(path, append(body, []byte(PrivateFileName+"\n")...), modeOf(path))
+}
+
+// Join puts the private layer back in config.yml and removes private.yml.
+func Join(dir string) error {
+	return locked(dir, func() error {
+		if !IsSplit(dir) {
+			return errors.New("the configuration is not split")
+		}
+		privatePath := filepath.Join(dir, PrivateFileName)
+		if whole, err := joinedAlready(dir); err != nil {
+			return err
+		} else if whole {
+			// An earlier join wrote config.yml whole and stopped before
+			// removing private.yml.
+			return os.Remove(privatePath)
+		}
+		document, err := readDocument(dir)
+		if err != nil {
+			return err
+		}
+		path := filepath.Join(dir, FileName)
+		if err := writeYAML(path, document, modeOf(path)); err != nil {
+			return err
+		}
+		if err := os.Remove(privatePath); err != nil {
+			return fmt.Errorf("%s holds everything again, but %s is still there: remove it by hand: %w",
+				FileName, PrivateFileName, err)
+		}
+		return nil
+	})
+}
+
+func joinComments(a, b string) string {
+	if b == "" {
+		return a
+	}
+	return a + "\n\n" + b
+}
+
+// joinedAlready says config.yml is whole again: no guard, and private
+// fields of its own.
+func joinedAlready(dir string) (bool, error) {
+	body, err := os.ReadFile(filepath.Join(dir, FileName))
+	if err != nil {
+		return false, err
+	}
+	var document yaml.Node
+	if err := yaml.Unmarshal(body, &document); err != nil {
+		return false, err
+	}
+	if len(document.Content) == 0 || document.Content[0].Kind != yaml.MappingNode || dropGuard(document.Content[0]) {
+		return false, nil
+	}
+	fields, err := PrivateFields(body)
+	return len(fields) > 0, err
+}

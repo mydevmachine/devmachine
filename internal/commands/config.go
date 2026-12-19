@@ -1,7 +1,10 @@
 package commands
 
 import (
+	"errors"
 	"fmt"
+	"os"
+	"path/filepath"
 	"strings"
 
 	"github.com/mydevmachine/devmachine/internal/config"
@@ -14,7 +17,8 @@ func newConfigCmd(opts *options) *cobra.Command {
 		Use:   "config",
 		Short: "Inspect the configuration this run would use",
 	}
-	cmd.AddCommand(newConfigPathCmd(opts), newConfigShowCmd(opts), newConfigSetCmd(opts), newConfigUnsetCmd(opts))
+	cmd.AddCommand(newConfigPathCmd(opts), newConfigShowCmd(opts), newConfigSetCmd(opts), newConfigUnsetCmd(opts),
+		newConfigSplitCmd(opts), newConfigJoinCmd(opts))
 	return cmd
 }
 
@@ -223,4 +227,93 @@ func asJSON(dir string, cfg config.Config) configJSON {
 		})
 	}
 	return out
+}
+
+func newConfigSplitCmd(opts *options) *cobra.Command {
+	var yes bool
+	c := &cobra.Command{
+		Use:   "split",
+		Short: "Move addresses, logins, placement and domains out of config.yml into " + config.PrivateFileName,
+		Long: "It moves the private layer of the configuration (each machine's hosts, admin login, port and keys, " +
+			"which machine holds each workspace and as which account, routes, the domain and the DNS provider) into " +
+			config.PrivateFileName + ", which never goes in git, and leaves config.yml with what is safe to share. " +
+			"Without --yes it only shows what would move. `devmachine config join` puts everything back.\n\n" +
+			"Fields already committed stay in the repository's history: split a repository nobody else reads, " +
+			"or start a fresh one.",
+		Args: cobra.NoArgs,
+		RunE: func(cmd *cobra.Command, args []string) error {
+			dir, _, err := config.Dir(opts.configDir)
+			if err != nil {
+				return err
+			}
+			if config.IsSplit(dir) {
+				return errors.New("the configuration is already split")
+			}
+			if _, err := loadConfig(opts); err != nil {
+				return err
+			}
+			hubs, err := readHubs(dir)
+			if err != nil {
+				return err
+			}
+			if len(hubs.Hubs) > 0 {
+				return fmt.Errorf("%s lists hubs, and a hub reads the configuration from its git clone, which would lose "+
+					"the private layer: hubs do not hold it yet", hubFileName)
+			}
+			body, err := os.ReadFile(filepath.Join(dir, config.FileName))
+			if err != nil {
+				return err
+			}
+			moving, err := config.PrivateFields(body)
+			if err != nil {
+				return err
+			}
+			if len(moving) == 0 {
+				cmd.Println("config.yml holds no private field: nothing to move.")
+				return nil
+			}
+			cmd.Printf("To %s:\n", config.PrivateFileName)
+			for _, f := range moving {
+				cmd.Printf("  %s\n", f)
+			}
+			if !yes {
+				cmd.Println("\nNothing moved. Run again with --yes to split.")
+				return nil
+			}
+			if err := config.Split(dir); err != nil {
+				return err
+			}
+			if _, err := loadConfig(opts); err != nil {
+				return fmt.Errorf("the split configuration does not load, put it back with `devmachine config join`: %w", err)
+			}
+			repo.AutoCommit(cmd.Context(), dir, "chore(config): split the private layer into "+config.PrivateFileName)
+			cmd.Printf("\nSplit. %s stays on this computer and out of git; back it up.\n", config.PrivateFileName)
+			if repo.IsRepo(dir) {
+				cmd.Println("What was committed before is still in the repository's history.")
+			}
+			return nil
+		},
+	}
+	c.Flags().BoolVar(&yes, "yes", false, "move the fields, not only show them")
+	return c
+}
+
+func newConfigJoinCmd(opts *options) *cobra.Command {
+	return &cobra.Command{
+		Use:   "join",
+		Short: "Put " + config.PrivateFileName + " back into config.yml",
+		Args:  cobra.NoArgs,
+		RunE: func(cmd *cobra.Command, args []string) error {
+			dir, _, err := config.Dir(opts.configDir)
+			if err != nil {
+				return err
+			}
+			if err := config.Join(dir); err != nil {
+				return err
+			}
+			repo.AutoCommit(cmd.Context(), dir, "chore(config): join the private layer back into config.yml")
+			cmd.Println("Joined: config.yml holds the whole configuration again.")
+			return nil
+		},
+	}
 }

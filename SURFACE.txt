@@ -22,9 +22,11 @@ devmachine chat send
 devmachine chat session
 devmachine chat show
 devmachine config
+devmachine config join
 devmachine config path
 devmachine config set
 devmachine config show
+devmachine config split
 devmachine config unset
 devmachine credentials
 devmachine credentials list

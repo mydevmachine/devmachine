@@ -309,12 +309,17 @@ func Load(dir string) (Config, error) {
 	var c Config
 
 	path := filepath.Join(dir, FileName)
-	body, err := os.ReadFile(path)
+	document, err := readDocument(dir)
 	if err != nil {
-		return c, fmt.Errorf("reading %s: %w", path, err)
+		if errors.Is(err, os.ErrNotExist) {
+			return c, fmt.Errorf("reading %s: %w", path, err)
+		}
+		return c, err
 	}
-	if err := yaml.Unmarshal(body, &c); err != nil {
-		return c, fmt.Errorf("parsing %s: %w", path, err)
+	if len(document.Content) > 0 {
+		if err := document.Decode(&c); err != nil {
+			return c, fmt.Errorf("parsing %s: %w", path, err)
+		}
 	}
 	self, err := DeviceSelf()
 	if err != nil {
@@ -761,7 +766,7 @@ func Save(dir string, c Config) error {
 	return locked(dir, func() error {
 		path := filepath.Join(dir, FileName)
 
-		body, err := os.ReadFile(path)
+		document, err := readDocument(dir)
 		if errors.Is(err, os.ErrNotExist) {
 			return writeYAML(path, &c, 0o600)
 		}
@@ -771,10 +776,6 @@ func Save(dir string, c Config) error {
 
 		mode := modeOf(path)
 
-		var document yaml.Node
-		if err := yaml.Unmarshal(body, &document); err != nil {
-			return fmt.Errorf("parsing %s: %w", path, err)
-		}
 		if len(document.Content) == 0 || document.Content[0].Kind != yaml.MappingNode {
 			return writeYAML(path, &c, mode)
 		}
@@ -791,7 +792,7 @@ func Save(dir string, c Config) error {
 				return fmt.Errorf("writing %s: %w", path, err)
 			}
 		}
-		return writeYAML(path, &document, mode)
+		return writeDocument(dir, document, mode)
 	})
 }
 
@@ -921,17 +922,12 @@ func AddMachine(dir string, m Machine) error {
 	return locked(dir, func() error {
 		path := filepath.Join(dir, FileName)
 
-		body, err := os.ReadFile(path)
+		document, err := readDocument(dir)
 		if errors.Is(err, os.ErrNotExist) {
 			return fmt.Errorf("there is no %s to add to: run `devmachine setup` for the first machine", path)
 		}
 		if err != nil {
 			return fmt.Errorf("reading %s: %w", path, err)
-		}
-
-		var document yaml.Node
-		if err := yaml.Unmarshal(body, &document); err != nil {
-			return fmt.Errorf("parsing %s: %w", path, err)
 		}
 		if len(document.Content) == 0 || document.Content[0].Kind != yaml.MappingNode {
 			return fmt.Errorf("%s is not a configuration: run `devmachine setup` for the first machine", path)
@@ -950,7 +946,7 @@ func AddMachine(dir string, m Machine) error {
 		}
 		machines.Content = append(machines.Content, machineNode(m))
 
-		return writeYAML(path, &document, modeOf(path))
+		return writeDocument(dir, document, modeOf(path))
 	})
 }
 
@@ -984,13 +980,9 @@ func RemoveMachine(dir, name string) error {
 				name, strings.Join(sent, ", "), plural(len(sent), "it", "them"))
 		}
 
-		body, err := os.ReadFile(path)
+		document, err := readDocument(dir)
 		if err != nil {
 			return fmt.Errorf("reading %s: %w", path, err)
-		}
-		var document yaml.Node
-		if err := yaml.Unmarshal(body, &document); err != nil {
-			return fmt.Errorf("parsing %s: %w", path, err)
 		}
 		if len(document.Content) == 0 || document.Content[0].Kind != yaml.MappingNode {
 			return fmt.Errorf("%s is not a configuration", path)
@@ -1005,7 +997,7 @@ func RemoveMachine(dir, name string) error {
 				continue
 			}
 			machines.Content = append(machines.Content[:i], machines.Content[i+1:]...)
-			return writeYAML(path, &document, modeOf(path))
+			return writeDocument(dir, document, modeOf(path))
 		}
 		return fmt.Errorf("no machine named %q in %s", name, path)
 	})
@@ -1353,17 +1345,12 @@ func RemoveWorkspace(dir, name string) error {
 func editDocument(dir string, edit func(root *yaml.Node) error) error {
 	path := filepath.Join(dir, FileName)
 
-	body, err := os.ReadFile(path)
+	document, err := readDocument(dir)
 	if errors.Is(err, os.ErrNotExist) {
 		return fmt.Errorf("there is no %s to edit: run `devmachine setup` for the first machine", path)
 	}
 	if err != nil {
 		return fmt.Errorf("reading %s: %w", path, err)
-	}
-
-	var document yaml.Node
-	if err := yaml.Unmarshal(body, &document); err != nil {
-		return fmt.Errorf("parsing %s: %w", path, err)
 	}
 	if len(document.Content) == 0 || document.Content[0].Kind != yaml.MappingNode {
 		return fmt.Errorf("%s is not a configuration: run `devmachine setup` for the first machine", path)
@@ -1372,7 +1359,7 @@ func editDocument(dir string, edit func(root *yaml.Node) error) error {
 	if err := edit(document.Content[0]); err != nil {
 		return err
 	}
-	return writeYAML(path, &document, modeOf(path))
+	return writeDocument(dir, document, modeOf(path))
 }
 
 // workspaceNode is a workspace as the file holds it.
