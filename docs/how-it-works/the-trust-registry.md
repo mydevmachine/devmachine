@@ -1,0 +1,230 @@
+# The trust registry (design)
+
+> **Status: design under security review. Nothing on this page is in a
+> release.** The code that implements it ships off by default and stays off
+> until an independent review of this design has happened. Until then the
+> network trusts `auth.yml` as described in [Devices and the auth
+> file](devices-and-auth.md), with the mitigation in [Who can write to the
+> repository](devices-and-auth.md#who-can-write-to-the-repository).
+
+This page is written for the reviewer as much as for a user: it states what
+the registry must guarantee, what it trusts, and how each guarantee is met.
+
+## The problem it replaces
+
+Today the list of trusted devices is `auth.yml`, a file in the
+configuration's git repository. Every hub follows that repository with
+`git fetch` and `merge --ff-only` and re-reads `auth.yml` on each request,
+without checking who wrote a commit. Whoever can push to the repository can
+add a principal, and within about a minute every hub accepts that key. A
+principal can run commands in every workspace that has a sentinel.
+
+Push access is wider than it looks: a workspace logged in with the owner's
+GitHub account, the hub's own git key, a collaborator, a stolen GitHub
+session.
+
+## What it must guarantee
+
+1. A commit pushed to the configuration's repository cannot add, change or
+   remove a trusted device.
+2. A compromised hub cannot admit a device.
+3. A new computer is admitted by the approval of a principal already
+   trusted, by the recovery key, or (phase 2) by a passkey registered for
+   the network, and by nothing else.
+4. A hub that rewrites or hides part of the history is detected by every
+   device and every other hub that has seen it.
+
+Non-goals: protecting a machine from someone who already has root on it,
+protecting against a stolen principal key before it is removed, and hiding
+which devices exist from a trusted device.
+
+## The pieces
+
+### The log
+
+Trust is an append-only log of entries. Each entry is canonical JSON with:
+
+| Field | Meaning |
+|---|---|
+| `seq` | position in the log, from 0 |
+| `prev` | SHA-256 of the previous entry's canonical bytes, empty for `seq` 0 |
+| `time` | when it was written (informational; never used to order) |
+| `op` | `genesis`, `add`, `remove` or `rotate-recovery` |
+| `device` | for `add` and `remove`: name, role (`principal` or `sentinel`), machine (for a sentinel), public key |
+| `recovery` | for `genesis` and `rotate-recovery`: the recovery key's public half |
+| `by` | the fingerprint of the key that signs the entry |
+| `sig` | an Ed25519 signature by `by` over the canonical bytes of every other field |
+
+The canonical bytes are the entry's JSON with keys sorted and no
+insignificant whitespace, without `sig` (and without `recovery_sig`). A
+signature covers the text `devmachine-trust-v1` and a newline followed by
+those bytes, so a signature made for the log can never pass for a request
+signature, or the reverse. The hash of an entry covers its canonical bytes
+with its signatures. Keys are Ed25519 only.
+
+An entry has no room for fields a verifier does not know: an earlier CLI
+that drops one computes another hash and refuses the log, and says to update
+the CLI, rather than trusting what it cannot read.
+
+An entry is valid at its position when:
+
+- `seq` is one more than the previous entry's and `prev` is its hash;
+- `by` is either a principal trusted by the log up to the previous entry, or
+  the recovery key in force at that point;
+- the signature verifies;
+- the signature is written the one way it can be (Ed25519, nothing after
+  it, standard base64), since the hash covers its text and a second
+  encoding would make the same entry look like another;
+- the entry carries only the fields its operation uses;
+- the change makes sense: an `add` does not reuse a trusted name or key, and
+  never makes the recovery key a device; a `remove` names a trusted device;
+  the last principal cannot be removed;
+- a principal is removed only by itself or by the recovery key. A sentinel
+  is removed by any principal. Without this rule one stolen principal key
+  could remove every other principal, and remove again whatever the
+  recovery key added back.
+
+The set of trusted devices is whatever replaying the log from `seq` 0 gives.
+Nothing else is consulted.
+
+### The anchor
+
+Entry 0, `genesis`, names the first principal and the recovery key, and is
+signed by both: by the principal as `sig`, and by the recovery key in an
+extra `recovery_sig` field. Its hash is the network's **anchor**.
+
+The anchor is what every party pins, outside git:
+
+- a device keeps it in its own state directory (`DEVMACHINE_STATE`), next
+  to its key, when it creates the registry or joins it;
+- a hub receives it on its command line at deploy (`hub serve --trust-anchor
+  <hash>`), written into its service unit over SSH by `hub deploy`;
+- a sentinel receives it the same way at `sentinel deploy`, so it can check principals itself.
+
+A log whose entry 0 does not hash to the pinned anchor is refused whole.
+
+### The recovery key
+
+An Ed25519 key made when the registry is created. Its private half is shown
+once, as a line meant for a password manager or paper, and never written to
+disk by the CLI. It can sign any entry, including adding a principal when
+every device is lost, and rotating itself (`rotate-recovery`, signed by the
+old recovery key). Every entry it signs is shown by `devmachine auth list`
+and announced by each hub in its event stream, so its use cannot go
+unnoticed.
+
+### The hubs
+
+A hub stores the log in its state directory and serves it:
+
+- `GET /v1/trust` returns the whole log (signed request, any trusted device);
+- `POST /v1/trust` appends one entry (signed request; the entry itself is
+  what is checked, not who sent it).
+
+A hub has no key that makes an entry valid: it verifies and stores. On a
+`POST` it accepts the entry only if it is valid at the next position of its
+own log, and answers `409` with its head otherwise, so the writer re-reads
+and re-signs.
+
+Hubs exchange logs: each one asks every other hub in `hub.yml` for its log
+every minute and adopts entries it does not have when they extend its own
+log validly. `hub.yml` here only tells a hub *where* to look; whatever it
+finds is verified from the anchor, so a changed `hub.yml` cannot inject
+anything.
+
+**Two writers at once.** Two principals writing to two hubs at the same time
+can both produce a valid entry at the same `seq`. When a hub sees a peer's
+log diverge from its own at some `seq`:
+
+- a branch holding a `remove` or a `rotate-recovery` wins over one that does
+  not. The writer of the other branch can pick its entry's hash by trying
+  times, so a hash rule alone would let a stolen key always outrun the entry
+  that revokes it;
+- when both branches hold one, the hub merges nothing and reports the fork;
+  a principal settles it by hand;
+- otherwise the branch whose entry at that position has the smaller hash
+  wins, so every hub that sees both picks the same one.
+
+The losing branch's entries are kept aside as **orphans**. The writer of an
+orphaned entry learns of it (see below) and signs it again on top of the
+new head.
+
+### The devices
+
+Each device keeps a verified copy of the log in its state directory. Every
+command that reads trust (`auth list`, `hub get`, the app) fetches the log
+from the hubs, verifies it from the anchor, and checks that it extends the
+copy it has: a hub whose log does not contain the device's copy as a prefix
+is reported by name as **rewriting history**, and its answers are ignored.
+
+A device that writes an entry sends it to every hub and checks, on the next
+read, that each hub's log contains it.
+
+### Admitting a new computer
+
+1. The new computer runs `devmachine auth join`. With the registry on, this
+   prints a short request: its name and public key.
+2. A trusted principal runs `devmachine auth approve <name> --key <line>`
+   (or approves in the app), which signs an `add` entry and sends it to the
+   hubs. The two people compare the key's fingerprint through a channel they
+   trust, as they would an SSH host key.
+3. The new computer pins the anchor it is shown by the approving device,
+   fetches the log, verifies it and finds itself in it.
+
+When no principal is at hand, `devmachine auth recover` asks for the
+recovery key line, signs the `add` with it, and forgets it.
+
+### Phase 2: passkeys
+
+A passkey would let a new computer be admitted with nothing but the owner's
+phone. WebAuthn binds a passkey to a relying-party ID, a domain name, and
+needs a page served over HTTPS under that name. Hubs answer on tailnet
+addresses with no stable public name, so the choice is between:
+
+- one relying-party ID for every network (for example the project's own
+  site), with a static page that runs the ceremony and hands the assertion
+  to the CLI on `localhost`; the assertion signs the hash of the proposed
+  entry, so the CLI can check it was over its own challenge, but a
+  compromised page could ask for an assertion over a different entry while
+  the owner is using it;
+- a relying-party ID under the network's own domain, which needs the owner
+  to serve one page there.
+
+This choice is open for the review, and passkeys are not implemented until
+it is made. A machine without a screen never joins by passkey; it joins by
+approval.
+
+## Moving from `auth.yml`
+
+- The registry is off until a principal runs `devmachine auth registry
+  init`. That command shows the devices in `auth.yml`, asks once, writes the
+  genesis entry (this device as the first principal, a new recovery key) and
+  one `add` per other device, all signed by this device, and pins the anchor
+  here.
+- Hubs keep trusting `auth.yml` until they are deployed with a trust anchor.
+  `update` and `doctor` name every hub still trusting `auth.yml`, because
+  the weakness stays until the last one moves.
+- Once every hub has an anchor, `auth.yml` is frozen: its format is raised,
+  so an earlier CLI refuses to write it and says to update the CLI.
+- `auth join`, `auth add`, `auth rm` and `auth list` keep their names; with
+  the registry on they write and read the log.
+
+## Pieces used
+
+Ed25519 signatures (Go's `crypto/ed25519`, through the SSH key format the
+devices already use), SHA-256, and canonical JSON. No new cryptography.
+
+## For the reviewer
+
+The questions this design most wants a second opinion on:
+
+1. The fork rule: revocations first, two revoking branches settled by
+   hand, otherwise the smaller hash; orphans re-signed by their writer.
+2. Removing a principal needs that principal or the recovery key. That
+   makes a lost laptop a recovery-key event: is that the right trade?
+3. The anchor pinned at deploy over SSH: is SSH (with the pinned host key)
+   the right channel, given that the same SSH access can already replace
+   the hub binary?
+4. The recovery key's reach: it can do anything a principal can. Should it
+   be limited to adding and removing principals?
+5. Passkeys: which relying-party option, if either.
