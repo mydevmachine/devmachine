@@ -12,6 +12,13 @@ To get the latest version, see [Upgrade](upgrade.md).
 
 ### Added
 
+- **Machine readings and ports as events.** A sentinel reads its machine
+  every second and the hub sends `machine_stats` (in the `devmachine-app`
+  package's shape) and `port` events on `/v1/events?machine_stats=1&ports=1`
+  as soon as a shown value changes or a port opens or closes, and nothing
+  while nothing changes. Sentinels list `events.stats` and `events.ports`,
+  so a client keeps its own timer for one that does not.
+
 - **A sentinel per workspace.** `sentinel deploy <machine> --workspace
   <name>` runs a sentinel as that workspace's account, without root, and
   the hub sends the workspace's requests to it. The machine's sentinel keeps

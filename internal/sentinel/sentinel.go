@@ -45,9 +45,13 @@ type Options struct {
 	// Verifies, when it answers true, tells the hub this sentinel checks the
 	// asking device, so the hub sends it typed operations with their origin.
 	Verifies func() bool
-	HTTP     *http.Client
-	Log      io.Writer
-	Now      func() time.Time
+	// Watch, when set, is the machine's latest reading in the devmachine-app
+	// shape: each beat carries it, and a change sends a beat at once, at
+	// most one every MinBetween.
+	Watch *Watch
+	HTTP  *http.Client
+	Log   io.Writer
+	Now   func() time.Time
 }
 
 // MaxLine is the longest request line a sentinel reads. The hub accepts
@@ -212,19 +216,44 @@ func (o Options) input(ctx context.Context, id string) (io.ReadCloser, error) {
 func (o Options) beats(ctx context.Context) {
 	tick := time.NewTicker(hub.BeatEvery)
 	defer tick.Stop()
+	var changed <-chan struct{}
+	if o.Watch != nil {
+		ch, stop := o.Watch.subscribe()
+		defer stop()
+		changed = ch
+	}
+	o.beat(ctx, true)
+	last := o.Now()
 	for {
-		o.beat(ctx)
 		select {
 		case <-ctx.Done():
 			return
 		case <-tick.C:
+			o.beat(ctx, true)
+			last = o.Now()
+		case <-changed:
+			if wait := MinBetween - o.Now().Sub(last); wait > 0 {
+				select {
+				case <-ctx.Done():
+					return
+				case <-time.After(wait):
+				}
+			}
+			o.beat(ctx, false)
+			last = o.Now()
 		}
 	}
 }
 
-func (o Options) beat(ctx context.Context) {
+// beat posts a beat; full adds the figures read for it, which a beat for a
+// change leaves out, the hub keeping the last ones.
+func (o Options) beat(ctx context.Context, full bool) {
 	b := hub.Beat{Version: o.Version, Verifies: o.Verifies != nil && o.Verifies(), Capabilities: Capabilities}
-	if o.Stats != nil {
+	if o.Watch != nil {
+		b.Capabilities = append(append([]string{}, Capabilities...), CapEventsStats, CapEventsPorts)
+		b.Machine = o.Watch.Latest()
+	}
+	if full && o.Stats != nil {
 		if s, err := o.Stats(ctx); err == nil {
 			if body, err := json.Marshal(s); err == nil {
 				b.Stats = body

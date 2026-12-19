@@ -693,6 +693,28 @@
             "description": "Send session events for every workspace."
           },
           {
+            "name": "machine_stats",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "1"
+              ]
+            },
+            "description": "Send machine_stats events ({name, stats}): each machine's reading in the devmachine-app shape (collected_at, memory, swap, disk, load, users, ports, errors), first the latest one of every machine that has one, then each time it changes in what a client shows, at most once a second per sentinel. Only from a sentinel whose sentinel_capabilities list events.stats."
+          },
+          {
+            "name": "ports",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "1"
+              ]
+            },
+            "description": "Send port events ({name, port, owner, change}) when a TCP port starts (opened) or stops (closed) listening on a machine; owner is the account, or null. Only from a sentinel whose sentinel_capabilities list events.ports."
+          },
+          {
             "name": "workspace",
             "in": "query",
             "schema": {

@@ -320,7 +320,7 @@ func TestHubEventsTurnsTheStreamIntoJSONLines(t *testing.T) {
 	}))
 	defer srv.Close()
 	var buf bytes.Buffer
-	err := followEvents(t.Context(), &options{}, srv.URL, json.NewEncoder(&buf))
+	err := followEvents(t.Context(), &options{}, srv.URL, "/v1/events", json.NewEncoder(&buf))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -339,7 +339,7 @@ func TestHubEventsStopsOnARefusal(t *testing.T) {
 		http.Error(w, `{"error":{"kind":"unauthorized"}}`, http.StatusUnauthorized)
 	}))
 	defer srv.Close()
-	err := followEvents(t.Context(), &options{}, srv.URL, json.NewEncoder(io.Discard))
+	err := followEvents(t.Context(), &options{}, srv.URL, "/v1/events", json.NewEncoder(io.Discard))
 	if !errors.Is(err, errHubRefused) {
 		t.Fatalf("err = %v", err)
 	}

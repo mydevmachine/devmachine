@@ -51,6 +51,7 @@ func newHubGetCmd(opts *options) *cobra.Command {
 
 func newHubEventsCmd(opts *options) *cobra.Command {
 	var hubURL string
+	var readings, ports bool
 	c := &cobra.Command{
 		Use:   "events",
 		Short: "Follow the hub's events, one JSON object per line, until stopped",
@@ -58,7 +59,9 @@ func newHubEventsCmd(opts *options) *cobra.Command {
 			"offline, `stats` with each beat. It opens with the state of every machine that has a " +
 			"sentinel, and when the hub goes away it connects again and opens with that state again, " +
 			"so a program reading it never has to ask what it missed. A line {\"type\": \"hub\", " +
-			"\"data\": {\"connected\": false, \"error\"}} says the hub cannot be reached right now.",
+			"\"data\": {\"connected\": false, \"error\"}} says the hub cannot be reached right now.\n\n" +
+			"--machine-stats adds `machine_stats`, each machine's reading as it changes, and --ports adds " +
+			"`port`, a port that opened or closed, from the sentinels that send them.",
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, args []string) error {
 			ctx, stop := stopSignals(cmd.Context())
@@ -66,7 +69,7 @@ func newHubEventsCmd(opts *options) *cobra.Command {
 			out := json.NewEncoder(cmd.OutOrStdout())
 			wait := time.Second
 			for {
-				err := followEvents(ctx, opts, hubURL, out)
+				err := followEvents(ctx, opts, hubURL, eventsPath(readings, ports), out)
 				if ctx.Err() != nil {
 					return nil
 				}
@@ -88,15 +91,32 @@ func newHubEventsCmd(opts *options) *cobra.Command {
 		},
 	}
 	c.Flags().StringVar(&hubURL, "hub", "", "the hub's URL")
+	c.Flags().BoolVar(&readings, "machine-stats", false, "also follow each machine's reading as it changes")
+	c.Flags().BoolVar(&ports, "ports", false, "also follow the ports that open and close")
 	return c
+}
+
+// eventsPath is the events stream with the kinds asked for.
+func eventsPath(readings, ports bool) string {
+	var q []string
+	if readings {
+		q = append(q, "machine_stats=1")
+	}
+	if ports {
+		q = append(q, "ports=1")
+	}
+	if len(q) == 0 {
+		return "/v1/events"
+	}
+	return "/v1/events?" + strings.Join(q, "&")
 }
 
 // errHubRefused is an answer that waiting will not change: the key is not
 // trusted, or the path is wrong.
 var errHubRefused = errors.New("the hub refused this device")
 
-func followEvents(ctx context.Context, opts *options, hubURL string, out *json.Encoder) error {
-	resp, err := signedGet(ctx, opts, hubURL, "/v1/events")
+func followEvents(ctx context.Context, opts *options, hubURL, path string, out *json.Encoder) error {
+	resp, err := signedGet(ctx, opts, hubURL, path)
 	if err != nil {
 		return err
 	}

@@ -22,6 +22,9 @@ type Beat struct {
 	// Capabilities are what the sentinel can do beyond what every sentinel
 	// does. A beat without them comes from a release that predates the list.
 	Capabilities []string `json:"capabilities,omitempty"`
+	// Machine is the machine's latest reading in the devmachine-app shape,
+	// from a sentinel that watches it. An earlier sentinel sends none.
+	Machine json.RawMessage `json:"machine,omitempty"`
 }
 
 // ServeStream holds a sentinel's stream open and writes each request to it,
@@ -77,11 +80,18 @@ func (r *Registry) ServeEvents(w http.ResponseWriter, req *http.Request) {
 	events, cancel := r.broker.Subscribe()
 	defer cancel()
 	startStream(w, rc)
+	q := req.URL.Query()
+	wantStats, wantPorts := q.Get(EventMachineStats) == "1", q.Get("ports") == "1"
 	for _, s := range r.Snapshot() {
 		if !writeEvent(w, rc, Event{Type: "machine", Data: map[string]any{
 			"name": s.Name, "online": s.Online, "last_seen": s.LastSeen,
 		}}) {
 			return
+		}
+		if wantStats && s.Online && len(s.Machine) > 0 {
+			if !writeEvent(w, rc, Event{Type: EventMachineStats, Data: MachineStatsEvent{Name: s.Name, Stats: s.Machine}}) {
+				return
+			}
 		}
 	}
 	if err := rc.Flush(); err != nil {
@@ -115,7 +125,15 @@ func (r *Registry) ServeEvents(w http.ResponseWriter, req *http.Request) {
 				return
 			}
 		case e, ok := <-events:
-			if !ok || !writeEvent(w, rc, e) {
+			if !ok {
+				return
+			}
+			// Readings and ports reach only a client that asks for them, so a
+			// client from before them keeps the stream it knows.
+			if (e.Type == EventMachineStats && !wantStats) || (e.Type == EventPort && !wantPorts) {
+				continue
+			}
+			if !writeEvent(w, rc, e) {
 				return
 			}
 		case e, ok := <-sessionEvents:

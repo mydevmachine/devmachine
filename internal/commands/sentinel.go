@@ -116,6 +116,8 @@ func newSentinelRunCmd() *cobra.Command {
 				go syncRegistry(ctx, store, hubs, signer, cmd.ErrOrStderr())
 				cmd.PrintErrf("Changes run only with the signature of a device in the trust registry %s.\n", check.Anchor)
 			}
+			watch := &sentinel.Watch{}
+			go watchMachine(ctx, stats.NewLive(runtime.GOOS), watch, time.Second)
 			// One connection per hub, all answering through the same ops and
 			// lock: a request from either hub waits for the other's to finish.
 			errs := make(chan error, len(hubs))
@@ -125,7 +127,7 @@ func newSentinelRunCmd() *cobra.Command {
 				go func() {
 					errs <- sentinel.Run(ctx, sentinel.Options{
 						Hub: h.URL, Signer: signer, HubKey: pinned, Machine: machine,
-						Version: version, Handle: ops.Handle, Log: cmd.ErrOrStderr(), Verifies: verified,
+						Version: version, Handle: ops.Handle, Log: cmd.ErrOrStderr(), Verifies: verified, Watch: watch,
 						Stats: func(ctx context.Context) (any, error) { return stats.Collect(ctx, local) },
 					})
 				}()
@@ -983,4 +985,27 @@ func userName(account string, x func(string) string) string {
 		return ""
 	}
 	return "\n<key>UserName</key><string>" + x(account) + "</string>"
+}
+
+// watchMachine reads the machine every interval and hands watch each reading
+// that differs from the last in what a client shows.
+func watchMachine(ctx context.Context, live *stats.Live, watch *sentinel.Watch, every time.Duration) {
+	tick := time.NewTicker(every)
+	defer tick.Stop()
+	var last stats.Machine
+	first := true
+	for {
+		m := live.Sample(ctx)
+		if first || stats.Changed(last, m) {
+			if body, err := json.Marshal(m); err == nil {
+				watch.Set(body)
+				last, first = m, false
+			}
+		}
+		select {
+		case <-ctx.Done():
+			return
+		case <-tick.C:
+		}
+	}
 }

@@ -584,6 +584,11 @@ const (
 	CapSentinels  = "sentinels"
 	CapEvents     = "events"
 	CapTrust      = "trust"
+	// CapEventsStats and CapEventsPorts: /v1/events relays machine_stats and
+	// port events when asked. Each machine's sentinel_capabilities says
+	// whether its sentinel sends them.
+	CapEventsStats = "events.stats"
+	CapEventsPorts = "events.ports"
 )
 
 func (o Options) capabilities() []string {
@@ -592,7 +597,7 @@ func (o Options) capabilities() []string {
 		out = append(out, CapSignatures)
 	}
 	if o.Hub != nil {
-		out = append(out, CapSentinels, CapEvents)
+		out = append(out, CapSentinels, CapEvents, CapEventsStats, CapEventsPorts)
 	}
 	if o.Trust != nil {
 		out = append(out, CapTrust)

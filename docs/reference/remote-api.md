@@ -340,6 +340,27 @@ and reads a board's `problems` the way `widgets validate` reports them.
   (`{"name", "online", "last_seen"}`) whenever one goes online or offline,
   and `stats` with each beat a sentinel sends. Lines starting with `:` are
   keep-alives.
+- **Machine readings and ports** on `GET /v1/events?machine_stats=1` and
+  `?ports=1`, each only when asked. `machine_stats` is
+  `{"name", "stats"}`, with `stats` in the shape the `devmachine-app`
+  package's `devmachine-stats` prints (`collected_at`, `memory`, `swap`,
+  `disk`, `load`, `users`, `ports`, `errors`; no `docker`). The stream opens
+  with the latest one of each machine, then sends one whenever a value a
+  client shows changes: load to a hundredth, memory, swap and disk to a
+  percent, an account's memory to a percent of the machine's, any port. A
+  sentinel reads every second and sends at most one a second, so a change
+  arrives in about a second; nothing is sent while nothing changes. The
+  kernel moves the load average every 5 seconds, so an idle machine still
+  sends about one reading every 5 seconds. `port` is `{"name", "port",
+  "owner", "change"}`, `change` being `opened` or `closed`; a port whose
+  owner changed closes for the old owner, then opens for the new one. The
+  ports open now are in the reading: ask for both to start from them. A
+  machine that goes offline starts again from its next reading. The
+  readings come from the machine's own sentinel, or, when it has none, from
+  one of its workspaces' sentinels, which on macOS sees only its own
+  account's ports and processes. A machine sends them when its
+  `sentinel_capabilities` list `events.stats` and `events.ports`; for any
+  other, keep your own timer.
 - **Session events** on `GET /v1/events?sessions=1`, or
   `?workspace=web&workspace=api` for some workspaces only. A client that
   asks for neither gets the stream above, unchanged. Each `session` event is

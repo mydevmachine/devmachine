@@ -4,6 +4,7 @@
 package hub
 
 import (
+	"bytes"
 	"context"
 	"crypto/rand"
 	"encoding/hex"
@@ -85,6 +86,11 @@ type MachineState struct {
 	// sent a list at all, which an earlier release does not.
 	Capabilities []string `json:"capabilities,omitempty"`
 	Listed       bool     `json:"-"`
+	// Machine is the latest reading in the devmachine-app shape, from a
+	// sentinel that watches the machine.
+	Machine json.RawMessage `json:"-"`
+	// ports is what listened at the latest reading, by port, with its owner.
+	ports map[int]string
 }
 
 // Sentinel is who a sentinel is, from the key it signs with: its name, the
@@ -125,15 +131,18 @@ func (l *Link) close() { l.once.Do(func() { close(l.done) }) }
 
 // Registry is every sentinel the hub knows.
 type Registry struct {
-	mu      sync.Mutex
-	links   map[string]*Link
-	states  map[string]*MachineState
-	pending map[string]pendingCall
-	inputs  map[string]input
-	broker  *Broker
-	feed    *Feed
-	now     func() time.Time
-	signer  ssh.Signer
+	// readings keeps a machine's readings and their events in the order the
+	// beats came: taken before mu, and held while they are published.
+	readings sync.Mutex
+	mu       sync.Mutex
+	links    map[string]*Link
+	states   map[string]*MachineState
+	pending  map[string]pendingCall
+	inputs   map[string]input
+	broker   *Broker
+	feed     *Feed
+	now      func() time.Time
+	signer   ssh.Signer
 }
 
 // Envelope is one line of a sentinel's stream: the request exactly as the
@@ -350,6 +359,8 @@ func (r *Registry) Beat(sentinel, version string, stats json.RawMessage) {
 // the machine as its account does. With lists, it also takes what the
 // sentinel says it can do.
 func (r *Registry) beat(sentinel string, b Beat, lists bool) {
+	r.readings.Lock()
+	defer r.readings.Unlock()
 	r.mu.Lock()
 	l := r.links[sentinel]
 	if l == nil {
@@ -363,11 +374,17 @@ func (r *Registry) beat(sentinel string, b Beat, lists bool) {
 	}
 	s := r.state(machine)
 	s.LastSeen = r.now()
-	whole := l.sentinel.Workspace == "" || r.choose(machine, "") == nil
+	whole := r.reader(machine) == l
+	var reading json.RawMessage
+	var ports []PortEvent
 	if whole {
 		s.Version = b.Version
 		if len(b.Stats) > 0 {
 			s.Stats = b.Stats
+		}
+		if len(b.Machine) > 0 && !bytes.Equal(b.Machine, s.Machine) {
+			reading, s.Machine = b.Machine, b.Machine
+			ports = s.portChanges(machine, b.Machine)
 		}
 	}
 	changed := r.setOnline(s, true)
@@ -378,6 +395,85 @@ func (r *Registry) beat(sentinel string, b Beat, lists bool) {
 	if whole && len(b.Stats) > 0 {
 		r.broker.Publish(Event{Type: "stats", Data: map[string]any{"name": machine, "stats": b.Stats}})
 	}
+	if reading != nil {
+		r.broker.Publish(Event{Type: EventMachineStats, Data: MachineStatsEvent{Name: machine, Stats: reading}})
+	}
+	for _, p := range ports {
+		r.broker.Publish(Event{Type: EventPort, Data: p})
+	}
+}
+
+// Event types a client gets only when it asks for them.
+const (
+	EventMachineStats = "machine_stats"
+	EventPort         = "port"
+)
+
+// MachineStatsEvent is a machine's reading in the devmachine-app shape.
+type MachineStatsEvent struct {
+	Name  string          `json:"name"`
+	Stats json.RawMessage `json:"stats"`
+}
+
+// PortEvent says a TCP port started or stopped listening on a machine.
+type PortEvent struct {
+	Name   string  `json:"name"`
+	Port   int     `json:"port"`
+	Owner  *string `json:"owner"`
+	Change string  `json:"change"`
+}
+
+// portChanges compares the ports of a reading with the last one's. The
+// first reading is where the machine starts: it opens nothing.
+func (s *MachineState) portChanges(machine string, reading json.RawMessage) []PortEvent {
+	var r struct {
+		Ports []struct {
+			Port  int     `json:"port"`
+			Owner *string `json:"owner"`
+		} `json:"ports"`
+	}
+	if json.Unmarshal(reading, &r) != nil {
+		return nil
+	}
+	now := map[int]string{}
+	owners := map[int]*string{}
+	for _, p := range r.Ports {
+		owner := ""
+		if p.Owner != nil {
+			owner = *p.Owner
+		}
+		now[p.Port], owners[p.Port] = owner, p.Owner
+	}
+	before := s.ports
+	s.ports = now
+	if before == nil {
+		return nil
+	}
+	var out []PortEvent
+	ownerOf := func(owner string) *string {
+		if owner == "" {
+			return nil
+		}
+		return &owner
+	}
+	for port, owner := range before {
+		if was, ok := now[port]; !ok || was != owner {
+			out = append(out, PortEvent{Name: machine, Port: port, Owner: ownerOf(owner), Change: "closed"})
+		}
+	}
+	for port, owner := range now {
+		if was, ok := before[port]; !ok || was != owner {
+			out = append(out, PortEvent{Name: machine, Port: port, Owner: owners[port], Change: "opened"})
+		}
+	}
+	// By port, a port's closing before its opening when its owner changed.
+	sort.SliceStable(out, func(i, j int) bool {
+		if out[i].Port != out[j].Port {
+			return out[i].Port < out[j].Port
+		}
+		return out[i].Change == "closed" && out[j].Change != "closed"
+	})
+	return out
 }
 
 // Close ends every open stream and event subscription, so a hub that is
@@ -493,7 +589,25 @@ func (r *Registry) setOnline(s *MachineState, online bool) bool {
 		return false
 	}
 	s.Online = online
+	if !online {
+		// A machine back from offline starts again from its next reading,
+		// never from one taken before it went away.
+		s.Machine, s.ports = nil, nil
+	}
 	return true
+}
+
+// reader is the sentinel whose readings stand for the machine: its own
+// sentinel, else the first of its workspaces' by name. One source, so two
+// views of the machine never take turns.
+func (r *Registry) reader(machine string) *Link {
+	if l := r.choose(machine, ""); l != nil {
+		return l
+	}
+	if links := r.linksOf(machine); len(links) > 0 {
+		return links[0]
+	}
+	return nil
 }
 
 // failPendingOn wakes every call waiting on a sentinel that just went away.
