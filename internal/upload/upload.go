@@ -10,6 +10,7 @@ import (
 	"os/exec"
 	"path"
 	"regexp"
+	"strconv"
 	"strings"
 	"time"
 
@@ -85,6 +86,12 @@ type Request struct {
 	Stem string
 	Ext  string
 	Mode string
+	// Size, when given, is how many bytes the file has: one that arrives
+	// shorter is refused and not placed.
+	Size *int64
+	// SHA256, when given, is the hex SHA-256 the file must have: one that
+	// differs is refused and not placed.
+	SHA256 string
 }
 
 // script runs as the account the file is for, so everything it creates is
@@ -153,6 +160,17 @@ cleanup() {
 }
 trap cleanup EXIT
 cat > "$tmp" || fail "the file did not arrive whole"
+[ -z "${6:-}" ] || [ "$(wc -c < "$tmp")" -eq "$6" ] || fail "the file did not arrive whole"
+if [ -n "${7:-}" ]; then
+	if command -v sha256sum >/dev/null 2>&1; then
+		sum=$(sha256sum < "$tmp")
+	elif command -v shasum >/dev/null 2>&1; then
+		sum=$(shasum -a 256 < "$tmp")
+	else
+		sum=$(openssl dgst -sha256 -r < "$tmp") || fail "no sha256sum, shasum or openssl to check the file with"
+	fi
+	[ "${sum%% *}" = "$7" ] || fail "the file is not the one that was sent: its SHA-256 differs"
+fi
 chmod "$mode" "$tmp"
 name=$stem$ext
 n=1
@@ -167,12 +185,29 @@ done
 printf "ok %s\n" "$real_dir/$name"
 `
 
+// ErrNotTheFile means what arrived is not the file that was sent: shorter,
+// or with another SHA-256. Nothing was placed.
+var ErrNotTheFile = errors.New("the file is not the one that was sent")
+
+var sha256Hex = regexp.MustCompile(`^[0-9A-Fa-f]{64}$`)
+
 func command(r Request) string {
 	arg := func(s string) string {
 		return `"` + base64.StdEncoding.EncodeToString([]byte(s)) + `"`
 	}
-	return "sh -c '" + script + "' devmachine-upload " +
+	line := "sh -c '" + script + "' devmachine-upload " +
 		arg(r.Dir) + " " + arg(r.Stem) + " " + arg(r.Ext) + " " + r.Mode + " " + arg(norm.NFC.String(r.Dir))
+	size := `""`
+	if r.Size != nil {
+		size = strconv.FormatInt(*r.Size, 10)
+	}
+	if r.SHA256 != "" {
+		return line + " " + size + " " + strings.ToLower(r.SHA256)
+	}
+	if r.Size != nil {
+		line += " " + size
+	}
+	return line
 }
 
 // Send streams body into place on the machine c reaches and returns the
@@ -181,12 +216,21 @@ func Send(ctx context.Context, c remote.Client, r Request, body io.Reader) (stri
 	if _, err := Mode(r.Mode); err != nil {
 		return "", err
 	}
+	if r.SHA256 != "" && !sha256Hex.MatchString(r.SHA256) {
+		return "", fmt.Errorf("%q is not a SHA-256 in hex", r.SHA256)
+	}
 	out, err := c.RunInput(ctx, command(r), body)
 	for _, line := range strings.Split(strings.TrimSpace(out), "\n") {
 		if p, ok := strings.CutPrefix(line, "ok "); ok && err == nil {
 			return p, nil
 		}
 		if msg, ok := strings.CutPrefix(line, "error "); ok {
+			if rest, ok := strings.CutPrefix(msg, ErrNotTheFile.Error()); ok {
+				return "", fmt.Errorf("%w%s", ErrNotTheFile, rest)
+			}
+			if msg == "the file did not arrive whole" {
+				return "", fmt.Errorf("%w: it did not arrive whole", ErrNotTheFile)
+			}
 			return "", errors.New(msg)
 		}
 	}

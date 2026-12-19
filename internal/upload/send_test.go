@@ -3,7 +3,10 @@ package upload
 import (
 	"bytes"
 	"context"
+	"crypto/sha256"
 	"encoding/base64"
+	"encoding/hex"
+	"errors"
 	"io"
 	"os"
 	"os/exec"
@@ -265,5 +268,45 @@ func TestSendIntoAFolderGivenDecomposedLandsInTheComposedOne(t *testing.T) {
 	entries, _ := os.ReadDir(home)
 	if len(entries) != 1 {
 		t.Fatalf("a second folder was made: %v (%s)", entries, got)
+	}
+}
+
+func TestSendPlacesAFileOnlyWhenItsSHA256Matches(t *testing.T) {
+	home, _ := homeAndOutside(t)
+	c := &homeClient{home: home}
+	body := "\x00\xffa photo\n"
+	sum := sha256.Sum256([]byte(body))
+	good := hex.EncodeToString(sum[:])
+	put := func(hash string, size *int64) (string, error) {
+		return Send(context.Background(), c, Request{Dir: "up", Stem: "a", Ext: ".png", Mode: "0600", SHA256: hash, Size: size},
+			strings.NewReader(body))
+	}
+	n := int64(len(body))
+	for _, size := range []*int64{nil, &n} {
+		got, err := put(strings.ToUpper(good), size)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if b, _ := os.ReadFile(got); string(b) != body {
+			t.Fatalf("placed %q", b)
+		}
+	}
+	other := sha256.Sum256([]byte("another"))
+	if _, err := put(hex.EncodeToString(other[:]), &n); !errors.Is(err, ErrNotTheFile) || !strings.Contains(err.Error(), "SHA-256 differs") {
+		t.Fatalf("a file with another hash: %v", err)
+	}
+	left, _ := os.ReadDir(filepath.Join(home, "up"))
+	if len(left) != 2 {
+		t.Fatalf("%d files in the folder, want the 2 that matched", len(left))
+	}
+}
+
+func TestSendRefusesAHashThatIsNotOne(t *testing.T) {
+	c := &homeClient{home: t.TempDir()}
+	for _, hash := range []string{"abc", strings.Repeat("a", 63) + ";", "$(touch x)" + strings.Repeat("a", 54)} {
+		_, err := Send(context.Background(), c, Request{Dir: "up", Stem: "a", Mode: "0600", SHA256: hash}, strings.NewReader("x"))
+		if err == nil || len(c.commands) != 0 {
+			t.Fatalf("%q: %v, ran %d commands", hash, err, len(c.commands))
+		}
 	}
 }

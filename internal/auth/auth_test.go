@@ -3,7 +3,10 @@ package auth
 import (
 	"crypto/ed25519"
 	"crypto/rand"
+	"crypto/sha256"
+	"encoding/hex"
 	"errors"
+	"net/http"
 	"net/http/httptest"
 	"strings"
 	"testing"
@@ -149,5 +152,30 @@ func TestSignBytesAndVerifyBytes(t *testing.T) {
 	}
 	if err := VerifyBytes(newSigner(t).PublicKey(), []byte("hello"), sig); err == nil {
 		t.Fatal("another key verified")
+	}
+}
+
+func TestASignatureOverABodyVerifiesByItsHashBeforeTheBodyIsRead(t *testing.T) {
+	s := newSigner(t)
+	f := trusting(t, "phone", Principal, s)
+	now := time.Unix(1_800_000_000, 0)
+	body := []byte("\x89PNG a photo")
+	sum := sha256.Sum256(body)
+	sign := func(hash string) *http.Request {
+		r := httptest.NewRequest("POST", "/v1/workspaces/alice/files?name=a.png", nil)
+		if err := Sign(r, s, body, now); err != nil {
+			t.Fatal(err)
+		}
+		r.Header.Set(BodyHashHeader, hash)
+		return r
+	}
+	if d, err := VerifyHash(sign(strings.ToUpper(hex.EncodeToString(sum[:]))), f, now); err != nil || d.Name != "phone" {
+		t.Fatalf("VerifyHash() = %+v, %v", d, err)
+	}
+	other := sha256.Sum256([]byte("another file"))
+	for _, hash := range []string{hex.EncodeToString(other[:]), "", "abc", strings.Repeat("g", 64)} {
+		if _, err := VerifyHash(sign(hash), f, now); !errors.Is(err, ErrBadSignature) {
+			t.Fatalf("hash %q: %v; want ErrBadSignature", hash, err)
+		}
 	}
 }

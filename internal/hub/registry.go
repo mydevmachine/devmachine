@@ -85,6 +85,7 @@ type Registry struct {
 	links   map[string]*Link
 	states  map[string]*MachineState
 	pending map[string]pendingCall
+	inputs  map[string]input
 	broker  *Broker
 	now     func() time.Time
 	signer  ssh.Signer
@@ -135,6 +136,7 @@ func NewRegistry(broker *Broker) *Registry {
 		links:   map[string]*Link{},
 		states:  map[string]*MachineState{},
 		pending: map[string]pendingCall{},
+		inputs:  map[string]input{},
 		broker:  broker,
 		now:     time.Now,
 	}

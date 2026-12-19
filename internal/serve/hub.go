@@ -2,17 +2,24 @@ package serve
 
 import (
 	"errors"
+	"io"
 	"net/http"
+	"strings"
 
 	"github.com/mydevmachine/devmachine/internal/hub"
 )
 
 const (
-	streamPath = sentinelPrefix + "stream"
-	eventsPath = "/v1/events"
+	streamPath  = sentinelPrefix + "stream"
+	eventsPath  = "/v1/events"
+	inputPrefix = sentinelPrefix + "input/"
 )
 
-func streaming(path string) bool { return path == streamPath || path == eventsPath }
+// streaming says a call stays open for as long as its reader does: a stream,
+// or a file a sentinel reads at the pace its sender sends it.
+func streaming(path string) bool {
+	return path == streamPath || path == eventsPath || strings.HasPrefix(path, inputPrefix)
+}
 
 // mountHub adds the sentinel channel and the event stream. The machine a
 // sentinel answers for is the name its key is trusted under, never a value
@@ -34,6 +41,20 @@ func mountHub(mux *http.ServeMux, reg *hub.Registry) {
 	mux.HandleFunc("POST "+sentinelPrefix+"beat", func(w http.ResponseWriter, r *http.Request) {
 		d, _ := caller(r)
 		answer(w, map[string]any{"ok": true}, badRequest(reg.ReadBeat(r.Body, d.Name)))
+	})
+	mux.HandleFunc("GET "+inputPrefix+"{id}", func(w http.ResponseWriter, r *http.Request) {
+		d, _ := caller(r)
+		body, ok := reg.TakeInput(d.Name, r.PathValue("id"))
+		if !ok {
+			problem(w, http.StatusNotFound, "not-found", "nothing is waiting under that id for this machine")
+			return
+		}
+		w.Header().Set("Content-Type", "application/octet-stream")
+		w.WriteHeader(http.StatusOK)
+		if _, err := io.Copy(w, body); err != nil {
+			// Ending the response cleanly would pass a cut-off body for a whole one.
+			panic(http.ErrAbortHandler)
+		}
 	})
 	mux.HandleFunc("GET "+eventsPath, reg.ServeEvents)
 }

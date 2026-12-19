@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"net"
 	"net/http"
 	"net/http/httptest"
@@ -15,6 +16,7 @@ import (
 	"time"
 
 	"github.com/mydevmachine/devmachine/internal/sessions"
+	"github.com/mydevmachine/devmachine/internal/upload"
 )
 
 const token = "0123456789abcdef0123456789abcdef"
@@ -30,6 +32,8 @@ type fakeBackend struct {
 	keys     []string
 	ran      string
 	deadline time.Time
+	file     sessions.File
+	saved    string
 }
 
 func (f *fakeBackend) Machines(context.Context) (any, error)   { return []string{"main"}, f.err }
@@ -61,6 +65,15 @@ func (f *fakeBackend) Exec(ctx context.Context, _, command string) (sessions.Exe
 	f.ran = command
 	f.deadline, _ = ctx.Deadline()
 	return sessions.ExecResult{Output: "ok\n", ExitCode: 2}, f.err
+}
+func (f *fakeBackend) SaveFile(ctx context.Context, ws string, file sessions.File) (string, error) {
+	body, err := io.ReadAll(file.Body)
+	if err != nil {
+		return "", err
+	}
+	f.file, f.saved = file, string(body)
+	f.deadline, _ = ctx.Deadline()
+	return "/home/" + ws + "/up/" + file.Name, f.err
 }
 func (f *fakeBackend) Kill(_ context.Context, ws, name string) error {
 	f.killed = ws + "/" + name
@@ -473,5 +486,54 @@ func TestNoConfigurationIsItsOwnAnswer(t *testing.T) {
 	code, body := call(t, h, "GET", "/v1/machines", "", nil)
 	if code != http.StatusServiceUnavailable || kind(body) != "no-configuration" {
 		t.Fatalf("got %d %v", code, body)
+	}
+}
+
+func TestAFileIsHandedOverWithItsNameAndSizeAndItsPathAnswered(t *testing.T) {
+	b := &fakeBackend{}
+	h := Handler(b, Options{Clients: OneToken(token), Timeout: time.Second})
+	big := strings.Repeat("x", maxBody+1)
+	code, body := call(t, h, "POST", "/v1/workspaces/alice/files?name=my%20photo.png", big, nil)
+	if code != http.StatusCreated || body["path"] != "/home/alice/up/my photo.png" || body["bytes"] != float64(len(big)) {
+		t.Fatalf("got %d %v", code, body)
+	}
+	if b.saved != big || b.file.Size != int64(len(big)) || b.file.At.IsZero() {
+		t.Fatalf("handed over %d bytes, size %d", len(b.saved), b.file.Size)
+	}
+	if time.Until(b.deadline) < time.Minute {
+		t.Fatal("a file got the short time limit of the other calls")
+	}
+}
+
+func TestAFileTooLargeOrOfUnknownSizeIsRefusedBeforeItIsRead(t *testing.T) {
+	b := &fakeBackend{}
+	h := Handler(b, Options{Clients: OneToken(token)})
+	for size, want := range map[int64]int{MaxFileBytes + 1: http.StatusRequestEntityTooLarge, -1: http.StatusLengthRequired} {
+		req := httptest.NewRequest("POST", "/v1/workspaces/alice/files?name=a", strings.NewReader("x"))
+		req.Header.Set("Authorization", "Bearer "+token)
+		req.ContentLength = size
+		rec := httptest.NewRecorder()
+		h.ServeHTTP(rec, req)
+		if rec.Code != want || b.saved != "" {
+			t.Fatalf("size %d: got %d, saved %q", size, rec.Code, b.saved)
+		}
+	}
+}
+
+func TestAFileThatCannotBeSavedSaysWhy(t *testing.T) {
+	for err, want := range map[error]struct {
+		code int
+		kind string
+	}{
+		sessions.ErrBadFileName: {400, "bad-request"},
+		sessions.ErrCutShort:    {400, "bad-request"},
+		sessions.ErrGated:       {501, "unavailable"},
+		upload.ErrNotTheFile:    {400, "bad-request"},
+	} {
+		h := Handler(&fakeBackend{err: err}, Options{Clients: OneToken(token)})
+		code, body := call(t, h, "POST", "/v1/workspaces/alice/files?name=a", "x", nil)
+		if code != want.code || kind(body) != want.kind {
+			t.Fatalf("%v: got %d %v", err, code, body)
+		}
 	}
 }

@@ -13,6 +13,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"net/url"
 	"strings"
 	"time"
 
@@ -180,11 +181,29 @@ func (o Options) open(line []byte, seen *auth.ReplayGuard) (hub.Request, error) 
 }
 
 func (o Options) answer(ctx context.Context, call hub.Request) {
-	resp := o.Handle(ctx, call)
+	resp := o.Handle(WithInput(ctx, o.input), call)
 	resp.ID = call.ID
 	if err := o.post(ctx, "/v1/sentinel/answer", resp); err != nil {
 		fmt.Fprintf(o.Log, "sending the answer to %s: %v\n", call.Op, err)
 	}
+}
+
+// input reads, from this sentinel's hub, what it holds for a request.
+func (o Options) input(ctx context.Context, id string) (io.ReadCloser, error) {
+	req, err := o.signed(ctx, "GET", "/v1/sentinel/input/"+url.PathEscape(id), nil)
+	if err != nil {
+		return nil, err
+	}
+	resp, err := o.HTTP.Do(req)
+	if err != nil {
+		return nil, fmt.Errorf("reading the input from the hub: %w", err)
+	}
+	if resp.StatusCode != http.StatusOK {
+		defer resp.Body.Close()
+		msg, _ := io.ReadAll(io.LimitReader(resp.Body, 4096))
+		return nil, fmt.Errorf("reading the input from the hub: %s: %s", resp.Status, strings.TrimSpace(string(msg)))
+	}
+	return resp.Body, nil
 }
 
 func (o Options) beats(ctx context.Context) {

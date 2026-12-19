@@ -22,9 +22,10 @@ run it and what protects it.
 - **Token.** Every call carries `Authorization: Bearer <token>`, including
   `/v1/health`. Each client has its own, made with
   [`remote token add`](commands.md#remote). The examples use `$TOKEN`.
-- **JSON.** Every answer is JSON. A body you send is JSON too. A field the
-  call does not know is refused, so a typo never passes in silence.
-- **Size.** A body is at most 1 MiB.
+- **JSON.** Every answer is JSON. A body you send is JSON too, except the
+  file in [Send a file](#send-a-file). A field the call does not know is
+  refused, so a typo never passes in silence.
+- **Size.** A body is at most 1 MiB, and a file at most 100 MiB.
 
 ```sh
 curl -H "Authorization: Bearer $TOKEN" "$REMOTE/v1/health"
@@ -257,6 +258,45 @@ curl -X POST -H "Authorization: Bearer $TOKEN" \
 - When the time runs out the call answers `504`. The command may still be
   running in the workspace.
 
+## Send a file
+
+### `POST /v1/workspaces/{workspace}/files?name={name}`
+
+Saves one file in the workspace and answers the path it landed at. To show a
+coding agent an image, send the file, then type the path into its session.
+
+The body is the file itself, as it is, with no form around it. `name` is the
+file's name, percent-encoded, and not a path. `Content-Length` is required.
+
+```sh
+curl -X POST -H "Authorization: Bearer $TOKEN" \
+  -H "Content-Type: application/octet-stream" --data-binary @error.png \
+  "$REMOTE/v1/workspaces/alice/files?name=error.png"
+```
+
+Answers `201`:
+
+```json
+{"path": "/home/alice/.cache/devmachine/uploads/error-20261008-143012.png", "bytes": 48213}
+```
+
+- The file goes where [`devmachine upload`](commands.md#upload) puts one,
+  with the time in its name. A file already there is never replaced.
+- Only the workspace's account can read it.
+- Nothing deletes it later. Delete it yourself when you are done with it.
+- The call has 10 minutes to finish. A file that arrives cut short is not
+  kept.
+- `Devmachine-Body-SHA256`, the file's SHA-256 in hex, is optional with a
+  token. The machine keeps the file only when it matches.
+- A [signed request](#the-hub) must send that header, and signs that hash
+  in place of the body: the hub checks the signature before the file
+  arrives, and the machine checks the file against the hash before keeping
+  it.
+- On a hub, a machine with a connected sentinel receives the file through
+  it, at the pace the file arrives; any other machine receives it over SSH.
+  A sentinel older than the hub answers `501` and says to update it.
+- A Remote started with `--gate` answers `501`: the gate takes no files.
+
 ## What the app draws
 
 These answer what a client needs to draw the app without the configuration
@@ -308,7 +348,7 @@ A call that fails answers its status and one object:
 
 | Status | `kind` | Meaning |
 | --- | --- | --- |
-| 400 | `bad-request` | The body is not the JSON the call reads, `lines` is not a number above zero, or `directory` holds a line break. |
+| 400 | `bad-request` | The body is not the JSON the call reads, `lines` is not a number above zero, `directory` holds a line break, `name` is not a file name, or a file arrived cut short. |
 | 400 | `bad-name` | The session name holds a character that is not allowed. |
 | 400 | `bad-key` | A key in `keys` is not one that can be pressed. |
 | 401 | `unauthorized` | No token, or the wrong one. |
@@ -316,11 +356,13 @@ A call that fails answers its status and one object:
 | 404 | `not-configured` | No machine or workspace of that name in the configuration. |
 | 404 | `session-not-found` | The workspace has no session of that name. |
 | 409 | `session-exists` | The name is already a session. |
-| 501 | `unavailable` | The call is left out by how `remote serve` was started, such as stats behind `--gate`. |
+| 411 | `bad-request` | A file was sent without `Content-Length`. |
+| 413 | `too-large` | The file is over 100 MiB. |
+| 501 | `unavailable` | The call is left out by how `remote serve` was started, such as stats behind `--gate`, or the workspace's gate is too old to take a file. |
 | 502 | `machine-error` | The machine could not be reached, or refused the login. `message` says which. |
 | 503 | `no-configuration` | The server has no configuration it can read yet. |
 | 503 | `unavailable` | The server cannot read its token file. |
-| 504 | `timeout` | The machine did not answer in time: 30 seconds, or what `run` was given. |
+| 504 | `timeout` | The machine did not answer in time: 30 seconds, 10 minutes for a file, or what `run` was given. |
 
 Branch on `kind`. `message` is for a person to read and can change.
 

@@ -18,6 +18,7 @@ import (
 	"github.com/mydevmachine/devmachine/internal/auth"
 	"github.com/mydevmachine/devmachine/internal/hub"
 	"github.com/mydevmachine/devmachine/internal/sessions"
+	"github.com/mydevmachine/devmachine/internal/upload"
 )
 
 const (
@@ -26,6 +27,11 @@ const (
 	maxBody        = 1 << 20
 	// MaxRunSeconds is the longest one `run` call may take.
 	MaxRunSeconds = 600
+	// MaxFileBytes is the largest file one `files` call takes.
+	MaxFileBytes = 100 << 20
+	// FileTimeout bounds one `files` call: a phone on a slow network needs
+	// minutes for a file that size.
+	FileTimeout = 10 * time.Minute
 	// identityHeader is set by `tailscale serve` to the tailnet login of the
 	// caller. Nothing else can set it while the server listens on loopback only.
 	identityHeader = "Tailscale-User-Login"
@@ -54,6 +60,7 @@ type Backend interface {
 	Kill(ctx context.Context, workspace, session string) error
 	Keys(ctx context.Context, workspace, session string, keys []string) error
 	Exec(ctx context.Context, workspace, command string) (sessions.ExecResult, error)
+	SaveFile(ctx context.Context, workspace string, f sessions.File) (string, error)
 }
 
 // Options is how a server is guarded.
@@ -217,6 +224,27 @@ func Handler(b Backend, o Options) http.Handler {
 		result, err := b.Exec(ctx, r.PathValue("workspace"), body.Command)
 		answer(w, result, err)
 	})
+	mux.HandleFunc("POST /v1/workspaces/{workspace}/files", func(w http.ResponseWriter, r *http.Request) {
+		switch {
+		case r.ContentLength < 0:
+			problem(w, http.StatusLengthRequired, "bad-request", "send the file's size as Content-Length")
+			return
+		case r.ContentLength > MaxFileBytes:
+			tooLarge(w)
+			return
+		}
+		ctx, cancel := context.WithTimeout(r.Context(), FileTimeout)
+		defer cancel()
+		path, err := b.SaveFile(ctx, r.PathValue("workspace"), sessions.File{
+			Name: r.URL.Query().Get("name"), Size: r.ContentLength, Body: r.Body, At: time.Now(),
+			SHA256: r.Header.Get(auth.BodyHashHeader),
+		})
+		if err != nil {
+			fail(w, err)
+			return
+		}
+		write(w, http.StatusCreated, map[string]any{"path": path, "bytes": r.ContentLength})
+	})
 	mux.HandleFunc("DELETE /v1/workspaces/{workspace}/sessions/{session}", func(w http.ResponseWriter, r *http.Request) {
 		err := b.Kill(r.Context(), r.PathValue("workspace"), r.PathValue("session"))
 		answer(w, map[string]any{"ok": true}, err)
@@ -292,16 +320,24 @@ func signedRequest(o Options, replays *auth.ReplayGuard, next http.Handler, w ht
 		problem(w, http.StatusServiceUnavailable, "unavailable", "the server cannot read its auth file")
 		return
 	}
-	body, err := io.ReadAll(io.LimitReader(r.Body, maxBody+1))
-	if err != nil || len(body) > maxBody {
-		problem(w, http.StatusBadRequest, "bad-request", "the body could not be read")
-		return
-	}
 	now := time.Now
 	if o.Now != nil {
 		now = o.Now
 	}
-	d, err := auth.Verify(r, body, devices, now())
+	var d auth.Device
+	if isFile(r) {
+		// A file is too long to read before answering: the signature covers
+		// its hash, and the machine checks the file against it before keeping it.
+		d, err = auth.VerifyHash(r, devices, now())
+	} else {
+		body, rerr := io.ReadAll(io.LimitReader(r.Body, maxBody+1))
+		if rerr != nil || len(body) > maxBody {
+			problem(w, http.StatusBadRequest, "bad-request", "the body could not be read")
+			return
+		}
+		d, err = auth.Verify(r, body, devices, now())
+		r.Body = io.NopCloser(bytes.NewReader(body))
+	}
 	if err == nil && !replays.Fresh(r.Header.Get(auth.KeyHeader)+" "+r.Header.Get(auth.NonceHeader), now()) {
 		err = auth.ErrReplayed
 	}
@@ -310,7 +346,6 @@ func signedRequest(o Options, replays *auth.ReplayGuard, next http.Handler, w ht
 		return
 	}
 	note(r, d.Name)
-	r.Body = io.NopCloser(bytes.NewReader(body))
 	sentinelPath := strings.HasPrefix(r.URL.Path, sentinelPrefix)
 	switch {
 	case d.Role == auth.Sentinel && !sentinelPath:
@@ -354,6 +389,13 @@ func allowed(logins []string, login string) bool {
 
 func bounded(o Options, next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if isFile(r) {
+			// The server's read limit is for a small body; this one is long.
+			_ = http.NewResponseController(w).SetReadDeadline(time.Now().Add(FileTimeout))
+			r.Body = http.MaxBytesReader(w, r.Body, MaxFileBytes)
+			next.ServeHTTP(w, r)
+			return
+		}
 		r.Body = http.MaxBytesReader(w, r.Body, maxBody)
 		// `run` sets its own limit, which the caller can raise, and a stream
 		// stays open for as long as its reader does.
@@ -364,6 +406,10 @@ func bounded(o Options, next http.Handler) http.Handler {
 		}
 		next.ServeHTTP(w, r)
 	})
+}
+
+func isFile(r *http.Request) bool {
+	return r.Method == http.MethodPost && strings.HasSuffix(r.URL.Path, "/files")
 }
 
 type statusWriter struct {
@@ -377,7 +423,7 @@ func (s *statusWriter) WriteHeader(code int) {
 }
 
 // Unwrap lets http.ResponseController reach the connection, which a stream
-// needs to flush.
+// needs to flush and a file needs for its own read deadline.
 func (s *statusWriter) Unwrap() http.ResponseWriter { return s.ResponseWriter }
 
 func logged(o Options, next http.Handler) http.Handler {
@@ -431,6 +477,10 @@ func fail(w http.ResponseWriter, err error) {
 		problem(w, http.StatusNotImplemented, "unavailable", err.Error())
 	case errors.Is(err, sessions.ErrBadKey):
 		problem(w, http.StatusBadRequest, "bad-key", err.Error())
+	case errors.Is(err, sessions.ErrBadFileName), errors.Is(err, sessions.ErrCutShort), errors.Is(err, upload.ErrNotTheFile):
+		problem(w, http.StatusBadRequest, "bad-request", err.Error())
+	case errors.Is(err, sessions.ErrGated):
+		problem(w, http.StatusNotImplemented, "unavailable", err.Error())
 	case errors.Is(err, sessions.ErrBadFolder):
 		problem(w, http.StatusBadRequest, "bad-request", err.Error())
 	case errors.Is(err, sessions.ErrNotFound):
@@ -444,6 +494,10 @@ func fail(w http.ResponseWriter, err error) {
 	default:
 		problem(w, http.StatusBadGateway, "machine-error", err.Error())
 	}
+}
+
+func tooLarge(w http.ResponseWriter) {
+	problem(w, http.StatusRequestEntityTooLarge, "too-large", fmt.Sprintf("a file is at most %d MiB", MaxFileBytes>>20))
 }
 
 func problem(w http.ResponseWriter, status int, kind, message string) {

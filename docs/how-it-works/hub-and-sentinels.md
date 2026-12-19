@@ -37,10 +37,17 @@ published in your tailnet with `tailscale serve`.
 
 When a machine's sentinel is connected, the hub sends it the commands it
 would otherwise have run over SSH: the session list, starting, typing into,
-reading and ending a session, `run`, and stats. The sentinel runs them on
+reading and ending a session, `run`, a file sent to a workspace, and stats. The sentinel runs them on
 its machine, each workspace's under that workspace's own account (it runs as
 root and switches with `sudo`), and sends back the output. Because the
 commands are the same, the answers are the same.
+
+A request carries its command's input in itself only when the input is
+short text. A file, or any longer or binary input, stays on the hub: the
+request names it, and the sentinel reads it with one more call to the hub,
+`GET /v1/sentinel/input/{id}`, which only that machine's sentinel can make,
+once. A file sent to the hub thus reaches the machine as it arrives, without
+being held whole in memory or on the hub's disk.
 
 These still use SSH, on purpose:
 

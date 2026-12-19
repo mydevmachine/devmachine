@@ -32,6 +32,9 @@ const (
 	// when none is named) and returns its output, so whatever the hub does
 	// over SSH it can do the same way through the sentinel.
 	OpRun = "run"
+	// OpRunInput is OpRun with its input read from the hub, under the id in
+	// the "input" argument: a file, or anything too long for the request.
+	OpRunInput = "run.input"
 )
 
 // RunResult is OpRun's answer. Output is there even when the command failed.
@@ -66,7 +69,7 @@ type Ops struct {
 // Handle answers one request. It never fails: what went wrong is in the
 // answer.
 func (o Ops) Handle(ctx context.Context, req hub.Request) hub.Response {
-	if req.Op == OpRun {
+	if req.Op == OpRun || req.Op == OpRunInput {
 		return o.run(ctx, req)
 	}
 	result, err := o.do(ctx, req)
@@ -87,12 +90,39 @@ func (o Ops) run(ctx context.Context, req hub.Request) hub.Response {
 	if in, ok := req.Args["stdin"].(string); ok {
 		stdin = strings.NewReader(in)
 	}
+	if req.Op == OpRunInput {
+		open, ok := ctx.Value(inputKey{}).(OpenInput)
+		if !ok || a.str("input") == "" {
+			return hub.Response{ID: req.ID, Kind: KindBadArgs, Error: "the request names no input this sentinel can read"}
+		}
+		body, err := open(ctx, a.str("input"))
+		if err != nil {
+			return hub.Response{ID: req.ID, Kind: KindError, Error: err.Error()}
+		}
+		defer body.Close()
+		// An input that breaks off reaches the command as its end, and the
+		// break comes back as the command's error. The command is not killed:
+		// one that checks what it read, as an upload checks a file's size,
+		// then refuses it and cleans up after itself.
+		stdin = body
+	}
 	out, err := c.RunInput(ctx, a.str("command"), stdin)
 	body, _ := json.Marshal(RunResult{Output: out})
 	if err != nil {
 		return hub.Response{ID: req.ID, Kind: KindError, Error: err.Error(), Result: body}
 	}
 	return hub.Response{ID: req.ID, OK: true, Result: body}
+}
+
+// OpenInput reads what the hub holds under an id for this sentinel.
+type OpenInput func(ctx context.Context, id string) (io.ReadCloser, error)
+
+type inputKey struct{}
+
+// WithInput lets the request handled under ctx read its input from the hub
+// that sent it.
+func WithInput(ctx context.Context, open OpenInput) context.Context {
+	return context.WithValue(ctx, inputKey{}, open)
 }
 
 var errBadArgs = errors.New("the request is missing an argument")

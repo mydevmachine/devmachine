@@ -7,6 +7,7 @@ import (
 	"crypto/rand"
 	"encoding/json"
 	"errors"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -260,5 +261,48 @@ func TestACallStuckOnAFullLinkEndsWhenTheLinkCloses(t *testing.T) {
 		case <-time.After(2 * time.Second):
 			t.Fatal("a call with no deadline hung after its link closed")
 		}
+	}
+}
+
+func TestAnOfferIsTakenOnceAndOnlyByItsOwnMachine(t *testing.T) {
+	reg := NewRegistry(NewBroker())
+	id, withdraw, err := reg.Offer("server", strings.NewReader("a file"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer withdraw()
+	if _, ok := reg.TakeInput("laptop", id); ok {
+		t.Fatal("another machine took the offer")
+	}
+	body, ok := reg.TakeInput("server", id)
+	if !ok {
+		t.Fatal("its own machine could not take the offer")
+	}
+	if b, _ := io.ReadAll(body); string(b) != "a file" {
+		t.Fatalf("read %q", b)
+	}
+	if _, ok := reg.TakeInput("server", id); ok {
+		t.Fatal("the offer was taken twice")
+	}
+	other, withdrawOther, _ := reg.Offer("server", strings.NewReader("x"))
+	withdrawOther()
+	if _, ok := reg.TakeInput("server", other); ok {
+		t.Fatal("a withdrawn offer was taken")
+	}
+}
+
+func TestAnInputIsNotReadPastTheRequestThatOwnsIt(t *testing.T) {
+	reg := NewRegistry(NewBroker())
+	id, withdraw, err := reg.Offer("server", strings.NewReader("a file"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	body, ok := reg.TakeInput("server", id)
+	if !ok {
+		t.Fatal("not taken")
+	}
+	withdraw()
+	if n, err := body.Read(make([]byte, 8)); n != 0 || err == nil || errors.Is(err, io.EOF) {
+		t.Fatalf("read %d bytes after the request ended (%v)", n, err)
 	}
 }

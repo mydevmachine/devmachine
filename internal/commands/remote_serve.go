@@ -7,9 +7,11 @@ import (
 	"net"
 	"os"
 	"strings"
+	"time"
 
 	"github.com/mydevmachine/devmachine/internal/config"
 	"github.com/mydevmachine/devmachine/internal/remote"
+	"github.com/mydevmachine/devmachine/internal/sentinel"
 	"github.com/mydevmachine/devmachine/internal/serve"
 	"github.com/mydevmachine/devmachine/internal/sessions"
 	"github.com/mydevmachine/devmachine/internal/stats"
@@ -186,6 +188,10 @@ func (b serveBackend) Stats(ctx context.Context, machine string) (any, error) {
 }
 
 func (b serveBackend) inWorkspace(ctx context.Context, workspace string, do func(context.Context, remote.Client) error) error {
+	return b.inWorkspaceFor(ctx, sessionsTimeout, workspace, do)
+}
+
+func (b serveBackend) inWorkspaceFor(ctx context.Context, limit time.Duration, workspace string, do func(context.Context, remote.Client) error) error {
 	cfg, _, err := b.config()
 	if err != nil {
 		return err
@@ -193,7 +199,7 @@ func (b serveBackend) inWorkspace(ctx context.Context, workspace string, do func
 	if _, err := cfg.Workspace(workspace); err != nil {
 		return fmt.Errorf("%w: %w", serve.ErrUnknown, err)
 	}
-	return inWorkspace(ctx, cfg, b.via, workspace, do)
+	return inWorkspaceFor(ctx, limit, cfg, b.via, workspace, do)
 }
 
 func (b serveBackend) CreateSession(ctx context.Context, workspace string, r sessions.CreateRequest) error {
@@ -238,6 +244,19 @@ func (b serveBackend) Exec(ctx context.Context, workspace, command string) (sess
 		return err
 	})
 	return result, err
+}
+
+func (b serveBackend) SaveFile(ctx context.Context, workspace string, f sessions.File) (string, error) {
+	var path string
+	err := b.inWorkspaceFor(ctx, serve.FileTimeout, workspace, func(ctx context.Context, c remote.Client) error {
+		var err error
+		path, err = sessions.SaveFile(ctx, c, f)
+		return err
+	})
+	if errors.Is(err, sentinel.ErrOldSentinel) {
+		return "", fmt.Errorf("%w: %w", serve.ErrUnavailable, err)
+	}
+	return path, err
 }
 
 // knownMachine needs the name spelled out: over HTTP there is no "the only
