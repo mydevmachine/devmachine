@@ -23,7 +23,9 @@ with the last published release (a hub, a machine with a root sentinel, two
 workspaces with a session each), runs `devmachine update` with this build and
 then `update --rollback`, and checks at every step that both sessions are
 still listed through the hub and still running. No release goes out without
-it passing.
+it passing. Its opt-in twin, `network-upgrade-macos`, does the same through launchd on
+a macOS Lima VM (how to build that VM is at the top of the script); run it
+when a change touches the Mac's services.
 
 Each acceptance scenario gets its own VM, cloned from one base VM that
 `machines create-local` builds and stops right after cloud-init. The base is
