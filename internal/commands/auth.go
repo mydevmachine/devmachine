@@ -3,6 +3,7 @@ package commands
 import (
 	"errors"
 	"fmt"
+	"io"
 	"os"
 	"strings"
 	"time"
@@ -11,7 +12,9 @@ import (
 	"github.com/mydevmachine/devmachine/internal/config"
 	"github.com/mydevmachine/devmachine/internal/device"
 	"github.com/mydevmachine/devmachine/internal/repo"
+	"github.com/mydevmachine/devmachine/internal/trust"
 	"github.com/spf13/cobra"
+	"golang.org/x/crypto/ssh"
 )
 
 // now is swapped in tests.
@@ -27,7 +30,7 @@ func newAuthCmd(opts *options) *cobra.Command {
 			"of the configuration, so whoever can write to the configuration's repository decides " +
 			"who is trusted.",
 	}
-	c.AddCommand(newAuthListCmd(opts), newAuthAddCmd(opts), newAuthRemoveCmd(opts), newAuthJoinCmd(opts))
+	c.AddCommand(newAuthListCmd(opts), newAuthAddCmd(opts), newAuthRemoveCmd(opts), newAuthJoinCmd(opts), newAuthRegistryCmd(opts))
 	return c
 }
 
@@ -44,11 +47,7 @@ func newAuthListCmd(opts *options) *cobra.Command {
 		Short: "The trusted devices",
 		Args:  cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, args []string) error {
-			dir, _, err := config.Dir(opts.configDir)
-			if err != nil {
-				return err
-			}
-			f, err := auth.Read(dir)
+			f, err := trustedDevices(cmd, opts)
 			if err != nil {
 				return err
 			}
@@ -89,6 +88,20 @@ func newAuthAddCmd(opts *options) *cobra.Command {
 			if err != nil {
 				return err
 			}
+			if r, err := openRegistry(opts, cmd.ErrOrStderr()); err != nil || r != nil {
+				if err != nil {
+					return err
+				}
+				d := &trust.Device{Name: args[0], Role: auth.Role(role), Key: line}
+				if d.Role == auth.Sentinel {
+					d.Machine = d.Name
+				}
+				if err := r.write(cmd.Context(), trust.OpAdd, d); err != nil {
+					return err
+				}
+				cmd.Printf("%s is trusted as a %s, in the registry.\n", d.Name, d.Role)
+				return nil
+			}
 			return trustDevice(cmd, opts, auth.Device{Name: args[0], Role: auth.Role(role), Key: line, Added: now().UTC()})
 		},
 	}
@@ -104,6 +117,16 @@ func newAuthRemoveCmd(opts *options) *cobra.Command {
 		Short: "Stop trusting a device",
 		Args:  cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
+			if r, err := openRegistry(opts, cmd.ErrOrStderr()); err != nil || r != nil {
+				if err != nil {
+					return err
+				}
+				if err := r.write(cmd.Context(), trust.OpRemove, &trust.Device{Name: args[0]}); err != nil {
+					return err
+				}
+				cmd.Printf("%s is no longer trusted, in the registry.\n", args[0])
+				return nil
+			}
 			dir, _, err := config.Dir(opts.configDir)
 			if err != nil {
 				return err
@@ -126,7 +149,8 @@ func newAuthRemoveCmd(opts *options) *cobra.Command {
 }
 
 func newAuthJoinCmd(opts *options) *cobra.Command {
-	return &cobra.Command{
+	var anchor string
+	c := &cobra.Command{
 		Use:   "join",
 		Short: "Trust this device as a principal of the network",
 		Long: "It adds this computer's key, as `device show` prints it, as a principal. Writing to " +
@@ -143,9 +167,77 @@ func newAuthJoinCmd(opts *options) *cobra.Command {
 			if err != nil {
 				return err
 			}
+			if anchor != "" {
+				if err := hubAnswersAnchor(cmd.Context(), opts, anchor); err != nil {
+					return err
+				}
+				if err := pinAnchor(stateDir, anchor); err != nil {
+					return err
+				}
+			}
+			if r, err := openRegistry(opts, io.Discard); err != nil || r != nil {
+				if err != nil {
+					return err
+				}
+				r.refresh(cmd.Context())
+				if st, err := r.store.State(); err == nil {
+					if d, ok := st.Find(ssh.FingerprintSHA256(r.signer.PublicKey())); ok {
+						cmd.Printf("%s is already trusted as a %s.\n", d.Name, d.Role)
+						return nil
+					}
+				}
+				cmd.Printf("The registry admits a device only on a principal's word. On a trusted device, run:\n\n"+
+					"  devmachine auth add %s --key '%s'\n\nand check together that the fingerprint matches %s.\n",
+					deviceName(state), line, fingerprintOf(line))
+				return nil
+			}
 			return trustDevice(cmd, opts, auth.Device{Name: deviceName(state), Role: auth.Principal, Key: line, Added: now().UTC()})
 		},
 	}
+	c.Flags().StringVar(&anchor, "anchor", "", "")
+	_ = c.Flags().MarkHidden("anchor")
+	return c
+}
+
+func fingerprintOf(line string) string {
+	pub, _, _, _, err := ssh.ParseAuthorizedKey([]byte(line))
+	if err != nil {
+		return "(unreadable)"
+	}
+	return ssh.FingerprintSHA256(pub)
+}
+
+// trustedDevices is the registry's devices when this device pinned an
+// anchor, auth.yml's otherwise.
+func trustedDevices(cmd *cobra.Command, opts *options) (auth.File, error) {
+	r, err := openRegistry(opts, cmd.ErrOrStderr())
+	if err != nil {
+		return auth.File{}, err
+	}
+	if r != nil {
+		r.refresh(cmd.Context())
+		st, err := r.store.State()
+		if err != nil {
+			return auth.File{}, err
+		}
+		f := st.AuthFile()
+		for i, d := range st.Devices {
+			f.Devices[i].Added = entryTime(r.store.Log(), d.Since)
+		}
+		return f, nil
+	}
+	dir, _, err := config.Dir(opts.configDir)
+	if err != nil {
+		return auth.File{}, err
+	}
+	return auth.Read(dir)
+}
+
+func entryTime(log []trust.Entry, seq int) time.Time {
+	if seq >= 0 && seq < len(log) {
+		return log[seq].Time
+	}
+	return time.Time{}
 }
 
 func trustDevice(cmd *cobra.Command, opts *options, d auth.Device) error {

@@ -41,6 +41,9 @@ type hubPlace struct {
 	State string
 	User  string
 	Port  int
+	// Anchor, when this device pinned one, makes the hub trust the
+	// registry instead of auth.yml.
+	Anchor string
 }
 
 func (p hubPlace) config() string { return p.State + "/config" }
@@ -59,6 +62,12 @@ func hubServiceScript(p hubPlace) (string, error) {
 	}
 	q := sentinelQuote
 	args := []string{sentinelBinary, "hub", "serve", "--listen", p.listen(), "--git-sync", "1m"}
+	if p.Anchor != "" {
+		if !validAnchor.MatchString(p.Anchor) {
+			return "", fmt.Errorf("%q is not an anchor", p.Anchor)
+		}
+		args = append(args, "--trust-anchor", p.Anchor)
+	}
 	switch p.GOOS {
 	case "linux":
 		unit := "[Unit]\nDescription=Devmachine hub\nAfter=network-online.target\nWants=network-online.target\n\n" +
@@ -190,6 +199,17 @@ func newHubDeployCmd(opts *options) *cobra.Command {
 			if err != nil {
 				return err
 			}
+			r, err := openRegistry(opts, cmd.ErrOrStderr())
+			if err != nil {
+				return err
+			}
+			if r != nil {
+				r.hubs = []hubEntry{entry}
+				if !waitForHub(ctx, entry.Address) || r.push(ctx) != 1 {
+					return fmt.Errorf("the hub on %s runs with the registry's anchor but did not take its log, so it trusts nobody yet: run `devmachine auth registry push`", m.Name)
+				}
+				cmd.Printf("The hub on %s trusts the registry anchored at %s.\n", m.Name, r.anchor)
+			}
 			cmd.Printf("The hub on %s answers at %s. Run `devmachine sentinel deploy <machine>` for each machine so its sentinel reaches it.\n", m.Name, entry.Address)
 			return nil
 		},
@@ -207,8 +227,18 @@ func deployHub(ctx context.Context, cmd *cobra.Command, raw, root remote.Client,
 		return hubEntry{}, fmt.Errorf("reading which system the machine runs: %w", err)
 	}
 	p := hubPlace{GOOS: "linux", State: hubStateLinux, User: m.User, Port: port}
+	stateDir, err := device.Dir()
+	if err != nil {
+		return hubEntry{}, err
+	}
+	if p.Anchor, err = readAnchor(stateDir); err != nil {
+		return hubEntry{}, err
+	}
 	if strings.TrimSpace(kernel) == remote.KernelDarwin {
 		p.GOOS, p.State = "darwin", hubStateMac
+	}
+	if err := keepHubAnchor(ctx, root, m.Name, p); err != nil {
+		return hubEntry{}, err
 	}
 	if p.User == "" {
 		who, err := raw.Run(ctx, "id -un")
@@ -408,3 +438,44 @@ func xmlText(v string) string {
 	}
 	return b.String()
 }
+
+// waitForHub gives a hub just restarted a moment to answer.
+func waitForHub(ctx context.Context, address string) bool {
+	for i := 0; i < 30; i++ {
+		if _, err := fetchHead(ctx, address); err == nil {
+			return true
+		}
+		select {
+		case <-ctx.Done():
+			return false
+		case <-time.After(time.Second):
+		}
+	}
+	return false
+}
+
+// keepHubAnchor refuses to write a hub's service without the anchor it
+// already runs with: deploying from a device that pinned none would turn
+// the hub back to trusting auth.yml, and a different anchor would make it
+// trust another network.
+func keepHubAnchor(ctx context.Context, root remote.Client, machine string, p hubPlace) error {
+	file := hubUnit
+	if p.GOOS == "darwin" {
+		file = hubPlist
+	}
+	out, _ := root.Run(ctx, "cat "+sentinelQuote(file)+" 2>/dev/null || true")
+	running := ""
+	if m := runningAnchor.FindStringSubmatch(out); m != nil {
+		running = m[1]
+	}
+	switch {
+	case running == "" || running == p.Anchor:
+		return nil
+	case p.Anchor == "":
+		return fmt.Errorf("the hub on %s trusts the registry anchored at %s, and this device pinned none: deploy it from a device that did", machine, running)
+	default:
+		return fmt.Errorf("the hub on %s trusts the registry anchored at %s, not this device's %s", machine, running, p.Anchor)
+	}
+}
+
+var runningAnchor = regexp.MustCompile(`--trust-anchor(?:\s+|</string>\s*<string>)([0-9a-f]{64})`)

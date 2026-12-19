@@ -344,7 +344,11 @@ func signedRequest(o Options, replays *auth.ReplayGuard, next http.Handler, w ht
 		err = auth.ErrReplayed
 	}
 	if err != nil {
-		problem(w, http.StatusUnauthorized, "unauthorized", err.Error())
+		message := err.Error()
+		if errors.Is(err, auth.ErrUnknownDevice) && o.Trust != nil {
+			message = "the trust registry holds no device with this key"
+		}
+		problem(w, http.StatusUnauthorized, "unauthorized", message)
 		return
 	}
 	note(r, d.Name)

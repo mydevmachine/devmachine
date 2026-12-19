@@ -13,8 +13,13 @@ import (
 	"github.com/mydevmachine/devmachine/internal/trust"
 )
 
-// TrustPath is the trust registry's log on a hub that has an anchor.
-const TrustPath = "/v1/trust"
+// TrustPath is the trust registry's log on a hub that has an anchor, and
+// TrustHeadPath where it stands, which a computer not yet trusted reads to
+// write the entry that admits it.
+const (
+	TrustPath     = "/v1/trust"
+	TrustHeadPath = "/v1/trust/head"
+)
 
 const maxEntry = 64 << 10
 
@@ -40,6 +45,10 @@ func trusted(o Options, next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Path == TrustPath {
 			t.ServeHTTP(w, r)
+			return
+		}
+		if r.URL.Path == TrustHeadPath && r.Method == http.MethodGet {
+			write(w, http.StatusOK, headAnswer(o.Trust.Store))
 			return
 		}
 		next.ServeHTTP(w, r)

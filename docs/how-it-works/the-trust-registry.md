@@ -167,17 +167,22 @@ read, that each hub's log contains it.
 
 ### Admitting a new computer
 
-1. The new computer runs `devmachine auth join`. With the registry on, this
-   prints a short request: its name and public key.
-2. A trusted principal runs `devmachine auth approve <name> --key <line>`
-   (or approves in the app), which signs an `add` entry and sends it to the
+1. The new computer runs `devmachine auth join --anchor <hash>`, with the
+   anchor read off a trusted device (`devmachine auth registry status`). It
+   pins the anchor and prints the command for a principal to run, with its
+   key's fingerprint.
+2. A trusted principal runs `devmachine auth add <name> --key <line>` (or
+   approves in the app), which signs an `add` entry and sends it to the
    hubs. The two people compare the key's fingerprint through a channel they
    trust, as they would an SSH host key.
-3. The new computer pins the anchor it is shown by the approving device,
-   fetches the log, verifies it and finds itself in it.
+3. The new computer's next command fetches the log, verifies it from the
+   anchor it pinned and finds itself in it.
 
-When no principal is at hand, `devmachine auth recover` asks for the
-recovery key line, signs the `add` with it, and forgets it.
+When no principal is at hand, `devmachine auth registry recover --anchor
+<hash>` reads the recovery key line, signs the `add` with it, sends it, and
+forgets it. A computer not yet trusted cannot read the log, so it reads
+where the log stands from `GET /v1/trust/head`, which answers the anchor,
+the next position and the head's hash, and no key.
 
 ### Phase 2: passkeys
 
@@ -205,7 +210,14 @@ approval.
   init`. That command shows the devices in `auth.yml`, asks once, writes the
   genesis entry (this device as the first principal, a new recovery key) and
   one `add` per other device, all signed by this device, and pins the anchor
-  here.
+  here. Nothing leaves the computer yet.
+- `devmachine hub deploy <machine>`, run from a device that pinned an
+  anchor, starts the hub with it and sends it the log. `devmachine auth
+  registry push` sends the log to every hub; `auth registry status` says,
+  per hub, whether its log is current, behind, or rewriting history.
+- The anchor is kept in a file of its own in the state directory,
+  `trust-anchor`, not in `device.yml`, so an earlier CLI rewriting
+  `device.yml` cannot drop it.
 - Hubs keep trusting `auth.yml` until they are deployed with a trust anchor.
   `update` and `doctor` name every hub still trusting `auth.yml`, because
   the weakness stays until the last one moves.
