@@ -7,6 +7,7 @@ import (
 	"crypto/rand"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -446,5 +447,144 @@ func TestAWorkspacesSentinelGivesTheMachinesFiguresOnlyWhenTheMachineHasNoneOfIt
 	r.Beat("main.web", "2.0.0", json.RawMessage(`{"load":9}`))
 	if s, _ := r.State("main"); string(s.Stats) != `{"load":1}` {
 		t.Fatalf("web's figures replaced the machine sentinel's: %+v", s)
+	}
+}
+
+func TestAReadingPublishesItselfAndThePortsThatOpenedOrClosed(t *testing.T) {
+	broker := NewBroker()
+	events, stop := broker.Subscribe()
+	defer stop()
+	r := NewRegistry(broker)
+	l := r.Attach("main")
+	defer r.Detach(l)
+	beat := func(machine string) {
+		if err := r.ReadBeat(strings.NewReader(`{"version":"1","machine":`+machine+`}`), "main"); err != nil {
+			t.Fatal(err)
+		}
+	}
+	beat(`{"load":{"load1":0.1},"ports":[{"port":22,"owner":"root"}]}`)
+	beat(`{"load":{"load1":0.1},"ports":[{"port":22,"owner":"root"}]}`)
+	beat(`{"load":{"load1":0.2},"ports":[{"port":3000,"owner":"alice"}]}`)
+	var got []string
+	deadline := time.After(time.Second)
+	for len(got) < 5 {
+		select {
+		case e := <-events:
+			switch d := e.Data.(type) {
+			case PortEvent:
+				got = append(got, fmt.Sprintf("%s %d %s", d.Change, d.Port, *d.Owner))
+			case MachineStatsEvent:
+				got = append(got, e.Type)
+			default:
+				got = append(got, e.Type)
+			}
+		case <-deadline:
+			t.Fatalf("events so far: %v", got)
+		}
+	}
+	if strings.Join(got, ",") != "machine,machine_stats,machine_stats,closed 22 root,opened 3000 alice" {
+		t.Fatalf("events = %v", got)
+	}
+}
+
+func TestReadingsAndPortsReachOnlyAClientThatAsksForThem(t *testing.T) {
+	r := testRegistry(t)
+	l := r.Attach("main")
+	defer r.Detach(l)
+	_ = r.ReadBeat(strings.NewReader(`{"version":"1","machine":{"ports":[{"port":22,"owner":null}]}}`), "main")
+	read := func(query string) string {
+		srv := httptest.NewServer(http.HandlerFunc(r.ServeEvents))
+		defer srv.Close()
+		ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+		defer cancel()
+		req, _ := http.NewRequestWithContext(ctx, "GET", srv.URL+query, nil)
+		resp, err := http.DefaultClient.Do(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer resp.Body.Close()
+		go func() {
+			time.Sleep(200 * time.Millisecond)
+			_ = r.ReadBeat(strings.NewReader(`{"version":"1","machine":{"ports":[]}}`), "main")
+			time.Sleep(200 * time.Millisecond)
+			cancel()
+		}()
+		body, _ := io.ReadAll(resp.Body)
+		return string(body)
+	}
+	if plain := read("/events"); strings.Contains(plain, "machine_stats") || strings.Contains(plain, "event: port") {
+		t.Fatalf("a client that asked for nothing got readings: %s", plain)
+	}
+	asked := read("/events?machine_stats=1&ports=1")
+	if !strings.Contains(asked, "event: machine_stats") {
+		t.Fatalf("no reading: %s", asked)
+	}
+	_ = r.ReadBeat(strings.NewReader(`{"version":"1","machine":{"ports":[{"port":22,"owner":null}]}}`), "main")
+	if again := read("/events?ports=1"); !strings.Contains(again, `"change":"closed"`) {
+		t.Fatalf("no port event: %s", again)
+	}
+}
+
+func TestTwoWorkspacesSentinelsNeverTakeTurnsAsTheMachinesReading(t *testing.T) {
+	broker := NewBroker()
+	events, stop := broker.Subscribe()
+	defer stop()
+	r := NewRegistry(broker)
+	api := r.AttachSentinel(Sentinel{Name: "main.api", Machine: "main", Workspace: "api"})
+	defer r.Detach(api)
+	web := r.AttachSentinel(Sentinel{Name: "main.web", Machine: "main", Workspace: "web"})
+	defer r.Detach(web)
+	for range 3 {
+		_ = r.ReadBeat(strings.NewReader(`{"version":"1","machine":{"ports":[{"port":22,"owner":"api"}]}}`), "main.api")
+		_ = r.ReadBeat(strings.NewReader(`{"version":"1","machine":{"ports":[{"port":3000,"owner":"web"}]}}`), "main.web")
+	}
+	if s, _ := r.State("main"); !strings.Contains(string(s.Machine), `"api"`) {
+		t.Fatalf("the reading came from web's sentinel: %s", s.Machine)
+	}
+	for {
+		select {
+		case e := <-events:
+			if e.Type == EventPort {
+				t.Fatalf("a port event from two views taking turns: %+v", e.Data)
+			}
+		default:
+			return
+		}
+	}
+}
+
+func TestAPortThatChangesOwnerClosesForTheOldOneFirst(t *testing.T) {
+	alice := "alice"
+	s := &MachineState{}
+	s.portChanges("main", json.RawMessage(`{"ports":[{"port":3000,"owner":"bob"}]}`))
+	got := s.portChanges("main", json.RawMessage(`{"ports":[{"port":3000,"owner":"alice"}]}`))
+	if len(got) != 2 || got[0].Change != "closed" || *got[0].Owner != "bob" || got[1].Change != "opened" || *got[1].Owner != alice {
+		t.Fatalf("got %+v", got)
+	}
+}
+
+func TestAMachineBackFromOfflineStartsFromItsNextReading(t *testing.T) {
+	r := testRegistry(t)
+	l := r.Attach("main")
+	_ = r.ReadBeat(strings.NewReader(`{"version":"1","machine":{"ports":[{"port":22,"owner":null}]}}`), "main")
+	r.Detach(l)
+	if s, _ := r.State("main"); s.Machine != nil {
+		t.Fatalf("an offline machine kept its reading: %s", s.Machine)
+	}
+	broker := r.broker
+	events, stop := broker.Subscribe()
+	defer stop()
+	l = r.Attach("main")
+	defer r.Detach(l)
+	_ = r.ReadBeat(strings.NewReader(`{"version":"1","machine":{"ports":[]}}`), "main")
+	for {
+		select {
+		case e := <-events:
+			if e.Type == EventPort {
+				t.Fatalf("ports from before the outage were closed: %+v", e.Data)
+			}
+		default:
+			return
+		}
 	}
 }
