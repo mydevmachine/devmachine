@@ -51,7 +51,7 @@ func newHubGetCmd(opts *options) *cobra.Command {
 
 func newHubEventsCmd(opts *options) *cobra.Command {
 	var hubURL string
-	var readings, ports bool
+	var readings, ports, repos bool
 	c := &cobra.Command{
 		Use:   "events",
 		Short: "Follow the hub's events, one JSON object per line, until stopped",
@@ -61,7 +61,8 @@ func newHubEventsCmd(opts *options) *cobra.Command {
 			"so a program reading it never has to ask what it missed. A line {\"type\": \"hub\", " +
 			"\"data\": {\"connected\": false, \"error\"}} says the hub cannot be reached right now.\n\n" +
 			"--machine-stats adds `machine_stats`, each machine's reading as it changes, and --ports adds " +
-			"`port`, a port that opened or closed, from the sentinels that send them.",
+			"`port`, a port that opened or closed, and --git adds `git`, a repository that moved, from " +
+			"the sentinels that send them.",
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, args []string) error {
 			ctx, stop := stopSignals(cmd.Context())
@@ -69,7 +70,7 @@ func newHubEventsCmd(opts *options) *cobra.Command {
 			out := json.NewEncoder(cmd.OutOrStdout())
 			wait := time.Second
 			for {
-				err := followEvents(ctx, opts, hubURL, eventsPath(readings, ports), out)
+				err := followEvents(ctx, opts, hubURL, eventsPath(readings, ports, repos), out)
 				if ctx.Err() != nil {
 					return nil
 				}
@@ -93,12 +94,16 @@ func newHubEventsCmd(opts *options) *cobra.Command {
 	c.Flags().StringVar(&hubURL, "hub", "", "the hub's URL")
 	c.Flags().BoolVar(&readings, "machine-stats", false, "also follow each machine's reading as it changes")
 	c.Flags().BoolVar(&ports, "ports", false, "also follow the ports that open and close")
+	c.Flags().BoolVar(&repos, "git", false, "also follow the repositories that move")
 	return c
 }
 
 // eventsPath is the events stream with the kinds asked for.
-func eventsPath(readings, ports bool) string {
+func eventsPath(readings, ports, repos bool) string {
 	var q []string
+	if repos {
+		q = append(q, "git=1")
+	}
 	if readings {
 		q = append(q, "machine_stats=1")
 	}

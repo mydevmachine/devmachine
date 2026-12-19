@@ -589,6 +589,7 @@ const (
 	// whether its sentinel sends them.
 	CapEventsStats = "events.stats"
 	CapEventsPorts = "events.ports"
+	CapEventsGit   = "events.git"
 )
 
 func (o Options) capabilities() []string {
@@ -597,7 +598,7 @@ func (o Options) capabilities() []string {
 		out = append(out, CapSignatures)
 	}
 	if o.Hub != nil {
-		out = append(out, CapSentinels, CapEvents, CapEventsStats, CapEventsPorts)
+		out = append(out, CapSentinels, CapEvents, CapEventsStats, CapEventsPorts, CapEventsGit)
 	}
 	if o.Trust != nil {
 		out = append(out, CapTrust)
