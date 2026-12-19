@@ -8,6 +8,35 @@ page](https://github.com/mydevmachine/devmachine/releases).
 
 To get the latest version, see [Upgrade](upgrade.md).
 
+## Unreleased
+
+### Added
+
+- **Send a file to a workspace through the hub.** `POST
+  /v1/workspaces/{workspace}/files` sends a file on `remote serve` and
+  `hub serve`; the hub hands it to the machine's sentinel when one is
+  connected, over SSH otherwise. A signed request signs the file's SHA-256,
+  and the file is only put in place when its size and hash match. Sentinels
+  from an earlier release answer `501` until `devmachine update` upgrades
+  them. See [the Remote API](reference/remote-api.md).
+
+  `remote serve --gate` takes no files.
+- **`devmachine update` upgrades the network.** After the sync check, a new
+  step plans each machine whose hub or sentinel runs an older version, and
+  the same one question applies it: hubs first, each machine's new binary
+  next to the old one, the hub and then the sentinel restarted and proven to
+  answer through a hub, and the previous version put back on any machine
+  that does not. Sessions keep running, an offline machine is picked up next
+  time, and nothing needs to be done by hand. `update --check` prints the
+  plan without changing anything (`--format json` for the app), `update
+  --rollback <machine>` puts the previous version back, and `doctor` notes a
+  machine still on an earlier version. See [Upgrading an existing
+  network](guides/upgrading-an-existing-network.md).
+
+### Changed
+
+- **The docs index** groups each section's pages under subheadings.
+
 ## v0.24.0 — 2026-12-18
 
 ### Added

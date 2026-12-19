@@ -154,7 +154,7 @@ func TestUpdateRunsEveryStepInOrderAndSummarises(t *testing.T) {
 		t.Fatalf("%v\n%s", err, out)
 	}
 	last := -1
-	for _, header := range []string{"==> 1/5 CLI", "==> 2/5 Packages", "==> 3/5 Skills", "==> 4/5 Doctor", "==> 5/5 Sync check"} {
+	for _, header := range []string{"==> 1/6 CLI", "==> 2/6 Packages", "==> 3/6 Skills", "==> 4/6 Doctor", "==> 5/6 Sync check", "==> 6/6 Network"} {
 		at := strings.Index(out, header)
 		if at <= last {
 			t.Fatalf("%q is missing or out of order:\n%s", header, out)
