@@ -1,0 +1,583 @@
+package commands
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"net/http"
+	"os"
+	"path/filepath"
+	"regexp"
+	"strings"
+	"time"
+
+	"github.com/spf13/cobra"
+	"golang.org/x/crypto/ssh"
+	"golang.org/x/term"
+
+	"github.com/mydevmachine/devmachine/internal/auth"
+	"github.com/mydevmachine/devmachine/internal/config"
+	"github.com/mydevmachine/devmachine/internal/device"
+	"github.com/mydevmachine/devmachine/internal/serve"
+	"github.com/mydevmachine/devmachine/internal/trust"
+)
+
+// anchorFileName holds the registry's anchor in the device's state
+// directory. It is a file of its own, not a field of device.yml, so a CLI
+// from before the registry, rewriting device.yml, cannot drop it.
+const anchorFileName = "trust-anchor"
+
+var validAnchor = regexp.MustCompile(`^[0-9a-f]{64}$`)
+
+// readAnchor is the anchor this device pinned; empty while the registry is
+// off for it.
+func readAnchor(stateDir string) (string, error) {
+	body, err := os.ReadFile(filepath.Join(stateDir, anchorFileName))
+	if errors.Is(err, os.ErrNotExist) {
+		return "", nil
+	}
+	if err != nil {
+		return "", err
+	}
+	anchor := strings.TrimSpace(string(body))
+	if !validAnchor.MatchString(anchor) {
+		return "", fmt.Errorf("%s does not hold an anchor", filepath.Join(stateDir, anchorFileName))
+	}
+	return anchor, nil
+}
+
+func pinAnchor(stateDir, anchor string) error {
+	if !validAnchor.MatchString(anchor) {
+		return fmt.Errorf("%q is not an anchor: it is 64 hexadecimal characters", anchor)
+	}
+	pinned, err := readAnchor(stateDir)
+	if err != nil {
+		return err
+	}
+	if pinned != "" && pinned != anchor {
+		return fmt.Errorf("this device already trusts the registry anchored at %s", pinned)
+	}
+	if err := os.MkdirAll(stateDir, 0o700); err != nil {
+		return err
+	}
+	return os.WriteFile(filepath.Join(stateDir, anchorFileName), []byte(anchor+"\n"), 0o600)
+}
+
+// registry is this device's side of the trust registry: the anchor it
+// pinned, its verified copy of the log, its key and the hubs to talk to.
+type registry struct {
+	anchor string
+	store  *trust.Store
+	signer ssh.Signer
+	name   string
+	hubs   []hubEntry
+	out    io.Writer
+}
+
+// openRegistry returns nil, nil when this device has pinned no anchor.
+func openRegistry(opts *options, out io.Writer) (*registry, error) {
+	stateDir, err := device.Dir()
+	if err != nil {
+		return nil, err
+	}
+	anchor, err := readAnchor(stateDir)
+	if err != nil || anchor == "" {
+		return nil, err
+	}
+	_, state, err := deviceState()
+	if err != nil {
+		return nil, err
+	}
+	store, err := trust.Open(stateDir, anchor)
+	if err != nil {
+		return nil, err
+	}
+	signer, err := device.Key(stateDir)
+	if err != nil {
+		return nil, err
+	}
+	dir, _, err := config.Dir(opts.configDir)
+	if err != nil {
+		return nil, err
+	}
+	f, err := readHubs(dir)
+	if err != nil {
+		return nil, err
+	}
+	return &registry{anchor: anchor, store: store, signer: signer, name: deviceName(state), hubs: f.Hubs, out: out}, nil
+}
+
+// refresh reads every hub's log into this device's copy. A hub whose log
+// does not keep what this device already verified is named and ignored.
+func (r *registry) refresh(ctx context.Context) {
+	for _, h := range r.hubs {
+		theirs, err := fetchLog(ctx, h.Address, r.signer)
+		if err != nil {
+			fmt.Fprintf(r.out, "%s: %v\n", h.Name, err)
+			continue
+		}
+		if theirs.Anchor != r.anchor {
+			fmt.Fprintf(r.out, "%s: anchored at %s, not this network's %s; ignored\n", h.Name, theirs.Anchor, r.anchor)
+			continue
+		}
+		if ok, _ := trust.Extends(r.store.Log(), theirs.Entries); !ok {
+			if behind, _ := trust.Extends(theirs.Entries, r.store.Log()); behind {
+				continue
+			}
+			fmt.Fprintf(r.out, "%s: its log does not keep the history this device verified; ignored\n", h.Name)
+			continue
+		}
+		if _, err := r.store.Adopt(theirs.Entries); err != nil {
+			fmt.Fprintf(r.out, "%s: %v; ignored\n", h.Name, err)
+		}
+	}
+}
+
+// push sends every hub the entries it is missing from this device's copy.
+func (r *registry) push(ctx context.Context) (reached int) {
+	log := r.store.Log()
+	for _, h := range r.hubs {
+		head, err := fetchHead(ctx, h.Address)
+		if err != nil {
+			fmt.Fprintf(r.out, "%s: %v\n", h.Name, err)
+			continue
+		}
+		if head.Anchor != r.anchor {
+			fmt.Fprintf(r.out, "%s: anchored at %q, not %s: deploy it again with `devmachine hub deploy`\n", h.Name, head.Anchor, r.anchor)
+			continue
+		}
+		ok := true
+		for _, e := range log {
+			if e.Seq < head.Next {
+				continue
+			}
+			if err := postEntry(ctx, h.Address, e); err != nil {
+				fmt.Fprintf(r.out, "%s: entry %d: %v\n", h.Name, e.Seq, err)
+				ok = false
+				break
+			}
+		}
+		if ok {
+			reached++
+		}
+	}
+	return reached
+}
+
+// write signs one entry on the newest log the hubs give, keeps it and sends
+// it to them.
+func (r *registry) write(ctx context.Context, op trust.Op, d *trust.Device) error {
+	r.refresh(ctx)
+	state, err := r.store.State()
+	if err != nil {
+		return err
+	}
+	e, err := state.Write(op, d, "", r.signer, now())
+	if err != nil {
+		return err
+	}
+	// The entry is kept here only once a hub has taken it: one every hub
+	// refused would otherwise sit at the end of this device's log and make
+	// every hub look behind.
+	r.push(ctx)
+	taken := 0
+	for _, h := range r.hubs {
+		if err := postEntry(ctx, h.Address, e); err != nil {
+			fmt.Fprintf(r.out, "%s: %v\n", h.Name, err)
+			continue
+		}
+		taken++
+	}
+	if taken == 0 {
+		return errors.New("no hub took the entry, so nothing changed")
+	}
+	return r.store.Append(e)
+}
+
+func fetchHead(ctx context.Context, address string) (serve.HeadAnswer, error) {
+	ctx, cancel := context.WithTimeout(ctx, 15*time.Second)
+	defer cancel()
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, strings.TrimRight(address, "/")+serve.TrustHeadPath, nil)
+	if err != nil {
+		return serve.HeadAnswer{}, err
+	}
+	resp, err := http.DefaultClient.Do(req)
+	if err != nil {
+		return serve.HeadAnswer{}, err
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode == http.StatusNotFound || resp.StatusCode == http.StatusUnauthorized {
+		return serve.HeadAnswer{}, errors.New("it keeps no trust registry: deploy it again with `devmachine hub deploy`")
+	}
+	if resp.StatusCode != http.StatusOK {
+		return serve.HeadAnswer{}, fmt.Errorf("answered %s", resp.Status)
+	}
+	var h serve.HeadAnswer
+	return h, json.NewDecoder(io.LimitReader(resp.Body, 1<<20)).Decode(&h)
+}
+
+func postEntry(ctx context.Context, address string, e trust.Entry) error {
+	ctx, cancel := context.WithTimeout(ctx, 15*time.Second)
+	defer cancel()
+	body, err := json.Marshal(e)
+	if err != nil {
+		return err
+	}
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, strings.TrimRight(address, "/")+serve.TrustPath, bytes.NewReader(body))
+	if err != nil {
+		return err
+	}
+	req.Header.Set("Content-Type", "application/json")
+	resp, err := http.DefaultClient.Do(req)
+	if err != nil {
+		return err
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode == http.StatusCreated {
+		return nil
+	}
+	var p struct {
+		Message string `json:"message"`
+	}
+	_ = json.NewDecoder(io.LimitReader(resp.Body, 1<<20)).Decode(&p)
+	return fmt.Errorf("answered %s: %s", resp.Status, p.Message)
+}
+
+func newAuthRegistryCmd(opts *options) *cobra.Command {
+	c := &cobra.Command{
+		Use:    "registry",
+		Short:  "The trust registry: trust kept in a signed log on the hubs, not in git",
+		Hidden: true,
+	}
+	c.AddCommand(newAuthRegistryInitCmd(opts), newAuthRegistryPushCmd(opts), newAuthRegistryStatusCmd(opts), newAuthRegistryRecoverCmd(opts))
+	return c
+}
+
+func newAuthRegistryInitCmd(opts *options) *cobra.Command {
+	var yes bool
+	c := &cobra.Command{
+		Use:   "init",
+		Short: "Start the trust registry from " + auth.FileName + ", with this device as its first principal",
+		Args:  cobra.NoArgs,
+		RunE: func(cmd *cobra.Command, args []string) error {
+			stateDir, state, err := deviceState()
+			if err != nil {
+				return err
+			}
+			if pinned, err := readAnchor(stateDir); err != nil || pinned != "" {
+				if err != nil {
+					return err
+				}
+				return fmt.Errorf("this device already trusts the registry anchored at %s", pinned)
+			}
+			dir, _, err := config.Dir(opts.configDir)
+			if err != nil {
+				return err
+			}
+			file, err := auth.Read(dir)
+			if err != nil {
+				return err
+			}
+			signer, err := device.Key(stateDir)
+			if err != nil {
+				return err
+			}
+			self := ssh.FingerprintSHA256(signer.PublicKey())
+			name := deviceName(state)
+			var carried []trust.Device
+			cmd.Printf("The registry will trust %s (this device) as its first principal, and from %s:\n", name, auth.FileName)
+			for _, d := range file.Devices {
+				fp, err := d.Fingerprint()
+				if err != nil || fp == self {
+					continue
+				}
+				pub, _ := d.PublicKey()
+				if pub.Type() != ssh.KeyAlgoED25519 {
+					cmd.Printf("  %-24s %-10s skipped: a %s key; the registry takes ed25519 keys only\n", d.Name, d.Role, pub.Type())
+					continue
+				}
+				td := trust.Device{Name: d.Name, Role: d.Role, Key: strings.TrimSpace(d.Key)}
+				if d.Role == auth.Sentinel {
+					td.Machine = d.Name
+				}
+				carried = append(carried, td)
+				cmd.Printf("  %-24s %-10s %s\n", d.Name, d.Role, fp)
+			}
+			if !yes {
+				ok, err := confirm(cmd.InOrStdin(), cmd.OutOrStdout(), "Start the registry with these devices?")
+				if err != nil {
+					return err
+				}
+				if !ok {
+					return errDeclined
+				}
+			}
+			recovery, line, err := trust.NewRecovery()
+			if err != nil {
+				return err
+			}
+			first := trust.Device{Name: name, Role: auth.Principal, Key: trust.PublicLine(signer.PublicKey())}
+			genesis, anchor, err := trust.Genesis(first, signer, recovery, now())
+			if err != nil {
+				return err
+			}
+			store, err := trust.Open(stateDir, anchor)
+			if err != nil {
+				return err
+			}
+			if err := store.Append(genesis); err != nil {
+				return err
+			}
+			for _, d := range carried {
+				state, err := store.State()
+				if err != nil {
+					return err
+				}
+				d := d
+				e, err := state.Write(trust.OpAdd, &d, "", signer, now())
+				if err != nil {
+					return fmt.Errorf("%s: %w", d.Name, err)
+				}
+				if err := store.Append(e); err != nil {
+					return err
+				}
+			}
+			if err := pinAnchor(stateDir, anchor); err != nil {
+				return err
+			}
+			cmd.Printf("\nThe recovery key. It is shown this once and kept nowhere: put it in a password manager or on paper.\n\n  %s\n\n", line)
+			cmd.Printf("The registry's anchor: %s\n\n", anchor)
+			cmd.Println("Next: `devmachine hub deploy <machine>` for each hub, which gives it the anchor, then `devmachine auth registry push`.")
+			return nil
+		},
+	}
+	c.Flags().BoolVar(&yes, "yes", false, "start without asking")
+	return c
+}
+
+func newAuthRegistryPushCmd(opts *options) *cobra.Command {
+	return &cobra.Command{
+		Use:   "push",
+		Short: "Send every hub the entries it is missing",
+		Args:  cobra.NoArgs,
+		RunE: func(cmd *cobra.Command, args []string) error {
+			r, err := openRegistry(opts, cmd.ErrOrStderr())
+			if err != nil {
+				return err
+			}
+			if r == nil {
+				return errNoRegistry
+			}
+			reached := r.push(cmd.Context())
+			cmd.Printf("%d of %d hubs hold this device's log.\n", reached, len(r.hubs))
+			if reached < len(r.hubs) {
+				return errors.New("some hubs did not take the log")
+			}
+			return nil
+		},
+	}
+}
+
+var errNoRegistry = errors.New("this device trusts no registry: `devmachine auth registry init` starts one")
+
+type registryHub struct {
+	Name   string `json:"name"`
+	Status string `json:"status"`
+	Next   int    `json:"next,omitempty"`
+}
+
+func newAuthRegistryStatusCmd(opts *options) *cobra.Command {
+	return &cobra.Command{
+		Use:   "status",
+		Short: "Where each hub's log stands against this device's",
+		Args:  cobra.NoArgs,
+		RunE: func(cmd *cobra.Command, args []string) error {
+			r, err := openRegistry(opts, cmd.ErrOrStderr())
+			if err != nil {
+				return err
+			}
+			if r == nil {
+				return errNoRegistry
+			}
+			r.refresh(cmd.Context())
+			mine := r.store.Log()
+			rows := []registryHub{}
+			for _, h := range r.hubs {
+				row := registryHub{Name: h.Name}
+				theirs, err := fetchLog(cmd.Context(), h.Address, r.signer)
+				switch {
+				case err != nil:
+					row.Status = "unreachable"
+				case theirs.Anchor != r.anchor:
+					row.Status = "another anchor"
+				default:
+					row.Next = len(theirs.Entries)
+					ahead, _ := trust.Extends(mine, theirs.Entries)
+					behind, _ := trust.Extends(theirs.Entries, mine)
+					switch {
+					case ahead && behind:
+						row.Status = "current"
+					case behind:
+						row.Status = "behind"
+					case ahead:
+						row.Status = "ahead"
+					default:
+						row.Status = "rewriting history"
+					}
+				}
+				rows = append(rows, row)
+			}
+			if opts.format == formatJSON {
+				return writeJSON(cmd.OutOrStdout(), map[string]any{"anchor": r.anchor, "entries": len(mine), "hubs": rows})
+			}
+			cmd.Printf("Anchor %s, %d entries here.\n", r.anchor, len(mine))
+			for _, row := range rows {
+				cmd.Printf("%-24s %s\n", row.Name, row.Status)
+			}
+			return nil
+		},
+	}
+}
+
+func newAuthRegistryRecoverCmd(opts *options) *cobra.Command {
+	var anchor string
+	c := &cobra.Command{
+		Use:   "recover",
+		Short: "Trust this device as a principal with the recovery key, when no principal is at hand",
+		Long: "It reads the recovery key line from the terminal (or stdin), signs one entry adding this " +
+			"device, sends it to the hubs and forgets the key. Every hub and device shows the entry.",
+		Args: cobra.NoArgs,
+		RunE: func(cmd *cobra.Command, args []string) error {
+			if !validAnchor.MatchString(anchor) {
+				return fmt.Errorf("give the registry's anchor with --anchor: 64 hexadecimal characters")
+			}
+			if stateDir, err := device.Dir(); err != nil {
+				return err
+			} else if pinned, err := readAnchor(stateDir); err != nil {
+				return err
+			} else if pinned != "" && pinned != anchor {
+				return fmt.Errorf("this device already trusts the registry anchored at %s", pinned)
+			}
+			line, err := readRecoveryLine(cmd)
+			if err != nil {
+				return err
+			}
+			recovery, err := trust.ParseRecovery(line)
+			if err != nil {
+				return err
+			}
+			stateDir, state, err := deviceState()
+			if err != nil {
+				return err
+			}
+			signer, err := device.Key(stateDir)
+			if err != nil {
+				return err
+			}
+			dir, _, err := config.Dir(opts.configDir)
+			if err != nil {
+				return err
+			}
+			f, err := readHubs(dir)
+			if err != nil {
+				return err
+			}
+			me := &trust.Device{Name: deviceName(state), Role: auth.Principal, Key: trust.PublicLine(signer.PublicKey())}
+			var entry *trust.Entry
+			for _, h := range f.Hubs {
+				head, err := fetchHead(cmd.Context(), h.Address)
+				if err != nil || head.Anchor != anchor || head.Next == 0 {
+					continue
+				}
+				e := trust.Entry{Seq: head.Next, Prev: head.Head, Time: now().UTC(), Op: trust.OpAdd, Device: me}
+				if err := e.Sign(recovery); err != nil {
+					return err
+				}
+				if err := postEntry(cmd.Context(), h.Address, e); err != nil {
+					cmd.PrintErrf("%s: %v\n", h.Name, err)
+					continue
+				}
+				entry = &e
+				break
+			}
+			if entry == nil {
+				return errors.New("no hub with this anchor took the entry")
+			}
+			theirs, err := fetchLogFrom(cmd.Context(), f.Hubs, signer, anchor)
+			if err != nil {
+				return err
+			}
+			st, err := trust.Replay(anchor, theirs)
+			if err != nil {
+				return err
+			}
+			if _, ok := st.Find(ssh.FingerprintSHA256(signer.PublicKey())); !ok {
+				return errors.New("the hubs' log does not trust this device")
+			}
+			store, err := trust.Open(stateDir, anchor)
+			if err != nil {
+				return err
+			}
+			if _, err := store.Adopt(theirs); err != nil {
+				return err
+			}
+			if err := pinAnchor(stateDir, anchor); err != nil {
+				return err
+			}
+			r := &registry{anchor: anchor, store: store, signer: signer, hubs: f.Hubs, out: cmd.ErrOrStderr()}
+			r.push(cmd.Context())
+			cmd.Printf("%s is trusted as a principal, by the recovery key. Every device will show it.\n", me.Name)
+			return nil
+		},
+	}
+	c.Flags().StringVar(&anchor, "anchor", "", "the registry's anchor, as `auth registry status` prints it on another device or as init printed it")
+	return c
+}
+
+func fetchLogFrom(ctx context.Context, hubs []hubEntry, signer ssh.Signer, anchor string) ([]trust.Entry, error) {
+	var errs []error
+	for _, h := range hubs {
+		a, err := fetchLog(ctx, h.Address, signer)
+		if err == nil && a.Anchor == anchor {
+			return a.Entries, nil
+		}
+		if err == nil {
+			err = errors.New("another anchor")
+		}
+		errs = append(errs, fmt.Errorf("%s: %w", h.Name, err))
+	}
+	return nil, errors.Join(errs...)
+}
+
+func readRecoveryLine(cmd *cobra.Command) (string, error) {
+	if f, ok := cmd.InOrStdin().(*os.File); ok && term.IsTerminal(int(f.Fd())) {
+		cmd.PrintErr("recovery key: ")
+		body, err := term.ReadPassword(int(f.Fd()))
+		cmd.PrintErrln()
+		return strings.TrimSpace(string(body)), err
+	}
+	body, err := io.ReadAll(io.LimitReader(cmd.InOrStdin(), 4096))
+	return strings.TrimSpace(string(body)), err
+}
+
+// hubAnswersAnchor says whether some hub in hub.yml keeps the registry
+// anchored at anchor, so a mistyped anchor is never pinned.
+func hubAnswersAnchor(ctx context.Context, opts *options, anchor string) error {
+	dir, _, err := config.Dir(opts.configDir)
+	if err != nil {
+		return err
+	}
+	f, err := readHubs(dir)
+	if err != nil {
+		return err
+	}
+	for _, h := range f.Hubs {
+		if head, err := fetchHead(ctx, h.Address); err == nil && head.Anchor == anchor {
+			return nil
+		}
+	}
+	return fmt.Errorf("no hub in %s keeps the registry anchored at %s: check the anchor, or deploy a hub with it first", hubFileName, anchor)
+}

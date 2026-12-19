@@ -176,3 +176,16 @@ func TestAHubWithoutAnAnchorHasNoTrustPath(t *testing.T) {
 		t.Fatalf("the trust path answered without an anchor: %d", rec.Code)
 	}
 }
+
+func TestWhereTheLogStandsIsReadWithoutASignatureAndWithoutKeys(t *testing.T) {
+	w := newTrustWorld(t)
+	w.do(t, http.MethodPost, TrustPath, entryBody(t, w.genesis), nil)
+	rec := w.do(t, http.MethodGet, TrustHeadPath, nil, nil)
+	var h HeadAnswer
+	if rec.Code != http.StatusOK || json.Unmarshal(rec.Body.Bytes(), &h) != nil || h.Next != 1 || h.Head != w.store.Anchor() {
+		t.Fatalf("%d %s", rec.Code, rec.Body)
+	}
+	if bytes.Contains(rec.Body.Bytes(), []byte("ssh-")) {
+		t.Fatalf("the head names keys: %s", rec.Body)
+	}
+}
