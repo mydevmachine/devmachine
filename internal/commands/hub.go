@@ -79,6 +79,8 @@ func newHubServeCmd(opts *options) *cobra.Command {
 			reg := hub.NewRegistry(hub.NewBroker())
 			reg.SetSigner(signer)
 			go sweep(ctx, reg)
+			reader := &sessionsReader{opts: opts, reg: reg}
+			go watchSessions(ctx, reader, hub.FeedEvery)
 			if gitSync > 0 {
 				go keepRepoInStep(ctx, dir, gitSync, cmd.ErrOrStderr())
 			}
@@ -97,9 +99,10 @@ func newHubServeCmd(opts *options) *cobra.Command {
 			cmd.PrintErrf("Hub serving on http://%s. Stop with Ctrl-C.\n", l.Addr())
 			return serve.Run(ctx, l, serve.Handler(serveBackend{opts: opts, via: reach{sentinels: reg}}, serve.Options{
 				Clients: clients, Logins: logins, Timeout: sessionsTimeout, Log: cmd.ErrOrStderr(), Version: version,
-				Devices: devices,
-				Hub:     reg,
-				Trust:   trustOpts,
+				Devices:         devices,
+				Hub:             reg,
+				Trust:           trustOpts,
+				RefreshSessions: reader.refresh,
 			}))
 		},
 	}

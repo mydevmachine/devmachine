@@ -111,6 +111,7 @@ type Registry struct {
 	pending map[string]pendingCall
 	inputs  map[string]input
 	broker  *Broker
+	feed    *Feed
 	now     func() time.Time
 	signer  ssh.Signer
 }
@@ -162,9 +163,13 @@ func NewRegistry(broker *Broker) *Registry {
 		pending: map[string]pendingCall{},
 		inputs:  map[string]input{},
 		broker:  broker,
+		feed:    NewFeed(),
 		now:     time.Now,
 	}
 }
+
+// Feed is the session events this hub publishes.
+func (r *Registry) Feed() *Feed { return r.feed }
 
 // Attach opens a link for a machine's sentinel, replacing any older one.
 func (r *Registry) Attach(machine string) *Link {

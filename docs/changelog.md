@@ -12,6 +12,12 @@ To get the latest version, see [Upgrade](upgrade.md).
 
 ### Added
 
+- **Session events on the hub.** `/v1/events?sessions=1` (or
+  `?workspace=`) sends `session` events when a session is created, ends or
+  changes, each with an id to resume from and a revision per workspace.
+  `/v1/events/snapshot` gives the current sessions and the id to open the
+  stream from. A client gets a session list with one open request and no
+  polling. Clients that ask for nothing get the same stream as before.
 - **`devmachine config split`** moves addresses, logins, workspace placement,
   routes and the domain out of `config.yml` into `private.yml`, which never
   goes in git, so the repository no longer maps your network. It shows the

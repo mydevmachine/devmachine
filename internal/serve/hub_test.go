@@ -16,6 +16,7 @@ import (
 
 	"github.com/mydevmachine/devmachine/internal/auth"
 	"github.com/mydevmachine/devmachine/internal/hub"
+	"github.com/mydevmachine/devmachine/internal/sessions"
 	"golang.org/x/crypto/ssh"
 )
 
@@ -232,5 +233,31 @@ func TestASentinelReadsOnlyTheInputOfferedToItsMachine(t *testing.T) {
 	}
 	if code, _ := read("server"); code != http.StatusNotFound {
 		t.Fatalf("read twice: %d", code)
+	}
+}
+
+func TestTheSnapshotReadsTheSessionsFirstAndNamesTheEventToResumeFrom(t *testing.T) {
+	k := newKeyring(t, map[string]auth.Role{"alice-mac": auth.Principal})
+	reg := hub.NewRegistry(hub.NewBroker())
+	var asked []string
+	h := Handler(&fakeBackend{}, Options{
+		Clients: func() ([]Client, error) { return nil, nil },
+		Devices: func() (auth.File, error) { return k.file, nil }, Hub: reg,
+		RefreshSessions: func(_ context.Context, scope []string) {
+			asked = scope
+			reg.Feed().Update("web", "main", []sessions.Session{{Name: "build"}}, nil)
+		},
+	})
+	code, body := signedCall(t, h, k, "alice-mac", "GET", "/v1/events/snapshot?workspace=web", "")
+	if code != http.StatusOK || len(asked) != 1 || asked[0] != "web" {
+		t.Fatalf("%d %v, refreshed %v", code, body, asked)
+	}
+	id, _ := body["event_id"].(string)
+	list, _ := body["workspaces"].([]any)
+	if !strings.HasSuffix(id, ".1") || len(list) != 1 {
+		t.Fatalf("snapshot %v", body)
+	}
+	if code, _ := call(t, h, "GET", "/v1/events/snapshot", "", map[string]string{"Authorization": ""}); code != http.StatusUnauthorized {
+		t.Fatalf("an unsigned snapshot: %d", code)
 	}
 }

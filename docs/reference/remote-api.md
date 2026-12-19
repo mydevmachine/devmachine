@@ -340,6 +340,31 @@ and reads a board's `problems` the way `widgets validate` reports them.
   (`{"name", "online", "last_seen"}`) whenever one goes online or offline,
   and `stats` with each beat a sentinel sends. Lines starting with `:` are
   keep-alives.
+- **Session events** on `GET /v1/events?sessions=1`, or
+  `?workspace=web&workspace=api` for some workspaces only. A client that
+  asks for neither gets the stream above, unchanged. Each `session` event is
+  `{"workspace", "machine", "revision", "change", "session"}`, where
+  `change` is `created`, `ended` or `changed` (busy, waiting for an answer,
+  windows, folder, branch or harness). A session that only ages is not a
+  change. Each event has an `id:`. To follow without gaps:
+  1. `GET /v1/events/snapshot` (with the same `workspace` filter) reads the
+     sessions now and answers `{"event_id", "workspaces": [{"workspace",
+     "machine", "revision", "sessions", "error"}]}`.
+  2. Open the stream with `Last-Event-ID: <event_id>` (or `?since=`). It
+     replays what changed since, then follows.
+  3. After a disconnect, reconnect with the last id you saw: a browser's
+     EventSource does it by itself.
+
+  `revision` counts one workspace's changes, so a skipped number means an
+  event was lost. An id the hub can no longer resume from gets a `reset`
+  event and the stream ends: for example, an id from before the hub
+  restarted, or older than its last 512 session events. A client too slow
+  to keep up gets the same. Go back to step 1. The hub reads sessions every
+  3 seconds while a client follows them, through machines with a sentinel
+  online. A machine reached over SSH is read only for the snapshot.
+  When a machine's sentinel goes offline, the snapshot keeps that
+  workspace's last sessions with an `error`. A workspace taken out of the
+  configuration ends its sessions.
 - **Sentinel fields** on `GET /v1/machines`: `sentinel` (one is trusted
   for it), `online`, `last_seen`, `sentinel_version` and
   `sentinel_capabilities`: what the sentinel can do beyond what every

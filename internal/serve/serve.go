@@ -85,6 +85,9 @@ type Options struct {
 	Devices func() (auth.File, error)
 	// Hub, when set, serves the sentinel channel and the event stream.
 	Hub *hub.Registry
+	// RefreshSessions reads the sessions of the workspaces in scope (every
+	// one when empty) into the hub's feed, for a snapshot that is current.
+	RefreshSessions func(ctx context.Context, scope []string)
 	// Now is the clock signatures are checked against; nil is time.Now.
 	Now func() time.Time
 	// Trust, when set, serves the trust registry's log. Off by default.
@@ -257,7 +260,7 @@ func Handler(b Backend, o Options) http.Handler {
 	})
 	h := logged(o, trusted(o, guarded(o, bounded(o, named(mux)))))
 	if o.Hub != nil {
-		mountHub(mux, o.Hub)
+		mountHub(mux, o.Hub, o.RefreshSessions)
 		return shuttable{Handler: h, shutdown: o.Hub.Close}
 	}
 	return h
