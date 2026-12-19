@@ -92,7 +92,7 @@ func redeem(o Options, w http.ResponseWriter, r *http.Request) {
 		problem(w, http.StatusBadRequest, "bad-request", err.Error())
 		return
 	}
-	sig, err := auth.SignBytes(o.Pair.Signer, pair.AnswerBytes(req.ID, req.Fingerprint, req.Ticket))
+	sig, err := auth.SignBytes(o.Pair.Signer, pair.AnswerBytes(req.ID, req.Fingerprint, req.Ticket, req.Role, req.Name))
 	if err != nil {
 		problem(w, http.StatusInternalServerError, "error", err.Error())
 		return
@@ -127,7 +127,12 @@ func requestState(o Options, replays *auth.ReplayGuard, w http.ResponseWriter, r
 		problem(w, http.StatusUnauthorized, "unauthorized", "sign with the key the request came with")
 		return
 	}
-	write(w, http.StatusOK, map[string]any{"id": req.ID, "state": req.State, "expires": req.Expires})
+	sig, err := auth.SignBytes(o.Pair.Signer, pair.StateBytes(req.ID, req.State))
+	if err != nil {
+		problem(w, http.StatusInternalServerError, "error", err.Error())
+		return
+	}
+	write(w, http.StatusOK, map[string]any{"id": req.ID, "state": req.State, "expires": req.Expires, "signature": sig})
 }
 
 // mountPair adds the calls a principal makes.
@@ -175,6 +180,8 @@ func mountPair(mux *http.ServeMux, o Options) {
 				problem(w, http.StatusNotFound, "not-found", err.Error())
 			case errors.Is(err, pair.ErrAnswered):
 				problem(w, http.StatusConflict, "answered", err.Error()+": "+req.State)
+			case errors.Is(err, pair.ErrTaken):
+				problem(w, http.StatusConflict, "taken", err.Error())
 			case err != nil:
 				problem(w, http.StatusBadRequest, "bad-request", err.Error())
 			default:

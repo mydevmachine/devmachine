@@ -9,16 +9,22 @@ import (
 	"io"
 	"net/http"
 	"net/url"
+	"os"
+	"path/filepath"
+	"runtime"
 	"strings"
+	"syscall"
 	"time"
 
 	"github.com/spf13/cobra"
 	"golang.org/x/crypto/ssh"
+	"golang.org/x/term"
 
 	"github.com/mydevmachine/devmachine/internal/auth"
 	"github.com/mydevmachine/devmachine/internal/config"
 	"github.com/mydevmachine/devmachine/internal/device"
 	"github.com/mydevmachine/devmachine/internal/pair"
+	"github.com/mydevmachine/devmachine/internal/remote"
 	"github.com/mydevmachine/devmachine/internal/repo"
 	"github.com/mydevmachine/devmachine/internal/serve"
 	"github.com/mydevmachine/devmachine/internal/trust"
@@ -53,19 +59,29 @@ func newPairCmd(opts *options) *cobra.Command {
 
 func newPairNewCmd(opts *options) *cobra.Command {
 	var (
-		hubURL string
-		ttl    time.Duration
-		name   string
-		role   string
+		hubURL  string
+		ttl     time.Duration
+		name    string
+		machine string
 	)
 	c := &cobra.Command{
 		Use:   "new",
 		Short: "Make a ticket and print its link and QR code",
 		Long: "The hub keeps only the ticket's hash, for --ttl (15 minutes unless given, a day at most). A " +
-			"new ticket replaces your previous one nobody used. --name is the name the device is trusted " +
-			"under unless it gives its own.",
+			"new ticket replaces your previous one of the same kind nobody used. --name is the name the " +
+			"device is trusted under unless it gives its own.\n\n" +
+			"--machine makes a ticket that enrolls a machine instead: it prints the one line to run on it, " +
+			"which installs devmachine and runs `pair join` as root. Once approved, the machine runs the " +
+			"sentinel as a service, trusted for that machine.",
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, args []string) error {
+			role := auth.Principal
+			if machine != "" {
+				if name != "" {
+					return errors.New("a machine's sentinel is trusted under the machine's name: give --machine or --name, not both")
+				}
+				role, name = auth.Sentinel, machine
+			}
 			h, err := pairHub(opts, hubURL)
 			if err != nil {
 				return err
@@ -85,9 +101,23 @@ func newPairNewCmd(opts *options) *cobra.Command {
 			if err != nil {
 				return err
 			}
-			link := pair.Link{Hub: h.Address, HubKey: ssh.FingerprintSHA256(hubKey), Ticket: ticket}.String()
+			link := pair.Link{Hub: h.Address, HubKey: ssh.FingerprintSHA256(hubKey), Ticket: ticket, Machine: machine != ""}.String()
+			oneLine := ""
+			if machine != "" {
+				oneLine = "curl -fsSL " + installScriptURL + " | sh && sudo \"$(command -v devmachine)\" pair join '" + link + "'"
+			}
 			if opts.format == formatJSON {
-				return writeJSON(cmd.OutOrStdout(), map[string]any{"link": link, "expires": t.Expires})
+				out := map[string]any{"link": link, "expires": t.Expires}
+				if oneLine != "" {
+					out["command"] = oneLine
+				}
+				return writeJSON(cmd.OutOrStdout(), out)
+			}
+			if machine != "" {
+				cmd.Printf("On %s, as an account that can sudo, run:\n\n  %s\n\n"+
+					"It works once, until %s. Then approve it here with `devmachine pair approve`.\n",
+					machine, oneLine, t.Expires.Local().Format("15:04"))
+				return nil
 			}
 			if err := writeQR(cmd.OutOrStdout(), link); err != nil {
 				return err
@@ -101,13 +131,17 @@ func newPairNewCmd(opts *options) *cobra.Command {
 	c.Flags().StringVar(&hubURL, "hub", "", "the hub's URL; the first in hub.yml without it")
 	c.Flags().DurationVar(&ttl, "ttl", pair.DefaultTTL, "how long the ticket works")
 	c.Flags().StringVar(&name, "name", "", "the name to trust the device under")
-	c.Flags().StringVar(&role, "role", string(auth.Principal), "the role the device gets: principal")
+	c.Flags().StringVar(&machine, "machine", "", "enroll this machine instead of a device")
 	return c
 }
+
+// installScriptURL is the installer the one line for a machine runs.
+const installScriptURL = "https://mydevmachine.sh/install.sh"
 
 type pairAnswer struct {
 	ID          string    `json:"id"`
 	Name        string    `json:"name"`
+	Role        auth.Role `json:"role"`
 	Code        string    `json:"code"`
 	Fingerprint string    `json:"fingerprint"`
 	Expires     time.Time `json:"expires"`
@@ -115,44 +149,51 @@ type pairAnswer struct {
 	Signature   string    `json:"signature"`
 }
 
+// The seams of a machine's join, which needs root and a service manager.
+var (
+	geteuid          = os.Geteuid
+	machineStateDir  = func() string { return rootService(runtime.GOOS).state }
+	installMachine   = installMachineSentinel
+	joinConfirmInput = func(cmd *cobra.Command) (io.Reader, bool) {
+		f, ok := cmd.InOrStdin().(*os.File)
+		return cmd.InOrStdin(), ok && term.IsTerminal(int(f.Fd()))
+	}
+)
+
 func newPairJoinCmd() *cobra.Command {
-	var name string
+	var (
+		name string
+		yes  bool
+	)
 	c := &cobra.Command{
 		Use:   "join <link>",
 		Short: "Join with a ticket's link, and wait for a principal to approve",
 		Long: "It makes this device's key if it has none, sends the public key with the ticket, checks " +
 			"that the hub that answered holds the key the link names, and shows a code. Compare it with " +
-			"the code the principal sees: the same code means the same key.",
+			"the code the principal sees: the same code means the same key.\n\n" +
+			"A machine's link (from `pair new --machine`) runs as root: it says what the machine accepts " +
+			"and asks first, unless --yes. Once approved, it installs the sentinel as a service.",
 		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			link, err := pair.ParseLink(args[0])
 			if err != nil {
 				return err
 			}
+			if link.Machine {
+				return joinMachine(cmd, link, yes)
+			}
 			stateDir, state, err := deviceState()
 			if err != nil {
 				return err
 			}
-			line, err := device.PublicKey(stateDir)
+			a, err := redeemLink(cmd, link, stateDir, name, deviceName(state), auth.Principal)
 			if err != nil {
-				return err
-			}
-			var a pairAnswer
-			if err := plainJSON(cmd.Context(), link.Hub, http.MethodPost, serve.PairPrefix+"requests",
-				map[string]any{"ticket": link.Ticket, "name": name, "device_name": deviceName(state), "key": line}, &a); err != nil {
-				return err
-			}
-			if err := checkPairAnswer(link, line, a); err != nil {
 				return err
 			}
 			cmd.Printf("Asked %s to trust this device as %s.\n\n  Code: %s\n\n"+
 				"Check that the principal sees the same code, then wait here.\n", link.Hub, a.Name, a.Code)
-			state2, err := waitPairState(cmd.Context(), link.Hub, a.ID, a.Expires)
-			if err != nil {
+			if err := waitApproved(cmd.Context(), stateDir, link.Hub, a); err != nil {
 				return err
-			}
-			if state2 != pair.Approved {
-				return fmt.Errorf("the request was %s", state2)
 			}
 			cmd.Println("Approved. Waiting for the hub to take the new trust…")
 			if err := waitTrusted(cmd.Context(), link.Hub); err != nil {
@@ -163,7 +204,125 @@ func newPairJoinCmd() *cobra.Command {
 		},
 	}
 	c.Flags().StringVar(&name, "name", "", "the name to be trusted under when the ticket names none; this computer's without it")
+	c.Flags().BoolVar(&yes, "yes", false, "for a machine's link: accept without asking")
 	return c
+}
+
+// redeemLink spends the link's ticket on the key in stateDir and checks the
+// hub's answer.
+func redeemLink(cmd *cobra.Command, link pair.Link, stateDir, name, own string, role auth.Role) (pairAnswer, error) {
+	line, err := device.PublicKey(stateDir)
+	if err != nil {
+		return pairAnswer{}, err
+	}
+	var a pairAnswer
+	if err := plainJSON(cmd.Context(), link.Hub, http.MethodPost, serve.PairPrefix+"requests",
+		map[string]any{"ticket": link.Ticket, "name": name, "device_name": own, "key": line}, &a); err != nil {
+		return pairAnswer{}, err
+	}
+	if err := checkPairAnswer(link, line, a); err != nil {
+		return pairAnswer{}, err
+	}
+	if a.Role != role {
+		return pairAnswer{}, fmt.Errorf("the hub took the ticket for a %s, not a %s: do not go on", a.Role, role)
+	}
+	return a, nil
+}
+
+func waitApproved(ctx context.Context, stateDir, hubURL string, a pairAnswer) error {
+	signer, err := device.Key(stateDir)
+	if err != nil {
+		return err
+	}
+	hubKey, _, _, _, err := ssh.ParseAuthorizedKey([]byte(a.HubKey))
+	if err != nil {
+		return err
+	}
+	state, err := waitPairState(ctx, signer, hubKey, hubURL, a.ID, a.Expires)
+	if err != nil {
+		return err
+	}
+	if state != pair.Approved {
+		return fmt.Errorf("the request was %s", state)
+	}
+	return nil
+}
+
+// joinMachine enrolls this machine: its sentinel's key goes with the ticket,
+// and once a principal approves, the sentinel runs as a service.
+func joinMachine(cmd *cobra.Command, link pair.Link, yes bool) error {
+	if geteuid() != 0 {
+		return errors.New("a machine joins as root, to run its sentinel as a service: run it again with sudo")
+	}
+	cmd.Printf("This enrolls this machine in the devmachine network of the hub at %s.\n"+
+		"Once a principal approves it, this machine runs the devmachine sentinel as a root service.\n"+
+		"Anyone that hub trusts as a principal can then run commands on this machine as root.\n"+
+		"Undo it with `sudo devmachine sentinel uninstall`.\n\n", link.Hub)
+	if !yes {
+		in, tty := joinConfirmInput(cmd)
+		if !tty {
+			return errors.New("nobody can answer here: run it in a terminal, or pass --yes to accept")
+		}
+		ok, err := confirm(in, cmd.OutOrStdout(), "Enroll this machine?")
+		if err != nil {
+			return err
+		}
+		if !ok {
+			return errDeclined
+		}
+	}
+	stateDir := machineStateDir()
+	if err := rootOnlyDir(stateDir); err != nil {
+		return err
+	}
+	a, err := redeemLink(cmd, link, stateDir, "", "", auth.Sentinel)
+	if err != nil {
+		return err
+	}
+	cmd.Printf("Asked %s to enroll this machine as %s.\n\n  Code: %s\n\n"+
+		"Check that the principal sees the same code, then wait here.\n", link.Hub, a.Name, a.Code)
+	if err := waitApproved(cmd.Context(), stateDir, link.Hub, a); err != nil {
+		return err
+	}
+	state, err := device.Load(stateDir)
+	if err != nil {
+		return err
+	}
+	state.Name = a.Name
+	if err := device.Save(stateDir, state); err != nil {
+		return fmt.Errorf("naming the sentinel: %w", err)
+	}
+	hubKey, _, _, _, err := ssh.ParseAuthorizedKey([]byte(a.HubKey))
+	if err != nil {
+		return err
+	}
+	if err := installMachine(cmd.Context(), hubTarget{URL: link.Hub, Key: strings.TrimSpace(string(ssh.MarshalAuthorizedKey(hubKey)))}); err != nil {
+		return err
+	}
+	cmd.Printf("Approved. The sentinel of %s runs as a service, and connects once %s has the new trust.\n", a.Name, link.Hub)
+	return nil
+}
+
+// installMachineSentinel puts this binary where the service runs it and
+// installs the root sentinel's service for the hub.
+func installMachineSentinel(ctx context.Context, hub hubTarget) error {
+	self, err := os.Executable()
+	if err != nil {
+		return fmt.Errorf("finding this binary: %w", err)
+	}
+	script, err := installScript(runtime.GOOS, []hubTarget{hub}, nil)
+	if err != nil {
+		return err
+	}
+	dir, q := filepath.Dir(sentinelBinary), sentinelQuote
+	place := "set -e\n[ ! -L " + q(dir) + " ] || { echo " + q(dir+" is a link") + " >&2; exit 1; }\n" +
+		"install -d -o root -g 0 -m 0755 " + q(dir) + "\n" +
+		"if [ " + q(self) + " != " + q(sentinelBinary) + " ]; then install -o root -g 0 -m 0755 " +
+		q(self) + " " + q(sentinelBinary+".new") + " && mv -f " + q(sentinelBinary+".new") + " " + q(sentinelBinary) + "; fi\n"
+	if _, err := remote.Local().Run(ctx, place+script); err != nil {
+		return fmt.Errorf("installing the sentinel service: %w", err)
+	}
+	return nil
 }
 
 // checkPairAnswer makes sure the hub that answered holds the key the link
@@ -177,20 +336,21 @@ func checkPairAnswer(link pair.Link, line string, a pairAnswer) error {
 	if a.Fingerprint != mine || a.Code != pair.Code(line) {
 		return errors.New("the hub answered for another key: do not go on")
 	}
-	if err := auth.VerifyBytes(hubKey, pair.AnswerBytes(a.ID, mine, pair.Hash(link.Ticket)), a.Signature); err != nil {
+	if err := auth.VerifyBytes(hubKey, pair.AnswerBytes(a.ID, mine, pair.Hash(link.Ticket), a.Role, a.Name), a.Signature); err != nil {
 		return errors.New("the hub's answer is not signed by the key the link names: do not go on")
 	}
 	return nil
 }
 
-func waitPairState(ctx context.Context, hubURL, id string, expires time.Time) (string, error) {
+func waitPairState(ctx context.Context, signer ssh.Signer, hubKey ssh.PublicKey, hubURL, id string, expires time.Time) (string, error) {
 	for {
 		var st struct {
-			State string `json:"state"`
+			State     string `json:"state"`
+			Signature string `json:"signature"`
 		}
-		resp, err := signedGetAt(ctx, hubURL, serve.PairPrefix+"requests/"+url.PathEscape(id)+"/state")
-		if err == nil {
-			err = decodeAnswer(resp, &st)
+		err := signedJSONWith(ctx, signer, hubURL, http.MethodGet, serve.PairPrefix+"requests/"+url.PathEscape(id)+"/state", nil, &st)
+		if err == nil && auth.VerifyBytes(hubKey, pair.StateBytes(id, st.State), st.Signature) != nil {
+			return "", errors.New("the hub's answer is not signed by the key the link names: do not go on")
 		}
 		if err == nil && st.State != pair.Pending {
 			return st.State, nil
@@ -300,6 +460,11 @@ func newPairApproveCmd(opts *options) *cobra.Command {
 			if strings.ReplaceAll(code, " ", "") != strings.ReplaceAll(req.Code, " ", "") {
 				return fmt.Errorf("the code does not match: the new device must show %s", req.Code)
 			}
+			if f, err := trustedDevices(cmd, opts); err != nil {
+				return err
+			} else if _, taken := f.Named(req.Name); taken {
+				return fmt.Errorf("a device named %s is already trusted: deny this request, or revoke %s first", req.Name, req.Name)
+			}
 			h, err := pairHub(opts, hubURL)
 			if err != nil {
 				return err
@@ -324,6 +489,9 @@ func newPairApproveCmd(opts *options) *cobra.Command {
 // trustPaired writes the new device's trust: an entry in the registry when
 // this device pinned one, auth.yml committed and pushed otherwise.
 func trustPaired(cmd *cobra.Command, opts *options, req pair.Request) error {
+	if req.Role == auth.Sentinel {
+		return trustPairedMachine(cmd, opts, req)
+	}
 	r, err := openRegistry(opts, cmd.ErrOrStderr())
 	if err != nil {
 		return err
@@ -336,6 +504,54 @@ func trustPaired(cmd *cobra.Command, opts *options, req pair.Request) error {
 	}
 	pushConfig(cmd, opts)
 	return nil
+}
+
+// trustPairedMachine trusts a machine's sentinel as `sentinel deploy` does,
+// but never in place of a sentinel already trusted under that name.
+func trustPairedMachine(cmd *cobra.Command, opts *options, req pair.Request) error {
+	f, err := trustedDevices(cmd, opts)
+	if err != nil {
+		return err
+	}
+	if _, taken := f.Named(req.Name); taken {
+		return fmt.Errorf("%s already has a trusted sentinel: `devmachine pair revoke %s` first to enroll it again", req.Name, req.Name)
+	}
+	entry := &trust.Device{Name: req.Name, Role: auth.Sentinel, Machine: req.Name, Key: req.Key}
+	r, err := openRegistry(opts, cmd.ErrOrStderr())
+	if err != nil {
+		return err
+	}
+	if r != nil {
+		return r.write(cmd.Context(), trust.OpAdd, entry)
+	}
+	if err := trustDevice(cmd, opts, auth.Device{Name: req.Name, Role: auth.Sentinel, Key: req.Key, Added: now().UTC()}); err != nil {
+		return err
+	}
+	pushConfig(cmd, opts)
+	return nil
+}
+
+// rootOnlyDir makes dir, or checks the one there, as a folder only this
+// account owns and reads: root writes a key into it, so a folder another
+// account can write, or a link, would let that account choose the key.
+func rootOnlyDir(dir string) error {
+	info, err := os.Lstat(dir)
+	if errors.Is(err, os.ErrNotExist) {
+		if err := os.MkdirAll(dir, 0o700); err != nil {
+			return fmt.Errorf("making the sentinel's state: %w", err)
+		}
+		info, err = os.Lstat(dir)
+	}
+	if err != nil {
+		return fmt.Errorf("reading the sentinel's state: %w", err)
+	}
+	if !info.IsDir() {
+		return fmt.Errorf("%s is not a folder: move it away first", dir)
+	}
+	if st, ok := info.Sys().(*syscall.Stat_t); ok && int(st.Uid) != os.Geteuid() {
+		return fmt.Errorf("%s belongs to another account: remove it, or give it to root", dir)
+	}
+	return os.Chmod(dir, 0o700)
 }
 
 // pushConfig pushes the configuration when it has a remote, so the hubs
@@ -549,7 +765,13 @@ func signedJSON(ctx context.Context, hubURL, method, path string, in, out any) e
 	if err != nil {
 		return err
 	}
+	return signedJSONWith(ctx, signer, hubURL, method, path, in, out)
+}
+
+// signedJSONWith is signedJSON with another key than this device's.
+func signedJSONWith(ctx context.Context, signer ssh.Signer, hubURL, method, path string, in, out any) error {
 	var body []byte
+	var err error
 	if in != nil {
 		if body, err = json.Marshal(in); err != nil {
 			return err

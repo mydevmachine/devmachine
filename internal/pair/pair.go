@@ -132,8 +132,11 @@ func (s *Store) NewTicket(by, hash string, role auth.Role, name string, ttl time
 	if !validHash.MatchString(hash) {
 		return Ticket{}, errors.New("the ticket's hash is 64 hexadecimal digits")
 	}
-	if role != auth.Principal {
-		return Ticket{}, fmt.Errorf("a ticket admits a principal; a sentinel is trusted by `sentinel deploy`")
+	switch {
+	case role == auth.Sentinel && name == "":
+		return Ticket{}, errors.New("a machine's ticket names the machine")
+	case role != auth.Principal && role != auth.Sentinel:
+		return Ticket{}, fmt.Errorf("a ticket admits a %s or a %s, not %q", auth.Principal, auth.Sentinel, role)
 	}
 	if name != "" && !validName.MatchString(name) {
 		return Ticket{}, ErrBadName
@@ -152,7 +155,7 @@ func (s *Store) NewTicket(by, hash string, role auth.Role, name string, ttl time
 	defer s.mu.Unlock()
 	s.prune()
 	for k, t := range s.tickets {
-		if t.By == by && !t.used {
+		if t.By == by && t.Role == role && !t.used {
 			delete(s.tickets, k)
 		}
 	}
@@ -255,6 +258,13 @@ func (s *Store) Decide(id, by string, approve bool) (Request, error) {
 	}
 	if r.State != Pending {
 		return *r, ErrAnswered
+	}
+	if approve {
+		for _, other := range s.requests {
+			if other != r && other.State == Approved && other.Name == r.Name {
+				return *r, fmt.Errorf("another request for %s was approved: %w", r.Name, ErrTaken)
+			}
+		}
 	}
 	r.State, r.By = Denied, by
 	if approve {
@@ -383,8 +393,14 @@ const answerContext = "devmachine-pair-v1\n"
 // AnswerBytes is what a hub signs when it takes a ticket: the request, the
 // key it came with and the ticket's hash, so the device knows the hub it
 // reached is the one the link named, and holds that ticket.
-func AnswerBytes(id, fingerprint, ticketHash string) []byte {
-	return []byte(answerContext + id + "\n" + fingerprint + "\n" + ticketHash)
+func AnswerBytes(id, fingerprint, ticketHash string, role auth.Role, name string) []byte {
+	return []byte(answerContext + id + "\n" + fingerprint + "\n" + ticketHash + "\n" + string(role) + "\n" + name)
+}
+
+// StateBytes is what a hub signs when it says where a request stands, so a
+// device acts on an approval only when the hub the link names gave it.
+func StateBytes(id, state string) []byte {
+	return []byte("devmachine-pair-state-v1\n" + id + "\n" + state)
 }
 
 // Link is what the new device scans or pastes.
@@ -392,6 +408,9 @@ type Link struct {
 	Hub    string
 	HubKey string
 	Ticket string
+	// Machine says the link enrolls a machine, whose sentinel joins, rather
+	// than a device a person uses.
+	Machine bool
 }
 
 const linkScheme = "devmachine"
@@ -399,6 +418,9 @@ const linkScheme = "devmachine"
 // String is the link: devmachine://pair?hub=…&key=…&t=…
 func (l Link) String() string {
 	q := url.Values{"hub": {l.Hub}, "key": {l.HubKey}, "t": {l.Ticket}}
+	if l.Machine {
+		q.Set("as", "machine")
+	}
 	return linkScheme + "://pair?" + q.Encode()
 }
 
@@ -409,7 +431,10 @@ func ParseLink(s string) (Link, error) {
 		return Link{}, errors.New("not a pairing link: it starts with devmachine://pair?")
 	}
 	q := u.Query()
-	l := Link{Hub: q.Get("hub"), HubKey: q.Get("key"), Ticket: q.Get("t")}
+	l := Link{Hub: q.Get("hub"), HubKey: q.Get("key"), Ticket: q.Get("t"), Machine: q.Get("as") == "machine"}
+	if as := q.Get("as"); as != "" && as != "machine" {
+		return Link{}, fmt.Errorf("the link joins as %q, which this version does not know: update devmachine", as)
+	}
 	hub, err := url.Parse(l.Hub)
 	if err != nil || (hub.Scheme != "http" && hub.Scheme != "https") || hub.Host == "" {
 		return Link{}, errors.New("the link names no hub address")

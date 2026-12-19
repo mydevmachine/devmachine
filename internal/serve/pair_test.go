@@ -65,7 +65,7 @@ func TestADeviceJoinsWithATicketAndAPrincipalsApproval(t *testing.T) {
 	}
 	id := body["id"].(string)
 	sig := body["signature"].(string)
-	if err := auth.VerifyBytes(hubKey.PublicKey(), pair.AnswerBytes(id, ssh.FingerprintSHA256(phone.PublicKey()), pair.Hash(ticket)), sig); err != nil {
+	if err := auth.VerifyBytes(hubKey.PublicKey(), pair.AnswerBytes(id, ssh.FingerprintSHA256(phone.PublicKey()), pair.Hash(ticket), auth.Principal, "phone"), sig); err != nil {
 		t.Fatalf("the hub's answer does not verify: %v", err)
 	}
 	stateOf := func(s ssh.Signer) (int, string) {
