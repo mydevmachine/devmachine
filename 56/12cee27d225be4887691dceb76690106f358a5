@@ -1,0 +1,27 @@
+internal/stats/live.go
+  s_a03a01f733f843::t_1830d6a5e149fb 1-449
+internal/hub/channel.go
+  s_a03a01f733f843::t_04990047101f7c 25-27
+internal/sentinel/sentinel.go
+  s_a03a01f733f843::t_952daec47542f3 48-51,219-226,232-243,248-250,252-256
+internal/sentinel/watch.go
+  s_a03a01f733f843::t_6b0c89ce25656a 1-61
+internal/stats/live_test.go
+  s_a03a01f733f843::t_1d926033105d84 1-110
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "5612cee27d225be4887691dceb76690106f358a5",
+  "prompts": {},
+  "sessions": {
+    "s_a03a01f733f843": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "21f065e4-fac2-461b-b284-ee518236ec8d",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Djalma Araujo <djalma@nossomos.cc>"
+    }
+  }
+}
