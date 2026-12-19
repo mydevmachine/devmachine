@@ -1,0 +1,45 @@
+docs/guides/build-on-devmachine-remote.md
+  s_b7f9e2e780479f::t_833a18eadd1664 47
+docs/how-it-works/devmachine-remote.md
+  s_b7f9e2e780479f::t_130a1dd2ef3148 22
+docs/reference/remote-api.md
+  s_b7f9e2e780479f::t_13e9e940185755 25-28,261-288,340,351,359-361,365
+internal/commands/remote_serve.go
+  s_a03a01f733f843::t_c0ced841ca9527 10,191-194,202,249-255,259-261
+internal/commands/session_control.go
+  s_a03a01f733f843::t_7f1288372ecae5 8,57-59,61-62,67
+internal/serve/serve.go
+  s_a03a01f733f843::t_4521f1b12abac6 30-34,63,227-239,241-247,392-398,411-414,427-428,481,483,499-502
+internal/serve/serve_test.go
+  s_a03a01f733f843::t_71c4449676a5ff 9,35-36,69-77,491-529,532-539
+internal/sessions/file.go
+  s_a03a01f733f843::t_8bc2896e965044 1-5,6,7-18,22-32,35-42,46-47,52-74
+internal/sessions/file_test.go
+  s_a03a01f733f843::t_284a9363ff545b 1-46,47-66,69,71-74,89-95
+internal/upload/upload.go
+  s_a03a01f733f843::t_a60d145bf60c2d 13,89-91,163,198,201,209-210
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "bb44ed6561da0752efcf103c039ae01bb6f73f56",
+  "prompts": {},
+  "sessions": {
+    "s_a03a01f733f843": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "21f065e4-fac2-461b-b284-ee518236ec8d",
+        "model": "unknown"
+      },
+      "human_author": "Djalma Araujo <djalma@nossomos.cc>"
+    },
+    "s_b7f9e2e780479f": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "07a44eab-1b2c-4d1c-b84c-95d0310ae1e5",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Djalma Araujo <djalma@nossomos.cc>"
+    }
+  }
+}
