@@ -1,0 +1,44 @@
+internal/hub/feed.go
+  s_a03a01f733f843::t_4b6f1beee79e97 1-248
+  s_a03a01f733f843::t_9d126a2df51edc 249-265
+internal/hub/feed_test.go
+  s_a03a01f733f843::t_b330d955f7c7b0 1-182
+docs/changelog.md
+  s_a03a01f733f843::t_7cb237f407fac5 15-20
+docs/reference/remote-api.md
+  s_a03a01f733f843::t_3668361dd77ad8 343-364
+internal/commands/hub.go
+  s_a03a01f733f843::t_6691e4a6a28751 82,104-106
+internal/commands/hub_feed.go
+  s_a03a01f733f843::t_d3167f56e7f107 1-58
+internal/hub/channel.go
+  s_a03a01f733f843::t_d0c9dde77a99d8 85-101,116-123
+internal/hub/registry.go
+  s_a03a01f733f843::t_10a3930cfd6f97 114,166,171-173
+internal/serve/hub.go
+  s_a03a01f733f843::t_8efe8a4ce11b98 4,28,61-67
+internal/serve/hub_test.go
+  s_a03a01f733f843::t_9db63210b857bf 19,238-263
+internal/serve/openapi.json
+  s_a03a01f733f843::t_a8c362003cf471 667,682-792
+internal/serve/openapi_test.go
+  s_a03a01f733f843::t_c9553bdfcf0141 29
+internal/serve/serve.go
+  s_a03a01f733f843::t_8a93a39c828954 88-90,263
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "40a0bd06251ada654a9fda074c5292b0e0b1083b",
+  "prompts": {},
+  "sessions": {
+    "s_a03a01f733f843": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "21f065e4-fac2-461b-b284-ee518236ec8d",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Djalma Araujo <djalma@nossomos.cc>"
+    }
+  }
+}
