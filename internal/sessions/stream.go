@@ -110,7 +110,11 @@ func followOnce(ctx context.Context, client remote.Client, name string, send fun
 }
 
 // followScript starts a session of its own in the followed session's group,
-// attached in control mode from the start, and going away with its client.
+// attached in control mode from the start. The script kills it when it ends,
+// a signal included: tmux 3.4 crashes, every session with it, when
+// destroy-unattached ends such a session as its client goes. A view left by
+// a script killed outright is swept by the next stream once its process is
+// gone.
 // The screen is asked for first; tmux answers in order, so output printed
 // before the answer is already on that screen. tmux reads its commands from
 // a FIFO a background loop keeps open, which also asks for a line now and
@@ -133,15 +137,15 @@ func followScript(name string) string {
 		// A view no client is attached to was left by a stream stopped before
 		// tmux took its first commands; a live one is attached from the start.
 		`tmux list-sessions -F "#{session_attached} #{session_name}" 2>/dev/null | while read -r a s; do`,
-		`  case "$s" in ` + ViewPrefix + `*) [ "$a" = 0 ] && tmux kill-session -t "=$s";; esac; done`,
+		`  case "$s" in ` + ViewPrefix + `*) p="${s#` + ViewPrefix + `}"; [ "$a" = 0 ] && { [ "$p" = "$$" ] || ! kill -0 "$p" 2>/dev/null; } && tmux kill-session -t "=$s";; esac; done`,
 		`d=$(mktemp -d) || exit 1`,
-		`trap "rm -rf \"$d\"" EXIT`,
+		`trap "rm -rf \"$d\"; tmux kill-session -t \"=` + ViewPrefix + `$$\" 2>/dev/null" EXIT`,
+		`trap "exit 0" TERM INT HUP`,
 		`f="$d/in"`,
 		`mkfifo "$f" || { rm -rf "$d"; exit 1; }`,
 		`{ trap "" PIPE`,
 		`  echo "display -p -t ` + target + ` \"#{session_id} #{window_id} #{pane_id} #{cursor_x} #{cursor_y} #{pane_width} #{pane_height}\""`,
 		`  echo "capture-pane -p -e -t ` + target + `"`,
-		`  echo "set-option destroy-unattached on"`,
 		`  while sleep ` + strconv.Itoa(int(keepAlive/time.Second)) + `; do echo "display -p ok" || break; done`,
 		`  rm -rf "$d"; } > "$f" 2>/dev/null &`,
 		"tmux -u -C new-session -t =" + name + ` -s "` + ViewPrefix + `$$" -f ignore-size < "$f" |`,
