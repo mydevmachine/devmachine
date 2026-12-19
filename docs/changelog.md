@@ -15,7 +15,9 @@ To get the latest version, see [Upgrade](upgrade.md).
 - **A sentinel per workspace.** `sentinel deploy <machine> --workspace
   <name>` runs a sentinel as that workspace's account, without root, and
   the hub sends the workspace's requests to it. The machine's sentinel keeps
-  answering for everything else until you retire it. See [A sentinel per
+  answering for everything else until you retire it, and `sentinel deploy
+  <machine> --every-workspace --retire-root` moves a whole machine off root.
+  See [A sentinel per
   workspace](how-it-works/hub-and-sentinels.md#a-sentinel-per-workspace).
 
 - **Session events on the hub.** `/v1/events?sessions=1` (or

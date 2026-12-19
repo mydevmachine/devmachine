@@ -150,11 +150,23 @@ A workspace's sentinel answers for its workspace and nothing else: it
 refuses a request for another workspace or for the machine, whatever the
 hub sends it. The machine's figures come from the machine's sentinel only.
 
-The machine's sentinel stays until you retire it. With only workspace
-sentinels left, the machine still counts as online, but its stats, the
-lock and every workspace without a sentinel of its own are reached over
-SSH again, as on a machine with no sentinel. A workspace whose account is
-root cannot have one: it would be the machine's. To remove a workspace's sentinel, run `sentinel uninstall
+The machine's sentinel stays until you retire it. To move a whole machine
+off root:
+
+```
+devmachine sentinel deploy main --every-workspace --retire-root
+```
+
+It deploys a sentinel for each workspace on the machine, checks that each
+one's service is running, and only then removes the machine's sentinel and
+takes it out of trust. If one is not running, the machine's sentinel stays.
+
+With only workspace sentinels left, the machine still counts as online and
+its stats come from the workspaces' sentinels, read as their accounts see
+the machine; a workspace's sentinel could lie about them, and about nothing
+else. A workspace without a sentinel of its own is reached over SSH again,
+as on a machine with no sentinel. A workspace whose account is root cannot
+have one: it would be the machine's. To remove a workspace's sentinel, run `sentinel uninstall
 --workspace web` on the machine and `auth rm main.web`.
 
 A machine named like a workspace sentinel (`main.web`) would clash with it,

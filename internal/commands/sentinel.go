@@ -10,12 +10,14 @@ import (
 	"encoding/xml"
 	"errors"
 	"fmt"
+	"net/http"
 	"net/url"
 	"os"
 	"os/user"
 	"path/filepath"
 	"regexp"
 	"runtime"
+	"slices"
 	"strings"
 	"time"
 
@@ -431,6 +433,8 @@ func newSentinelDeployCmd(opts *options) *cobra.Command {
 		binary    string
 		until     string
 		workspace string
+		every     bool
+		retire    bool
 	)
 	c := &cobra.Command{
 		Use:   "deploy <machine>",
@@ -482,9 +486,22 @@ func newSentinelDeployCmd(opts *options) *cobra.Command {
 				return err
 			}
 			defer raw.Close()
-			var target *config.Workspace
-			id := sentinelIdentity{Name: m.Name}
-			if workspace != "" {
+			if retire && !every {
+				return errors.New("--retire-root goes with --every-workspace: the machine's sentinel is retired once every workspace has its own")
+			}
+			if every && workspace != "" {
+				return errors.New("give --workspace or --every-workspace, not both")
+			}
+			var targets []*config.Workspace
+			switch {
+			case every:
+				for _, w := range cfg.WorkspacesOn(m.Name) {
+					targets = append(targets, &w)
+				}
+				if len(targets) == 0 {
+					return fmt.Errorf("%s has no workspace to give a sentinel", m.Name)
+				}
+			case workspace != "":
 				w, err := cfg.Workspace(workspace)
 				if err != nil {
 					return err
@@ -492,44 +509,57 @@ func newSentinelDeployCmd(opts *options) *cobra.Command {
 				if w.Machine != m.Name {
 					return fmt.Errorf("the workspace %s is on %s, not %s", w.Name, w.Machine, m.Name)
 				}
-				if w.LinuxUser() == "root" {
-					return fmt.Errorf("the workspace %s runs as root: its sentinel would be the machine's", w.Name)
+				targets = []*config.Workspace{&w}
+			default:
+				targets = []*config.Workspace{nil}
+			}
+			for _, w := range targets {
+				if w == nil {
+					continue
 				}
-				if !sentinelWorkspace.MatchString(w.Name) {
-					return fmt.Errorf("%q cannot name a service: a workspace with a sentinel of its own takes letters, numbers, dots, underscores and hyphens", w.Name)
-				}
-				target = &w
-				id = workspaceSentinel(m.Name, w.Name)
-				if _, err := cfg.Machine(id.Name); err == nil {
-					return fmt.Errorf("a machine is named %s, the name the sentinel of %s would take: rename one of them first", id.Name, w.Name)
+				if err := canHaveSentinel(cfg, m.Name, *w); err != nil {
+					return err
 				}
 			}
 			check, err := deployCheck(cfg, m.Name, until)
 			if err != nil {
 				return err
 			}
-			extra := check.args()
-			if target != nil {
-				check.Accounts = accountsOn(map[string]string{target.Name: target.LinuxUser()})
-				extra = append(check.args(), "--machine", m.Name, "--workspace", target.Name)
-			}
-			key, err := deploySentinelTo(ctx, raw, elevate(raw), id.Name, target, hubs, binary, extra)
-			if err != nil {
-				return err
-			}
-			if err := trustSentinelAs(cmd, dir, id, key); err != nil {
-				return err
-			}
 			names := make([]string, len(hubs))
 			for i, h := range hubs {
 				names[i] = h.URL
 			}
-			if target != nil {
-				cmd.Printf("The sentinel of %s on %s runs as %s and answers %s.\n", target.Name, m.Name, target.LinuxUser(), strings.Join(names, " and "))
+			client := elevate(raw)
+			if err := installSentinelBinary(ctx, raw, client, binary); err != nil {
+				return err
+			}
+			for _, w := range targets {
+				id, extra := sentinelIdentity{Name: m.Name}, check.args()
+				if w != nil {
+					id = workspaceSentinel(m.Name, w.Name)
+					one := check
+					if one.on() {
+						one.Accounts = accountsOn(map[string]string{w.Name: w.LinuxUser()})
+					}
+					extra = append(one.args(), "--machine", m.Name, "--workspace", w.Name)
+				}
+				key, err := deploySentinelService(ctx, client, id.Name, w, hubs, extra)
+				if err != nil {
+					return err
+				}
+				if err := trustSentinelAs(cmd, dir, id, key); err != nil {
+					return err
+				}
+				if w == nil {
+					cmd.Printf("The sentinel on %s answers %s.\n", m.Name, strings.Join(names, " and "))
+					continue
+				}
+				cmd.Printf("The sentinel of %s on %s runs as %s and answers %s.\n", w.Name, m.Name, w.LinuxUser(), strings.Join(names, " and "))
+			}
+			if !retire {
 				return nil
 			}
-			cmd.Printf("The sentinel on %s answers %s.\n", m.Name, strings.Join(names, " and "))
-			return nil
+			return retireRootSentinel(cmd, client, dir, m.Name, targets, hubURLs)
 		},
 	}
 	c.Flags().StringArrayVar(&hubURLs, "hub", nil, "a hub's URL as the machine reaches it; repeat for each (default: the hubs in "+hubFileName+")")
@@ -538,7 +568,173 @@ func newSentinelDeployCmd(opts *options) *cobra.Command {
 	c.Flags().StringVar(&until, "hub-commands-until", "", "when the sentinel stops running the hub's own commands, such as 2027-02-01T00:00:00Z (default: never)")
 	_ = c.Flags().MarkHidden("hub-commands-until")
 	c.Flags().StringVar(&workspace, "workspace", "", "deploy the sentinel of this workspace instead, running as its account and not as root")
+	c.Flags().BoolVar(&every, "every-workspace", false, "deploy a sentinel for each workspace on the machine")
+	c.Flags().BoolVar(&retire, "retire-root", false, "with --every-workspace: then check each runs, and remove the machine's root sentinel and its trust")
 	return c
+}
+
+// canHaveSentinel says whether a workspace of the machine can have a
+// sentinel of its own.
+func canHaveSentinel(cfg config.Config, machine string, w config.Workspace) error {
+	if w.LinuxUser() == "root" {
+		return fmt.Errorf("the workspace %s runs as root: its sentinel would be the machine's", w.Name)
+	}
+	if !sentinelWorkspace.MatchString(w.Name) {
+		return fmt.Errorf("%q cannot name a service: a workspace with a sentinel of its own takes letters, numbers, dots, underscores and hyphens", w.Name)
+	}
+	id := workspaceSentinel(machine, w.Name)
+	if _, err := cfg.Machine(id.Name); err == nil {
+		return fmt.Errorf("a machine is named %s, the name the sentinel of %s would take: rename one of them first", id.Name, w.Name)
+	}
+	return nil
+}
+
+// retireRootSentinel removes the machine's root sentinel once each of its
+// workspaces' sentinels is running: replace, verify, then retire.
+func retireRootSentinel(cmd *cobra.Command, client remote.Client, dir, machine string, workspaces []*config.Workspace, hubURLs []string) error {
+	ctx := cmd.Context()
+	kernel, err := client.Run(ctx, remote.UnameCommand)
+	if err != nil {
+		return fmt.Errorf("reading which system the machine runs: %w", err)
+	}
+	goos := "linux"
+	if strings.TrimSpace(kernel) == remote.KernelDarwin {
+		goos = "darwin"
+	}
+	for _, w := range workspaces {
+		svc := workspaceService(w.Name, "", "/")
+		probe := "systemctl is-active --quiet " + svc.unitName
+		if goos == "darwin" {
+			probe = "launchctl print system/" + svc.label + " | grep -q 'state = running'"
+		}
+		running := false
+		for range 10 {
+			if _, err := client.Run(ctx, probe); err == nil {
+				running = true
+				break
+			}
+			select {
+			case <-ctx.Done():
+				return ctx.Err()
+			case <-time.After(time.Second):
+			}
+		}
+		if !running {
+			return fmt.Errorf("the sentinel of %s is not running, so the machine's sentinel stays", w.Name)
+		}
+	}
+	want := make([]string, len(workspaces))
+	for i, w := range workspaces {
+		want[i] = workspaceSentinel(machine, w.Name).Name
+	}
+	if err := waitForSentinels(ctx, machine, want, hubURLs); err != nil {
+		return fmt.Errorf("%w, so the machine's sentinel stays", err)
+	}
+	if _, err := client.Run(ctx, uninstallScript(goos)); err != nil {
+		return fmt.Errorf("removing the machine's sentinel: %w", err)
+	}
+	if err := untrustSentinel(cmd, dir, machine); err != nil {
+		return fmt.Errorf("the machine's sentinel is uninstalled, but its key is still trusted: run `devmachine auth rm %s`: %w", machine, err)
+	}
+	cmd.Printf("The machine's sentinel on %s is retired: no root service answers the hubs there.\n", machine)
+	return nil
+}
+
+// sentinelsWait is how long retiring a machine's sentinel waits for every
+// hub to see the workspaces' sentinels: a hub learns a new key from the
+// configuration's remote, every minute, and a sentinel refused meanwhile
+// waits longer between attempts.
+var sentinelsWait = 4 * time.Minute
+
+// waitForSentinels waits until each hub lists every sentinel in want as
+// connected for the machine.
+func waitForSentinels(ctx context.Context, machine string, want, hubURLs []string) error {
+	ctx, cancel := context.WithTimeout(ctx, sentinelsWait)
+	defer cancel()
+	for _, hubURL := range hubURLs {
+		for {
+			missing, err := sentinelsMissing(ctx, hubURL, machine, want)
+			if err == nil && len(missing) == 0 {
+				break
+			}
+			select {
+			case <-ctx.Done():
+				if err != nil {
+					return fmt.Errorf("the hub %s could not be asked whether the sentinels are connected: %w", hubURL, err)
+				}
+				return fmt.Errorf("the hub %s does not see %s connected", hubURL, strings.Join(missing, ", "))
+			case <-time.After(3 * time.Second):
+			}
+		}
+	}
+	return nil
+}
+
+// sentinelsMissing is the sentinels in want the hub does not list as
+// connected for the machine.
+func sentinelsMissing(ctx context.Context, hubURL, machine string, want []string) ([]string, error) {
+	resp, err := signedGetAt(ctx, hubURL, "/v1/machines")
+	if err != nil {
+		return nil, err
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		return nil, fmt.Errorf("the hub answered %s", resp.Status)
+	}
+	var body struct {
+		Machines []struct {
+			Name      string   `json:"name"`
+			Sentinels []string `json:"sentinels"`
+		} `json:"machines"`
+	}
+	if err := json.NewDecoder(resp.Body).Decode(&body); err != nil {
+		return nil, fmt.Errorf("reading the machines: %w", err)
+	}
+	var have []string
+	for _, m := range body.Machines {
+		if m.Name == machine {
+			have = m.Sentinels
+		}
+	}
+	var missing []string
+	for _, name := range want {
+		if !slices.Contains(have, name) {
+			missing = append(missing, name)
+		}
+	}
+	return missing, nil
+}
+
+// untrustSentinel takes a sentinel out of trust, in the registry when this
+// device pinned one, else in auth.yml. One that is not trusted is left as it is.
+func untrustSentinel(cmd *cobra.Command, dir, name string) error {
+	r, err := openRegistryIn(dir, cmd.ErrOrStderr())
+	if err != nil {
+		return err
+	}
+	if r != nil {
+		r.refresh(cmd.Context())
+		st, err := r.store.State()
+		if err != nil {
+			return err
+		}
+		if _, ok := st.Named(name); !ok {
+			return nil
+		}
+		return r.write(cmd.Context(), trust.OpRemove, &trust.Device{Name: name})
+	}
+	f, err := auth.Read(dir)
+	if err != nil {
+		return err
+	}
+	if !f.Remove(name) {
+		return nil
+	}
+	if err := auth.Write(dir, f); err != nil {
+		return err
+	}
+	repo.AutoCommit(cmd.Context(), dir, "chore(config): stop trusting sentinel "+name)
+	return nil
 }
 
 // workspaceSentinel is the name a workspace's sentinel is trusted under:
@@ -578,18 +774,20 @@ func deployCheck(cfg config.Config, machine, until string) (sentinelVerify, erro
 	return check, nil
 }
 
-// deploySentinelTo puts the binary and the service on the machine and
-// returns the sentinel's public key: the machine's own sentinel (w nil), or
-// the sentinel of one workspace, which runs as its account and keeps its key
-// in that account's home.
-func deploySentinelTo(ctx context.Context, raw, client remote.Client, name string, w *config.Workspace, hubs []hubTarget, binary string, extra []string) (string, error) {
+// installSentinelBinary puts the CLI at sentinelBinary: the given build, or
+// the release of this CLI's own version.
+func installSentinelBinary(ctx context.Context, raw, client remote.Client, binary string) error {
 	if binary != "" {
-		if err := uploadBinary(ctx, raw, client, binary); err != nil {
-			return "", err
-		}
-	} else if err := downloadRelease(ctx, client); err != nil {
-		return "", err
+		return uploadBinary(ctx, raw, client, binary)
 	}
+	return downloadRelease(ctx, client)
+}
+
+// deploySentinelService makes the sentinel's key and installs its service,
+// with the binary already in place, and returns its public key: the
+// machine's own sentinel (w nil), or the sentinel of one workspace, which
+// runs as its account and keeps its key in that account's home.
+func deploySentinelService(ctx context.Context, client remote.Client, name string, w *config.Workspace, hubs []hubTarget, extra []string) (string, error) {
 	kernel, err := client.Run(ctx, remote.UnameCommand)
 	if err != nil {
 		return "", fmt.Errorf("reading which system the machine runs: %w", err)
