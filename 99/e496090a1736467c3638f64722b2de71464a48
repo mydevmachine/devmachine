@@ -1,0 +1,48 @@
+internal/gitwatch/gitwatch.go
+  s_a03a01f733f843::t_0f8d843912b349 1-395,400
+  s_a03a01f733f843::t_248a3fce188307 396-399,401-511
+docs/changelog.md
+  s_a03a01f733f843::t_92078cfa59eb99 21-24
+docs/reference/remote-api.md
+  s_a03a01f733f843::t_eebe7b462d1fc6 364-376
+internal/commands/hub_get.go
+  s_a03a01f733f843::t_b5661b1f1d257d 54,64-65,73,97,102,104-106
+internal/commands/sentinel.go
+  s_a03a01f733f843::t_014cb0776515fc 27-28,121,123,1015-1033
+internal/gitwatch/gitwatch_test.go
+  s_a03a01f733f843::t_84b746ae0e136d 1-162
+internal/hub/channel.go
+  s_a03a01f733f843::t_93dcb8920d8b90 28-38,95,144
+internal/hub/registry.go
+  s_a03a01f733f843::t_883b3987790592 16,379-384,411-456,463
+internal/hub/registry_test.go
+  s_a03a01f733f843::t_dda3ef1662db13 591-636
+internal/sentinel/sentinel.go
+  s_a03a01f733f843::t_c9465eb301f1b7 225-229,236,246,253-256,258,262-265,274-281,283
+internal/sentinel/watch.go
+  s_a03a01f733f843::t_c50313bf125c09 7-8,16-17,20-23,33-39,42,45-89,98-106
+internal/sentinel/watch_test.go
+  s_a03a01f733f843::t_bb3ed6b2629a7b 77-149
+internal/serve/openapi.json
+  s_a03a01f733f843::t_befa8a085ff07d 717-727
+internal/serve/serve.go
+  s_a03a01f733f843::t_999398f46a97d0 592,601
+internal/serve/serve_test.go
+  s_a03a01f733f843::t_4054defbce78ad 137
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "99e496090a1736467c3638f64722b2de71464a48",
+  "prompts": {},
+  "sessions": {
+    "s_a03a01f733f843": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "21f065e4-fac2-461b-b284-ee518236ec8d",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Djalma Araujo <djalma@nossomos.cc>"
+    }
+  }
+}
