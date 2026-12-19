@@ -82,6 +82,10 @@ credential that can write to the configuration's repository**:
 - The hub's own git key is a deploy key on the configuration alone, which is
   what it needs.
 
+The fix, moving trust out of git into a signed log the hubs keep, is
+designed in [The trust registry](the-trust-registry.md) and waits for a
+security review.
+
 `devmachine doctor` checks this on the machine it checks. For each
 workspace it asks GitHub, as that workspace's account, whether the
 workspace's `gh` login or its SSH key could push to the configuration's

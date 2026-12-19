@@ -232,6 +232,9 @@ these when something behaves in a way that surprises you.
   sentinel dials the hub, what goes through it and what still uses SSH.
 - [Devices and the auth file](how-it-works/devices-and-auth.md) — what each
   computer keeps for itself, why `self` lives there, and who the hub trusts.
+- [The trust registry (design)](how-it-works/the-trust-registry.md) — the
+  design under review that moves trust out of git: a signed log on the hubs,
+  anchored outside the repository. Not in a release yet.
 - [Devmachine Remote](how-it-works/devmachine-remote.md) — where it runs,
   what protects it, and why it stops at sessions.
 - [Why a published app lives in the configuration](how-it-works/published-sites.md)

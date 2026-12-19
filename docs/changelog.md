@@ -12,6 +12,11 @@ To get the latest version, see [Upgrade](upgrade.md).
 
 ### Added
 
+- **The trust registry's design**, for review: [The trust
+  registry](how-it-works/the-trust-registry.md) describes how trust moves out
+  of git into a signed, append-only log the hubs keep. Nothing of it is in a
+  release.
+
 - **`doctor` warns when a workspace can push to the configuration.** The
   hubs trust whatever `auth.yml` says in the configuration's repository, so a
   workspace whose `gh` login or SSH key can push there can make its own key
