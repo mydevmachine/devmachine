@@ -83,6 +83,8 @@ type Options struct {
 	Hub *hub.Registry
 	// Now is the clock signatures are checked against; nil is time.Now.
 	Now func() time.Time
+	// Trust, when set, serves the trust registry's log. Off by default.
+	Trust *TrustOptions
 }
 
 const sentinelPrefix = "/v1/sentinel/"
@@ -249,7 +251,7 @@ func Handler(b Backend, o Options) http.Handler {
 		err := b.Kill(r.Context(), r.PathValue("workspace"), r.PathValue("session"))
 		answer(w, map[string]any{"ok": true}, err)
 	})
-	h := logged(o, guarded(o, bounded(o, named(mux))))
+	h := logged(o, trusted(o, guarded(o, bounded(o, named(mux)))))
 	if o.Hub != nil {
 		mountHub(mux, o.Hub)
 		return shuttable{Handler: h, shutdown: o.Hub.Close}
