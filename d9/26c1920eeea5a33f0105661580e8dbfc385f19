@@ -1,0 +1,68 @@
+internal/sessions/stream.go
+  s_a03a01f733f843::t_3be2112b5ec838 1-284
+  s_a03a01f733f843::t_5863de9382433a 285-311
+SURFACE.txt
+  s_a03a01f733f843::t_43af4a4e0c10ac 55
+docs/changelog.md
+  s_a03a01f733f843::t_b212b80c5ea6d3 25-29
+docs/reference/commands.md
+  s_a03a01f733f843::t_76d2a28aa4af8f 1557,1597-1603
+docs/reference/remote-api.md
+  s_a03a01f733f843::t_b551a5566c8091 228-252,457
+internal/commands/hub.go
+  s_a03a01f733f843::t_52b7a572793fb8 31
+internal/commands/hub_follow.go
+  s_a03a01f733f843::t_c9da8a9a61881a 1-160
+internal/commands/hub_follow_test.go
+  s_a03a01f733f843::t_55017b1016c674 1-41
+internal/commands/remote_serve.go
+  s_a03a01f733f843::t_5797adfaae90f5 436-518
+internal/hub/output.go
+  s_a03a01f733f843::t_b24325ce4b4e8f 1-73
+internal/hub/registry.go
+  s_a03a01f733f843::t_8e62e9da63ae57 143,197
+internal/sentinel/client.go
+  s_a03a01f733f843::t_e55481a000f6a6 37-39,43
+internal/sentinel/ops.go
+  s_a03a01f733f843::t_22b6a8bdad6c2b 26-28,141-152,199-207
+internal/sentinel/sentinel.go
+  s_a03a01f733f843::t_8c26d29ee20e84 22,192,199-227
+internal/sentinel/stream.go
+  s_a03a01f733f843::t_aae4ed3666946e 1-109
+internal/sentinel/stream_test.go
+  s_a03a01f733f843::t_0f229a10f38c9b 1-176
+internal/sentinel/verify.go
+  s_a03a01f733f843::t_ac3baef877886d 58
+internal/serve/follow.go
+  s_a03a01f733f843::t_0dd978ff1a2694 1-92
+internal/serve/follow_test.go
+  s_a03a01f733f843::t_d3c4e8a58e29d3 1-104
+internal/serve/hub.go
+  s_a03a01f733f843::t_925a9c2962a985 5,23-24,62-77
+internal/serve/openapi.json
+  s_a03a01f733f843::t_afeb5cb610fcb5 346-375
+internal/serve/serve.go
+  s_a03a01f733f843::t_18e518492ec9d3 54-60,134-138,217-219,534-535,609-611
+internal/sessions/control.go
+  s_a03a01f733f843::t_3e74ff18b1b557 72,142,148-155
+internal/sessions/parse.go
+  s_a03a01f733f843::t_6f916f87fc84f6 91,108
+internal/sessions/stream_test.go
+  s_a03a01f733f843::t_3f02b115f11e66 1-245
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "d926c1920eeea5a33f0105661580e8dbfc385f19",
+  "prompts": {},
+  "sessions": {
+    "s_a03a01f733f843": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "21f065e4-fac2-461b-b284-ee518236ec8d",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Djalma Araujo <djalma@nossomos.cc>"
+    }
+  }
+}
