@@ -1,0 +1,43 @@
+docs/reference/commands.md
+  s_a03a01f733f843::t_dab3f73f48594b 1574-1575
+docs/reference/remote-api.md
+  s_a03a01f733f843::t_6d3293c3c05ca9 35,38-44,344-347
+internal/commands/hub.go
+  s_a03a01f733f843::t_10b3809e86740f 157-159
+internal/serve/serve.go
+  s_a03a01f733f843::t_f5a669b9c3cbe6 124,574-598
+internal/sentinel/client.go
+  s_a03a01f733f843::t_06db38d6a0d498 32-55,84-88,102
+internal/serve/serve_test.go
+  s_a03a01f733f843::t_033682257b113e 18-19,128-141
+internal/commands/hub_sentinel_test.go
+  s_a03a01f733f843::t_9b74d8b221c1d6 7,182-208
+internal/sentinel/sentinel.go
+  s_a03a01f733f843::t_5f06a734ac1177 226
+internal/hub/channel.go
+  s_a03a01f733f843::t_d4c78dd9147335 22-24,120-121
+internal/sentinel/input_test.go
+  s_a03a01f733f843::t_f1ff47a0393561 87-89,97,102-121
+internal/serve/openapi.json
+  s_a03a01f733f843::t_aec7ee1bc526c3 784-790,838-844
+internal/hub/registry.go
+  s_a03a01f733f843::t_07ae27d7d31e1c 13,84-87,179-181,390-402
+docs/changelog.md
+  s_a03a01f733f843::t_2eb50e3e5f741f 15-20
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "1b3c76e2b699786621be25d679893fabf59e0640",
+  "prompts": {},
+  "sessions": {
+    "s_a03a01f733f843": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "21f065e4-fac2-461b-b284-ee518236ec8d",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Djalma Araujo <djalma@nossomos.cc>"
+    }
+  }
+}
