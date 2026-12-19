@@ -59,6 +59,36 @@ for it with `devmachine auth add <name> --key <line>`, using what the new
 device's `devmachine device show` prints, so no private key ever travels
 between computers.
 
+## Who can write to the repository
+
+Every hub follows the configuration's repository and trusts what `auth.yml`
+says there within about a minute. It does not check who wrote a commit. So
+anything that can push to that repository can make its own key a principal,
+and a principal can run commands in every workspace that has a sentinel.
+
+That is wider than it sounds. A workspace logged in to GitHub with your own
+account can push to every repository you own, the configuration included,
+and so can any process running in it: a coding agent, a dependency's install
+script, somebody who got a shell there.
+
+Until trust moves out of git, the rule is that **no workspace holds a
+credential that can write to the configuration's repository**:
+
+- Give a workspace a login limited to the repositories it works on: a
+  fine-grained token for those repositories only, or a deploy key per
+  repository. Never your own account's token or SSH key.
+- Or keep the configuration in an account or organization the workspaces'
+  logins cannot reach.
+- The hub's own git key is a deploy key on the configuration alone, which is
+  what it needs.
+
+`devmachine doctor` checks this on the machine it checks. For each
+workspace it asks GitHub, as that workspace's account, whether the
+workspace's `gh` login or its SSH key could push to the configuration's
+repository, and warns under `configuration write` when one could. It pushes
+nothing. It only knows how to ask GitHub, so a configuration kept anywhere
+else is not checked.
+
 ## Signed requests
 
 A device signs each request to the hub with its key. The signature covers
