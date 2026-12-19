@@ -1,6 +1,7 @@
 /dist/
 /devmachine
 /coverage.out
+/coverage.log
 
 # Specs, plans and design notes live in the operator's private repo, never here.
 /docs/superpowers/

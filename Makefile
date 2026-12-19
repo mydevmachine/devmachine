@@ -26,7 +26,8 @@ test:
 COVERAGE_FLOOR := 80
 
 cover:
-	@go test -coverprofile=coverage.out ./internal/... >/dev/null
+	@go test -coverprofile=coverage.out ./internal/... > coverage.log 2>&1 || { \
+		grep -E -B2 -A12 -e '^--- FAIL' -e '^panic:' -e '^FAIL' coverage.log; exit 1; }
 	@go tool cover -func=coverage.out | tail -1
 	@go tool cover -func=coverage.out | tail -1 | awk '{gsub(/%/,"",$$3); \
 		if ($$3+0 < $(COVERAGE_FLOOR)) { \
