@@ -115,7 +115,8 @@ unnoticed.
 
 ### The hubs
 
-A hub stores the log in its state directory and serves it:
+A hub stores the log in its state directory (`trust.jsonl`, verified again
+from the anchor every time it starts) and serves it:
 
 - `GET /v1/trust` returns the whole log (signed request, any trusted device);
 - `POST /v1/trust` appends one entry (signed request; the entry itself is
@@ -126,9 +127,13 @@ A hub has no key that makes an entry valid: it verifies and stores. On a
 own log, and answers `409` with its head otherwise, so the writer re-reads
 and re-signs.
 
+Before the genesis entry arrives, a hub with an anchor trusts nobody: the
+first `POST` must be the entry that hashes to its anchor.
+
 Hubs exchange logs: each one asks every other hub in `hub.yml` for its log
-every minute and adopts entries it does not have when they extend its own
-log validly. `hub.yml` here only tells a hub *where* to look; whatever it
+every minute, signing the request with its own key, and adopts entries it
+does not have when they extend its own log validly. A hub's key opens only
+`GET /v1/trust`, nothing else. `hub.yml` here only tells a hub *where* to look; whatever it
 finds is verified from the anchor, so a changed `hub.yml` cannot inject
 anything.
 

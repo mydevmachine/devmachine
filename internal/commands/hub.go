@@ -11,6 +11,7 @@ import (
 	"github.com/mydevmachine/devmachine/internal/device"
 	"github.com/mydevmachine/devmachine/internal/hub"
 	"github.com/mydevmachine/devmachine/internal/serve"
+	"github.com/mydevmachine/devmachine/internal/trust"
 	"github.com/spf13/cobra"
 )
 
@@ -37,6 +38,7 @@ func newHubServeCmd(opts *options) *cobra.Command {
 		tokenFile string
 		logins    []string
 		gitSync   time.Duration
+		anchor    string
 	)
 	c := &cobra.Command{
 		Use:   "serve",
@@ -80,11 +82,24 @@ func newHubServeCmd(opts *options) *cobra.Command {
 			if gitSync > 0 {
 				go keepRepoInStep(ctx, dir, gitSync, cmd.ErrOrStderr())
 			}
+			devices := func() (auth.File, error) { return auth.Read(dir) }
+			var trustOpts *serve.TrustOptions
+			if anchor != "" {
+				store, err := trust.Open(stateDir, anchor)
+				if err != nil {
+					return err
+				}
+				devices = store.AuthFile
+				trustOpts = &serve.TrustOptions{Store: store, Readers: hubReaders(dir, signer.PublicKey())}
+				go exchangeTrust(ctx, store, dir, signer, trustExchangeEvery, cmd.ErrOrStderr())
+				cmd.PrintErrf("Trusting the registry anchored at %s, not %s.\n", anchor, auth.FileName)
+			}
 			cmd.PrintErrf("Hub serving on http://%s. Stop with Ctrl-C.\n", l.Addr())
 			return serve.Run(ctx, l, serve.Handler(serveBackend{opts: opts, via: reach{sentinels: reg}}, serve.Options{
 				Clients: clients, Logins: logins, Timeout: sessionsTimeout, Log: cmd.ErrOrStderr(), Version: version,
-				Devices: func() (auth.File, error) { return auth.Read(dir) },
+				Devices: devices,
 				Hub:     reg,
+				Trust:   trustOpts,
 			}))
 		},
 	}
@@ -94,6 +109,8 @@ func newHubServeCmd(opts *options) *cobra.Command {
 	c.Flags().StringArrayVar(&logins, "allow-login", nil,
 		"answer only this tailnet login, as `tailscale serve` reports it (repeatable)")
 	c.Flags().DurationVar(&gitSync, "git-sync", 0, "pull and push the configuration's repository this often (0: never)")
+	c.Flags().StringVar(&anchor, "trust-anchor", "", "")
+	_ = c.Flags().MarkHidden("trust-anchor")
 	return c
 }
 

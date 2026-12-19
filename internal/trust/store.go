@@ -1,0 +1,241 @@
+package trust
+
+import (
+	"bufio"
+	"bytes"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"os"
+	"path/filepath"
+	"sync"
+
+	"github.com/mydevmachine/devmachine/internal/auth"
+)
+
+// LogFileName is the log in a hub's state directory, one entry a line.
+const LogFileName = "trust.jsonl"
+
+// ErrNoLog means the hub has an anchor but no entry yet: nobody is trusted
+// until a device sends the genesis entry that hashes to it.
+var ErrNoLog = errors.New("the trust registry has no entries yet")
+
+// Store is a hub's copy of the log: verified when read, verified on every
+// entry added, written whole on every change.
+type Store struct {
+	path   string
+	anchor string
+
+	mu      sync.Mutex
+	log     []Entry
+	state   State
+	orphans []Entry
+}
+
+// Open reads the log in dir, if any, and verifies it from anchor.
+func Open(dir, anchor string) (*Store, error) {
+	s := &Store{path: filepath.Join(dir, LogFileName), anchor: anchor}
+	body, err := os.ReadFile(s.path)
+	if errors.Is(err, os.ErrNotExist) {
+		return s, nil
+	}
+	if err != nil {
+		return nil, fmt.Errorf("reading %s: %w", s.path, err)
+	}
+	var log []Entry
+	scan := bufio.NewScanner(bytes.NewReader(body))
+	scan.Buffer(make([]byte, 64*1024), 1024*1024)
+	for scan.Scan() {
+		if len(bytes.TrimSpace(scan.Bytes())) == 0 {
+			continue
+		}
+		var e Entry
+		if err := json.Unmarshal(scan.Bytes(), &e); err != nil {
+			return nil, fmt.Errorf("reading %s: entry %d: %w", s.path, len(log), err)
+		}
+		log = append(log, e)
+	}
+	if err := scan.Err(); err != nil {
+		return nil, fmt.Errorf("reading %s: %w", s.path, err)
+	}
+	if len(log) == 0 {
+		return s, nil
+	}
+	state, err := Replay(anchor, log)
+	if err != nil {
+		return nil, fmt.Errorf("verifying %s: %w", s.path, err)
+	}
+	s.log, s.state = log, state
+	return s, nil
+}
+
+// Anchor is the hash the log must start at.
+func (s *Store) Anchor() string { return s.anchor }
+
+// Log is a copy of the whole log.
+func (s *Store) Log() []Entry {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return append([]Entry(nil), s.log...)
+}
+
+// State is the replayed log; ErrNoLog before the genesis entry arrives.
+func (s *Store) State() (State, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if len(s.log) == 0 {
+		return State{}, ErrNoLog
+	}
+	return s.state, nil
+}
+
+// Orphans are the entries a merge dropped, for their writers to sign again.
+func (s *Store) Orphans() []Entry {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return append([]Entry(nil), s.orphans...)
+}
+
+// Append adds one entry: the genesis entry when the log is empty, the next
+// valid entry otherwise. ErrConflict means it does not extend the head.
+func (s *Store) Append(e Entry) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	var next State
+	var err error
+	if len(s.log) == 0 {
+		next, err = Replay(s.anchor, []Entry{e})
+	} else {
+		next = s.state
+		err = next.Apply(e)
+	}
+	if err != nil {
+		return err
+	}
+	log := append(append([]Entry(nil), s.log...), e)
+	if err := s.write(log); err != nil {
+		return err
+	}
+	s.log, s.state = log, next
+	return nil
+}
+
+// Adopt merges a log another hub holds. It reports whether this log
+// changed.
+func (s *Store) Adopt(theirs []Entry) (bool, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if len(theirs) == 0 {
+		return false, nil
+	}
+	if len(s.log) == 0 {
+		state, err := Replay(s.anchor, theirs)
+		if err != nil {
+			return false, err
+		}
+		if err := s.write(theirs); err != nil {
+			return false, err
+		}
+		s.log, s.state = append([]Entry(nil), theirs...), state
+		return true, nil
+	}
+	// Merge may drop this hub's own entries for the other branch: that is the
+	// fork rule every hub applies alike, and it never drops a removal or a
+	// recovery rotation for a branch without one (two such branches are
+	// refused, and nothing is adopted).
+	merged, orphans, err := Merge(s.anchor, s.log, theirs)
+	if err != nil {
+		return false, err
+	}
+	same, err := Extends(merged, s.log)
+	if err != nil {
+		return false, err
+	}
+	if same && len(merged) == len(s.log) {
+		return false, nil
+	}
+	state, err := Replay(s.anchor, merged)
+	if err != nil {
+		return false, err
+	}
+	if err := s.write(merged); err != nil {
+		return false, err
+	}
+	s.log, s.state = append([]Entry(nil), merged...), state
+	s.orphans = keepOrphans(s.log, s.orphans, orphans)
+	return true, nil
+}
+
+// maxOrphans bounds what a peer serving a competing branch over and over
+// can make a hub keep.
+const maxOrphans = 100
+
+// keepOrphans adds the new orphans to the kept ones, once each, without
+// those the log now holds, newest last, at most maxOrphans.
+func keepOrphans(log, kept, more []Entry) []Entry {
+	inLog := map[string]bool{}
+	for _, e := range log {
+		if h, err := e.Hash(); err == nil {
+			inLog[h] = true
+		}
+	}
+	seen := map[string]bool{}
+	var out []Entry
+	for _, e := range append(append([]Entry(nil), kept...), more...) {
+		h, err := e.Hash()
+		if err != nil || inLog[h] || seen[h] {
+			continue
+		}
+		seen[h] = true
+		out = append(out, e)
+	}
+	if len(out) > maxOrphans {
+		out = out[len(out)-maxOrphans:]
+	}
+	return out
+}
+
+// AuthFile is the trusted devices in the form request checks already read.
+// Before the genesis entry it trusts nobody.
+func (s *Store) AuthFile() (auth.File, error) {
+	state, err := s.State()
+	if errors.Is(err, ErrNoLog) {
+		return auth.File{Format: 1}, nil
+	}
+	if err != nil {
+		return auth.File{Format: 1}, err
+	}
+	return state.AuthFile(), nil
+}
+
+// AuthFile is the state's devices as an auth file, for request checks.
+func (s State) AuthFile() auth.File {
+	f := auth.File{Format: 1}
+	for _, d := range s.Devices {
+		f.Devices = append(f.Devices, auth.Device{Name: d.Name, Role: d.Role, Key: d.Key})
+	}
+	return f
+}
+
+func (s *Store) write(log []Entry) error {
+	var buf bytes.Buffer
+	for _, e := range log {
+		line, err := json.Marshal(e)
+		if err != nil {
+			return err
+		}
+		buf.Write(line)
+		buf.WriteByte('\n')
+	}
+	if err := os.MkdirAll(filepath.Dir(s.path), 0o700); err != nil {
+		return err
+	}
+	tmp := s.path + ".tmp"
+	if err := os.WriteFile(tmp, buf.Bytes(), 0o600); err != nil {
+		return fmt.Errorf("writing %s: %w", tmp, err)
+	}
+	if err := os.Rename(tmp, s.path); err != nil {
+		return fmt.Errorf("writing %s: %w", s.path, err)
+	}
+	return nil
+}
