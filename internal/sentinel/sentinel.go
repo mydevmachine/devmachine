@@ -42,9 +42,12 @@ type Options struct {
 	Handle  func(context.Context, hub.Request) hub.Response
 	// Stats is what each beat carries; nil sends beats without figures.
 	Stats func(context.Context) (any, error)
-	HTTP  *http.Client
-	Log   io.Writer
-	Now   func() time.Time
+	// Verifies, when it answers true, tells the hub this sentinel checks the
+	// asking device, so the hub sends it typed operations with their origin.
+	Verifies func() bool
+	HTTP     *http.Client
+	Log      io.Writer
+	Now      func() time.Time
 }
 
 // MaxLine is the longest request line a sentinel reads. The hub accepts
@@ -220,7 +223,7 @@ func (o Options) beats(ctx context.Context) {
 }
 
 func (o Options) beat(ctx context.Context) {
-	b := hub.Beat{Version: o.Version}
+	b := hub.Beat{Version: o.Version, Verifies: o.Verifies != nil && o.Verifies()}
 	if o.Stats != nil {
 		if s, err := o.Stats(ctx); err == nil {
 			if body, err := json.Marshal(s); err == nil {

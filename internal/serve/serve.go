@@ -47,6 +47,10 @@ var ErrNoConfiguration = errors.New("the server has no usable configuration")
 // ErrUnavailable means the server is run in a way that leaves this call out.
 var ErrUnavailable = errors.New("not available here")
 
+// ErrForbidden means the machine refused to run what the hub passed on
+// without the asking device's own signature.
+var ErrForbidden = errors.New("the machine refused the request")
+
 // Backend is what the server can do. Each call reads the configuration
 // again, so a change to it needs no restart.
 type Backend interface {
@@ -364,7 +368,30 @@ func signedRequest(o Options, replays *auth.ReplayGuard, next http.Handler, w ht
 		problem(w, http.StatusForbidden, "forbidden", "this tailnet login is not allowed here")
 		return
 	}
-	next.ServeHTTP(w, r.WithContext(context.WithValue(r.Context(), deviceKey{}, d)))
+	ctx := context.WithValue(r.Context(), deviceKey{}, d)
+	if !sentinelPath {
+		ctx = hub.WithOrigin(ctx, originOf(r))
+	}
+	next.ServeHTTP(w, r.WithContext(ctx))
+}
+
+// originOf is what the device signed, for a sentinel to check again: the
+// body itself, or for a file the hash the signature covers.
+func originOf(r *http.Request) hub.Origin {
+	o := hub.Origin{
+		Method: r.Method, URI: r.URL.RequestURI(),
+		Key: r.Header.Get(auth.KeyHeader), Time: r.Header.Get(auth.TimeHeader),
+		Nonce: r.Header.Get(auth.NonceHeader), Signature: r.Header.Get(auth.SignatureHeader),
+	}
+	if isFile(r) {
+		o.BodySHA256 = strings.ToLower(r.Header.Get(auth.BodyHashHeader))
+		return o
+	}
+	if body, err := io.ReadAll(r.Body); err == nil {
+		o.Body = body
+		r.Body = io.NopCloser(bytes.NewReader(body))
+	}
+	return o
 }
 
 type deviceKey struct{}
@@ -481,6 +508,8 @@ func fail(w http.ResponseWriter, err error) {
 		problem(w, http.StatusServiceUnavailable, "no-configuration", err.Error())
 	case errors.Is(err, ErrUnavailable):
 		problem(w, http.StatusNotImplemented, "unavailable", err.Error())
+	case errors.Is(err, ErrForbidden):
+		problem(w, http.StatusForbidden, "forbidden", err.Error())
 	case errors.Is(err, sessions.ErrBadKey):
 		problem(w, http.StatusBadRequest, "bad-key", err.Error())
 	case errors.Is(err, sessions.ErrBadFileName), errors.Is(err, sessions.ErrCutShort), errors.Is(err, upload.ErrNotTheFile):

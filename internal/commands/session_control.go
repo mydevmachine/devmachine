@@ -2,7 +2,9 @@ package commands
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
+	"github.com/mydevmachine/devmachine/internal/serve"
 	"io"
 	"strings"
 	"time"
@@ -36,6 +38,38 @@ func (r reach) sentinelFor(m config.Machine, user string) (remote.Client, bool) 
 		return nil, false
 	}
 	return sentinel.Client{Hub: r.sentinels, Machine: m.Name, User: user}, true
+}
+
+// verifying says the machine's sentinel checks the asking device, so it
+// gets typed operations, never the hub's own commands.
+func (r reach) verifying(m config.Machine) bool {
+	if r.sentinels == nil || r.gate || !r.sentinels.Online(m.Name) {
+		return false
+	}
+	s, ok := r.sentinels.State(m.Name)
+	return ok && s.Verifies
+}
+
+// call sends one typed operation to the machine's sentinel and reads its
+// answer into out.
+func (r reach) call(ctx context.Context, m config.Machine, req hub.Request, out any) error {
+	resp, err := r.sentinels.Call(ctx, m.Name, req)
+	if err != nil {
+		return err
+	}
+	if resp.Kind == sentinel.KindForbidden {
+		return fmt.Errorf("%w: %s", serve.ErrForbidden, resp.Error)
+	}
+	if !resp.OK {
+		return sentinel.ErrorOf(resp)
+	}
+	if out == nil || len(resp.Result) == 0 {
+		return nil
+	}
+	if err := json.Unmarshal(resp.Result, out); err != nil {
+		return fmt.Errorf("reading the sentinel's answer: %w", err)
+	}
+	return nil
 }
 
 func (r reach) machine(m config.Machine) config.Machine {

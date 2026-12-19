@@ -98,6 +98,24 @@ place of a bearer token the hub vouches for. Bearer tokens stay accepted for
 reading; writing with one continues only where the owner turns it on. The
 scope format comes with capabilities and is not part of the first step.
 
+## What is built
+
+Everything is behind hidden flags, off unless the device that runs
+`sentinel deploy` pinned a registry anchor:
+
+- `sentinel run --trust-anchor <anchor> --account <workspace>=<account>
+  [--hub-commands-until <time>]` turns the check on. The sentinel keeps its
+  registry copy in its state directory, reads it from every hub each minute,
+  and says `verifies` in its heartbeat once the copy holds a log.
+- `sentinel deploy` adds those flags from the device's pinned anchor and the
+  machine's workspaces. `--hub-commands-until` (hidden) sets the cut-over.
+- The hub sends typed operations, with the device's request as `origin`, to
+  a sentinel that says it verifies: changes, the session list and screen,
+  and stats. Every other sentinel gets what it got before.
+- A refused request reaches the device as `403 forbidden`.
+
+Scoped clients are not built yet.
+
 ## What it guarantees
 
 - A hub changed to send its own commands gets every write refused by the
@@ -114,3 +132,9 @@ scope format comes with capabilities and is not part of the first step.
    `sentinel deploy` again, until per-workspace sentinels make the list
    unnecessary.
 3. The cut-over date is set per sentinel. Is a network-wide switch better?
+   Until that date the hub can still run its own commands, as any account:
+   the check protects nothing before it. Every hub must run a release that
+   sends typed operations before the date, or its changes stop working.
+4. A hub that withholds a newer revocation keeps the revoked device trusted
+   on the sentinels it serves until another hub delivers it. Should a
+   sentinel stop running changes once its copy is older than some age?

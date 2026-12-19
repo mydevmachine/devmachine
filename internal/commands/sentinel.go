@@ -58,6 +58,7 @@ func newSentinelCmd(opts *options) *cobra.Command {
 
 func newSentinelRunCmd() *cobra.Command {
 	var hubURLs, hubKeys []string
+	var check sentinelVerify
 	c := &cobra.Command{
 		Use:   "run",
 		Short: "Connect to the hub and answer it until stopped",
@@ -90,6 +91,16 @@ func newSentinelRunCmd() *cobra.Command {
 			ops := sentinel.Ops{Local: local, Current: current.Username, Lock: sentinel.NewLock(dir)}
 			ctx, stop := stopSignals(cmd.Context())
 			defer stop()
+			var verified func() bool
+			if check.on() {
+				v, store, err := check.verifier(dir)
+				if err != nil {
+					return err
+				}
+				ops.Verify, verified = v, verifies(store)
+				go syncRegistry(ctx, store, hubs, signer, cmd.ErrOrStderr())
+				cmd.PrintErrf("Changes run only with the signature of a device in the trust registry %s.\n", check.Anchor)
+			}
 			// One connection per hub, all answering through the same ops and
 			// lock: a request from either hub waits for the other's to finish.
 			errs := make(chan error, len(hubs))
@@ -99,7 +110,7 @@ func newSentinelRunCmd() *cobra.Command {
 				go func() {
 					errs <- sentinel.Run(ctx, sentinel.Options{
 						Hub: h.URL, Signer: signer, HubKey: pinned, Machine: state.Name,
-						Version: version, Handle: ops.Handle, Log: cmd.ErrOrStderr(),
+						Version: version, Handle: ops.Handle, Log: cmd.ErrOrStderr(), Verifies: verified,
 						Stats: func(ctx context.Context) (any, error) { return stats.Collect(ctx, local) },
 					})
 				}()
@@ -115,11 +126,24 @@ func newSentinelRunCmd() *cobra.Command {
 	}
 	c.Flags().StringArrayVar(&hubURLs, "hub", nil, "a hub's URL, such as http://100.64.0.1:7433; repeat for each hub")
 	c.Flags().StringArrayVar(&hubKeys, "hub-key", nil, "that hub's public key, in the same order: only requests it signed are run")
+	verifyFlags(c, &check)
 	return c
+}
+
+// verifyFlags are the flags that turn on the check of the asking device. They
+// stay hidden until the trust registry is released.
+func verifyFlags(c *cobra.Command, check *sentinelVerify) {
+	c.Flags().StringVar(&check.Anchor, "trust-anchor", "", "run a change only when a device in the trust registry with this anchor signed it")
+	c.Flags().StringArrayVar(&check.Accounts, "account", nil, "a workspace on this machine and its account, as workspace=account; repeat for each")
+	c.Flags().StringVar(&check.Until, "hub-commands-until", "", "when the hub's own commands stop being run, such as 2027-02-01T00:00:00Z (default: never)")
+	for _, f := range []string{"trust-anchor", "account", "hub-commands-until"} {
+		_ = c.Flags().MarkHidden(f)
+	}
 }
 
 func newSentinelInstallCmd() *cobra.Command {
 	var hubURLs, hubKeys []string
+	var check sentinelVerify
 	c := &cobra.Command{
 		Use:   "install",
 		Short: "Run the sentinel as a system service on this machine (as root)",
@@ -132,7 +156,12 @@ func newSentinelInstallCmd() *cobra.Command {
 			if err != nil {
 				return err
 			}
-			script, err := installScript(runtime.GOOS, hubs)
+			if check.on() {
+				if _, err := check.parse(); err != nil {
+					return err
+				}
+			}
+			script, err := installScript(runtime.GOOS, hubs, check.args())
 			if err != nil {
 				return err
 			}
@@ -145,6 +174,7 @@ func newSentinelInstallCmd() *cobra.Command {
 	}
 	c.Flags().StringArrayVar(&hubURLs, "hub", nil, "a hub's URL; repeat for each hub")
 	c.Flags().StringArrayVar(&hubKeys, "hub-key", nil, "that hub's public key, in the same order")
+	verifyFlags(c, &check)
 	return c
 }
 
@@ -218,7 +248,11 @@ func pairHubs(urls, keys []string) ([]hubTarget, error) {
 	return hubs, nil
 }
 
-func installScript(goos string, targets []hubTarget) (string, error) {
+// serviceArg is what an extra argument may hold to go into a unit or a plist
+// as one word, whatever checked it before.
+var serviceArg = regexp.MustCompile(`^[A-Za-z0-9._=:/+-]+$`)
+
+func installScript(goos string, targets []hubTarget, extra []string) (string, error) {
 	urls := make([]string, len(targets))
 	keys := make([]string, len(targets))
 	for i, t := range targets {
@@ -239,6 +273,13 @@ func installScript(goos string, targets []hubTarget) (string, error) {
 	for _, h := range hubs {
 		unitArgs += " --hub " + h.URL + " --hub-key \"" + h.Key + "\""
 		plistArgs += `<string>--hub</string><string>` + x(h.URL) + `</string><string>--hub-key</string><string>` + x(h.Key) + `</string>`
+	}
+	for _, a := range extra {
+		if !serviceArg.MatchString(a) {
+			return "", fmt.Errorf("%q cannot go in the service's command line", a)
+		}
+		unitArgs += " " + a
+		plistArgs += `<string>` + x(a) + `</string>`
 	}
 	switch goos {
 	case "linux":
@@ -291,6 +332,7 @@ func newSentinelDeployCmd(opts *options) *cobra.Command {
 		hubURLs []string
 		hubKeys []string
 		binary  string
+		until   string
 	)
 	c := &cobra.Command{
 		Use:   "deploy <machine>",
@@ -342,7 +384,11 @@ func newSentinelDeployCmd(opts *options) *cobra.Command {
 				return err
 			}
 			defer raw.Close()
-			key, err := deploySentinel(ctx, raw, elevate(raw), m.Name, hubs, binary)
+			check, err := deployCheck(cfg, m.Name, until)
+			if err != nil {
+				return err
+			}
+			key, err := deploySentinel(ctx, raw, elevate(raw), m.Name, hubs, binary, check.args())
 			if err != nil {
 				return err
 			}
@@ -360,12 +406,43 @@ func newSentinelDeployCmd(opts *options) *cobra.Command {
 	c.Flags().StringArrayVar(&hubURLs, "hub", nil, "a hub's URL as the machine reaches it; repeat for each (default: the hubs in "+hubFileName+")")
 	c.Flags().StringArrayVar(&hubKeys, "hub-key", nil, "that hub's public key, in the same order")
 	c.Flags().StringVar(&binary, "binary", "", "the devmachine binary built for the machine")
+	c.Flags().StringVar(&until, "hub-commands-until", "", "when the sentinel stops running the hub's own commands, such as 2027-02-01T00:00:00Z (default: never)")
+	_ = c.Flags().MarkHidden("hub-commands-until")
 	return c
+}
+
+// deployCheck is the check of the asking device a sentinel gets from this
+// device: on once this device pinned a trust registry, with the machine's
+// workspaces as they are now.
+func deployCheck(cfg config.Config, machine, until string) (sentinelVerify, error) {
+	stateDir, err := device.Dir()
+	if err != nil {
+		return sentinelVerify{}, err
+	}
+	anchor, err := readAnchor(stateDir)
+	if err != nil {
+		return sentinelVerify{}, err
+	}
+	if anchor == "" {
+		if until != "" {
+			return sentinelVerify{}, errors.New("--hub-commands-until needs a trust registry: this device pinned none")
+		}
+		return sentinelVerify{}, nil
+	}
+	accounts := map[string]string{}
+	for _, w := range cfg.WorkspacesOn(machine) {
+		accounts[w.Name] = w.LinuxUser()
+	}
+	check := sentinelVerify{Anchor: anchor, Accounts: accountsOn(accounts), Until: until}
+	if _, err := check.parse(); err != nil {
+		return sentinelVerify{}, err
+	}
+	return check, nil
 }
 
 // deploySentinel puts the binary and the service on the machine and returns
 // the sentinel's public key.
-func deploySentinel(ctx context.Context, raw, client remote.Client, name string, hubs []hubTarget, binary string) (string, error) {
+func deploySentinel(ctx context.Context, raw, client remote.Client, name string, hubs []hubTarget, binary string, extra []string) (string, error) {
 	if binary != "" {
 		if err := uploadBinary(ctx, raw, client, binary); err != nil {
 			return "", err
@@ -394,7 +471,7 @@ func deploySentinel(ctx context.Context, raw, client remote.Client, name string,
 	if err := json.Unmarshal([]byte(out), &info); err != nil || info.PublicKey == "" {
 		return "", fmt.Errorf("reading the sentinel's key from %q", strings.TrimSpace(out))
 	}
-	script, err := installScript(goos, hubs)
+	script, err := installScript(goos, hubs, extra)
 	if err != nil {
 		return "", err
 	}
