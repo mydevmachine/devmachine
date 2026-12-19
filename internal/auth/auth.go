@@ -43,6 +43,22 @@ type Device struct {
 	Role  Role      `yaml:"role"`
 	Key   string    `yaml:"key"`
 	Added time.Time `yaml:"added"`
+	// Machine and Workspace narrow a sentinel to one workspace's account on
+	// a machine. Without them a sentinel answers for the machine named like
+	// itself, as every sentinel did before. A CLI that predates them drops
+	// them when it rewrites this file: the sentinel then stands for a
+	// machine of its own name, which a workspace sentinel's name never is,
+	// so dropping them takes access away and never adds any.
+	Machine   string `yaml:"machine,omitempty"`
+	Workspace string `yaml:"workspace,omitempty"`
+}
+
+// MachineName is the machine a sentinel answers for.
+func (d Device) MachineName() string {
+	if d.Machine != "" {
+		return d.Machine
+	}
+	return d.Name
 }
 
 // File is the whole auth file.
@@ -97,6 +113,12 @@ func (f *File) Add(d Device) error {
 	if d.Role != Principal && d.Role != Sentinel {
 		return fmt.Errorf("%q is not a role: use %s or %s", d.Role, Principal, Sentinel)
 	}
+	if d.Role != Sentinel && (d.Machine != "" || d.Workspace != "") {
+		return fmt.Errorf("only a sentinel answers for a machine or a workspace, not %s", d.Name)
+	}
+	if d.Workspace != "" && (d.Machine == "" || d.Machine == d.Name) {
+		return fmt.Errorf("the sentinel of a workspace needs a name of its own and its machine, not %q", d.Name)
+	}
 	d.Key = strings.TrimSpace(d.Key)
 	fingerprint, err := d.Fingerprint()
 	if err != nil {
@@ -107,6 +129,13 @@ func (f *File) Add(d Device) error {
 	}
 	if other, taken := f.Find(fingerprint); taken {
 		return fmt.Errorf("this key is already trusted as %s", other.Name)
+	}
+	if d.Workspace != "" {
+		for _, other := range f.Devices {
+			if other.Workspace == d.Workspace && other.MachineName() == d.Machine {
+				return fmt.Errorf("%s already answers for the workspace %s on %s: remove it first", other.Name, d.Workspace, d.Machine)
+			}
+		}
 	}
 	f.Devices = append(f.Devices, d)
 	return nil

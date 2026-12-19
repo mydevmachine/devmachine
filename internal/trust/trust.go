@@ -49,7 +49,9 @@ type Device struct {
 	Name    string    `json:"name"`
 	Role    auth.Role `json:"role"`
 	Machine string    `json:"machine,omitempty"`
-	Key     string    `json:"key"`
+	// Workspace narrows a sentinel to one workspace's account on Machine.
+	Workspace string `json:"workspace,omitempty"`
+	Key       string `json:"key"`
 }
 
 // Entry is one change to the set of trusted devices.

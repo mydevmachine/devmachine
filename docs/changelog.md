@@ -12,6 +12,12 @@ To get the latest version, see [Upgrade](upgrade.md).
 
 ### Added
 
+- **A sentinel per workspace.** `sentinel deploy <machine> --workspace
+  <name>` runs a sentinel as that workspace's account, without root, and
+  the hub sends the workspace's requests to it. The machine's sentinel keeps
+  answering for everything else until you retire it. See [A sentinel per
+  workspace](how-it-works/hub-and-sentinels.md#a-sentinel-per-workspace).
+
 - **Session events on the hub.** `/v1/events?sessions=1` (or
   `?workspace=`) sends `session` events when a session is created, ends or
   changes, each with an id to resume from and a revision per workspace.

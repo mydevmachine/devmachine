@@ -92,6 +92,9 @@ func trusted(d Device, seq int) (Trusted, error) {
 	if d.Role == auth.Sentinel && d.Machine == "" {
 		return Trusted{}, fmt.Errorf("the sentinel %s names no machine", d.Name)
 	}
+	if d.Workspace != "" && (d.Role != auth.Sentinel || d.Machine == d.Name || !validName.MatchString(d.Workspace)) {
+		return Trusted{}, fmt.Errorf("%s cannot answer for the workspace %q", d.Name, d.Workspace)
+	}
 	pub, err := parseKey(d.Key)
 	if err != nil {
 		return Trusted{}, fmt.Errorf("the key of %s is %w", d.Name, err)
@@ -175,12 +178,19 @@ func (s State) next(e Entry) (State, error) {
 		if d.Fingerprint == ssh.FingerprintSHA256(s.recoveryKey) {
 			return State{}, fmt.Errorf("entry %d: the recovery key cannot be a device", e.Seq)
 		}
+		if d.Workspace != "" {
+			for _, other := range s.Devices {
+				if other.Workspace == d.Workspace && other.Machine == d.Machine {
+					return State{}, fmt.Errorf("entry %d: %s already answers for the workspace %s on %s", e.Seq, other.Name, d.Workspace, d.Machine)
+				}
+			}
+		}
 		n.Devices = append(n.Devices, d)
 	case OpRemove:
 		if e.Device == nil {
 			return State{}, fmt.Errorf("entry %d removes no device", e.Seq)
 		}
-		if e.Device.Role != "" || e.Device.Key != "" || e.Device.Machine != "" {
+		if e.Device.Role != "" || e.Device.Key != "" || e.Device.Machine != "" || e.Device.Workspace != "" {
 			return State{}, fmt.Errorf("entry %d: a removal names the device only", e.Seq)
 		}
 		gone, ok := s.Named(e.Device.Name)

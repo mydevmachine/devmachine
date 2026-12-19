@@ -944,6 +944,14 @@ func AddMachine(dir string, m Machine) error {
 				return fmt.Errorf("a machine named %q is already configured: pick another name", m.Name)
 			}
 		}
+		if workspaces := field(root, "workspaces"); workspaces != nil {
+			for _, entry := range workspaces.Content {
+				name, machine := scalar(field(entry, "name")), scalar(field(entry, "machine"))
+				if machine != "" && machine+"."+name == m.Name {
+					return fmt.Errorf("%q is the name of the sentinel the workspace %s may have: pick another name", m.Name, name)
+				}
+			}
+		}
 		machines.Content = append(machines.Content, machineNode(m))
 
 		return writeDocument(dir, document, modeOf(path))

@@ -28,12 +28,17 @@ type Beat struct {
 // one `data:` line per request, until the sentinel leaves or a newer stream
 // for the same machine replaces it.
 func (r *Registry) ServeStream(w http.ResponseWriter, req *http.Request, machine string) {
+	r.ServeSentinel(w, req, Sentinel{Name: machine, Machine: machine})
+}
+
+// ServeSentinel is ServeStream for a sentinel known by its key.
+func (r *Registry) ServeSentinel(w http.ResponseWriter, req *http.Request, id Sentinel) {
 	rc := http.NewResponseController(w)
 	startStream(w, rc)
 	if err := rc.Flush(); err != nil {
 		return
 	}
-	l := r.Attach(machine)
+	l := r.AttachSentinel(id)
 	defer r.Detach(l)
 	ping := time.NewTicker(PingEvery)
 	defer ping.Stop()
@@ -50,12 +55,12 @@ func (r *Registry) ServeStream(w http.ResponseWriter, req *http.Request, machine
 		case call := <-l.Requests():
 			sealed, err := r.Seal(call)
 			if err != nil {
-				r.refuse(call, err)
+				r.refuse(l, call, err)
 				continue
 			}
 			body, err := json.Marshal(sealed)
 			if err != nil {
-				r.refuse(call, err)
+				r.refuse(l, call, err)
 				continue
 			}
 			if !writeFlush(w, rc, "data: "+string(body)+"\n\n") {
@@ -135,16 +140,12 @@ func (r *Registry) ReadAnswer(body io.Reader, machine string) error {
 }
 
 // ReadBeat decodes a sentinel's beat and records it.
-func (r *Registry) ReadBeat(body io.Reader, machine string) error {
+func (r *Registry) ReadBeat(body io.Reader, sentinel string) error {
 	var b Beat
 	if err := json.NewDecoder(body).Decode(&b); err != nil {
 		return fmt.Errorf("reading the beat: %w", err)
 	}
-	r.Beat(machine, b.Version, b.Stats)
-	r.mu.Lock()
-	s := r.state(machine)
-	s.Verifies, s.Capabilities, s.Listed = b.Verifies, b.Capabilities, b.Capabilities != nil
-	r.mu.Unlock()
+	r.beat(sentinel, b, true)
 	return nil
 }
 

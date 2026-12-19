@@ -122,3 +122,45 @@ again for each machine.
 A hub reaches a machine that has no sentinel over SSH, with the keys of the
 computer it runs on. A deployed hub has none of yours, so give every machine
 you want reached through it a sentinel.
+
+## A sentinel per workspace
+
+The machine's sentinel runs as root, so whoever controls it controls every
+account on the machine. A workspace can have a sentinel of its own instead,
+which runs as the workspace's account and nothing else:
+
+```
+devmachine sentinel deploy main --workspace web
+```
+
+It is trusted as `main.web`, with the machine and the workspace in its
+entry, and installed as a system service that runs as the account: a
+systemd unit with `User=` on Linux, a LaunchDaemon with `UserName` on
+macOS. A user service or a LaunchAgent would wait for the account to log
+in, which the account of a server's workspace never does. Its key lives in
+the account's `~/.devmachine-sentinel`.
+
+The hub sends a workspace's requests to that workspace's sentinel when it
+is connected, and everything else (other workspaces, stats, the lock) to
+the machine's sentinel. Each request goes to one sentinel, and only that
+sentinel may answer it or read the input it carries. A workspace sentinel
+refuses a request for any other account; it has no root to give one.
+
+A workspace's sentinel answers for its workspace and nothing else: it
+refuses a request for another workspace or for the machine, whatever the
+hub sends it. The machine's figures come from the machine's sentinel only.
+
+The machine's sentinel stays until you retire it. With only workspace
+sentinels left, the machine still counts as online, but its stats, the
+lock and every workspace without a sentinel of its own are reached over
+SSH again, as on a machine with no sentinel. A workspace whose account is
+root cannot have one: it would be the machine's. To remove a workspace's sentinel, run `sentinel uninstall
+--workspace web` on the machine and `auth rm main.web`.
+
+A machine named like a workspace sentinel (`main.web`) would clash with it,
+and `sentinel deploy` refuses. An older CLI that rewrites `auth.yml` drops
+the sentinel's machine and workspace; the sentinel then answers for a
+machine called `main.web`, which does not exist, so it loses access instead
+of gaining any. A hub from before this release does the same, and the
+sentinel refuses what it sends for `main.web`: upgrade the hubs before you
+deploy a workspace's sentinel.

@@ -87,13 +87,33 @@ type MachineState struct {
 	Listed       bool     `json:"-"`
 }
 
+// Sentinel is who a sentinel is, from the key it signs with: its name, the
+// machine it answers for and, for a sentinel that runs as one workspace's
+// account, that workspace. Never from what the sentinel sends.
+type Sentinel struct {
+	Name      string
+	Machine   string
+	Workspace string
+}
+
 // Link is one sentinel's open stream.
 type Link struct {
-	machine string
-	out     chan Request
-	done    chan struct{}
-	once    sync.Once
+	sentinel Sentinel
+	out      chan Request
+	done     chan struct{}
+	once     sync.Once
+	// What its latest beat said; known again from the first beat of each
+	// connection.
+	verifies     bool
+	capabilities []string
+	listed       bool
+	// lastSeen is its latest beat, or when it attached; stale once it went
+	// silent past OfflineAfter, until it beats again.
+	lastSeen time.Time
+	stale    bool
 }
+
+func (l *Link) live() bool { return !l.stale }
 
 // Requests is what the stream sends to the sentinel.
 func (l *Link) Requests() <-chan Request { return l.out }
@@ -151,8 +171,9 @@ func (r *Registry) Seal(req Request) (Envelope, error) {
 }
 
 type pendingCall struct {
-	machine string
-	answer  chan Response
+	machine  string
+	sentinel string
+	answer   chan Response
 }
 
 // NewRegistry returns an empty registry publishing to broker.
@@ -171,41 +192,84 @@ func NewRegistry(broker *Broker) *Registry {
 // Feed is the session events this hub publishes.
 func (r *Registry) Feed() *Feed { return r.feed }
 
-// Attach opens a link for a machine's sentinel, replacing any older one.
+// Attach opens a link for the sentinel that answers for a whole machine
+// under the machine's own name, as every sentinel did before workspaces had
+// their own.
 func (r *Registry) Attach(machine string) *Link {
-	l := &Link{machine: machine, out: make(chan Request, 16), done: make(chan struct{})}
-	r.mu.Lock()
-	if old := r.links[machine]; old != nil {
-		old.close()
+	return r.AttachSentinel(Sentinel{Name: machine, Machine: machine})
+}
+
+// AttachSentinel opens a link for a sentinel, replacing any older one of the
+// same sentinel.
+func (r *Registry) AttachSentinel(id Sentinel) *Link {
+	if id.Machine == "" {
+		id.Machine = id.Name
 	}
-	r.links[machine] = l
-	s := r.state(machine)
+	l := &Link{sentinel: id, out: make(chan Request, 16), done: make(chan struct{}), lastSeen: r.now()}
+	r.mu.Lock()
+	if old := r.links[id.Name]; old != nil {
+		old.close()
+		r.failPendingOn(id.Name)
+	}
+	r.links[id.Name] = l
+	s := r.state(id.Machine)
 	s.LastSeen = r.now()
-	// What the sentinel can do is known again from its first beat on this
-	// connection: it may have been replaced by an earlier release.
-	s.Verifies, s.Capabilities, s.Listed = false, nil, false
 	changed := r.setOnline(s, true)
 	r.mu.Unlock()
 	if changed {
-		r.publishMachine(machine)
+		r.publishMachine(id.Machine)
 	}
 	return l
 }
 
-// Detach closes a link, unless a newer one already replaced it.
+// Detach closes a link, unless a newer one already replaced it. Its machine
+// goes offline once none of its sentinels is connected.
 func (r *Registry) Detach(l *Link) {
+	id := l.sentinel
 	r.mu.Lock()
 	changed := false
-	if r.links[l.machine] == l {
-		delete(r.links, l.machine)
-		changed = r.setOnline(r.state(l.machine), false)
-		r.failPending(l.machine)
+	if r.links[id.Name] == l {
+		delete(r.links, id.Name)
+		r.failPendingOn(id.Name)
+		if len(r.linksOf(id.Machine)) == 0 {
+			changed = r.setOnline(r.state(id.Machine), false)
+		}
 	}
 	l.close()
 	r.mu.Unlock()
 	if changed {
-		r.publishMachine(l.machine)
+		r.publishMachine(id.Machine)
 	}
+}
+
+// linksOf is every connected sentinel of a machine that is not silent, by
+// name.
+func (r *Registry) linksOf(machine string) []*Link {
+	var out []*Link
+	for _, l := range r.links {
+		if l.sentinel.Machine == machine && l.live() {
+			out = append(out, l)
+		}
+	}
+	sort.Slice(out, func(i, j int) bool { return out[i].sentinel.Name < out[j].sentinel.Name })
+	return out
+}
+
+// choose is the sentinel a request goes to: the workspace's own, else the
+// machine's. A request for no workspace (stats, the lock) goes only to the
+// machine's: a workspace's sentinel runs as its account, never for the
+// machine. Nil when none can take it.
+func (r *Registry) choose(machine, workspace string) *Link {
+	var whole *Link
+	for _, l := range r.linksOf(machine) {
+		switch {
+		case workspace != "" && l.sentinel.Workspace == workspace:
+			return l
+		case l.sentinel.Workspace == "" && whole == nil:
+			whole = l
+		}
+	}
+	return whole
 }
 
 // Call sends a request to a machine's sentinel and waits for its answer.
@@ -219,12 +283,15 @@ func (r *Registry) Call(ctx context.Context, machine string, req Request) (Respo
 	req.Time = r.now().Unix()
 	answer := make(chan Response, 1)
 	r.mu.Lock()
-	l := r.links[machine]
+	l := r.choose(machine, req.Workspace)
 	if l == nil || !r.states[machine].Online {
 		r.mu.Unlock()
+		if l == nil && req.Workspace != "" && r.states[machine] != nil && r.states[machine].Online {
+			return Response{}, fmt.Errorf("%w: none answers for the workspace %s", ErrOffline, req.Workspace)
+		}
 		return Response{}, ErrOffline
 	}
-	r.pending[id] = pendingCall{machine: machine, answer: answer}
+	r.pending[id] = pendingCall{machine: machine, sentinel: l.sentinel.Name, answer: answer}
 	r.mu.Unlock()
 	defer func() {
 		r.mu.Lock()
@@ -251,15 +318,15 @@ func (r *Registry) Call(ctx context.Context, machine string, req Request) (Respo
 }
 
 // Answer hands a sentinel's answer to the call waiting for it. A sentinel can
-// only answer its own machine's requests.
-func (r *Registry) Answer(machine string, resp Response) error {
+// only answer the requests sent to it.
+func (r *Registry) Answer(sentinel string, resp Response) error {
 	r.mu.Lock()
 	call, ok := r.pending[resp.ID]
-	if ok && call.machine == machine {
+	if ok && call.sentinel == sentinel {
 		delete(r.pending, resp.ID)
 	}
 	r.mu.Unlock()
-	if !ok || call.machine != machine {
+	if !ok || call.sentinel != sentinel {
 		return ErrNoCall
 	}
 	call.answer <- resp
@@ -268,26 +335,47 @@ func (r *Registry) Answer(machine string, resp Response) error {
 
 // refuse answers a call the hub could not send, so its caller does not wait
 // for an answer that will never come.
-func (r *Registry) refuse(req Request, err error) {
-	_ = r.Answer(req.Machine, Response{ID: req.ID, OK: false, Kind: "hub-error", Error: err.Error()})
+func (r *Registry) refuse(l *Link, req Request, err error) {
+	_ = r.Answer(l.sentinel.Name, Response{ID: req.ID, OK: false, Kind: "hub-error", Error: err.Error()})
 }
 
 // Beat records that a machine's sentinel is alive, with its latest figures.
-func (r *Registry) Beat(machine, version string, stats json.RawMessage) {
+func (r *Registry) Beat(sentinel, version string, stats json.RawMessage) {
+	r.beat(sentinel, Beat{Version: version, Stats: stats}, false)
+}
+
+// beat records a beat on the sentinel's open link; a sentinel with none is
+// ignored. The machine's figures come from the machine's own sentinel only,
+// since a workspace's sees the machine as its account does. With lists, it
+// also takes what the sentinel says it can do.
+func (r *Registry) beat(sentinel string, b Beat, lists bool) {
 	r.mu.Lock()
+	l := r.links[sentinel]
+	if l == nil {
+		r.mu.Unlock()
+		return
+	}
+	machine := l.sentinel.Machine
+	l.lastSeen, l.stale = r.now(), false
+	if lists {
+		l.verifies, l.capabilities, l.listed = b.Verifies, b.Capabilities, b.Capabilities != nil
+	}
 	s := r.state(machine)
 	s.LastSeen = r.now()
-	s.Version = version
-	if len(stats) > 0 {
-		s.Stats = stats
+	whole := l.sentinel.Workspace == ""
+	if whole {
+		s.Version = b.Version
+		if len(b.Stats) > 0 {
+			s.Stats = b.Stats
+		}
 	}
-	changed := r.links[machine] != nil && r.setOnline(s, true)
+	changed := r.setOnline(s, true)
 	r.mu.Unlock()
 	if changed {
 		r.publishMachine(machine)
 	}
-	if len(stats) > 0 {
-		r.broker.Publish(Event{Type: "stats", Data: map[string]any{"name": machine, "stats": stats}})
+	if whole && len(b.Stats) > 0 {
+		r.broker.Publish(Event{Type: "stats", Data: map[string]any{"name": machine, "stats": b.Stats}})
 	}
 }
 
@@ -306,8 +394,14 @@ func (r *Registry) Close() {
 func (r *Registry) Sweep() {
 	r.mu.Lock()
 	var gone []string
+	for name, l := range r.links {
+		if l.live() && r.now().Sub(l.lastSeen) > OfflineAfter {
+			l.stale = true
+			r.failPendingOn(name)
+		}
+	}
 	for name, s := range r.states {
-		if s.Online && r.now().Sub(s.LastSeen) > OfflineAfter {
+		if s.Online && len(r.linksOf(name)) == 0 {
 			s.Online = false
 			r.failPending(name)
 			gone = append(gone, name)
@@ -319,12 +413,30 @@ func (r *Registry) Sweep() {
 	}
 }
 
-// Online says whether a machine's sentinel can take a request now.
+// Online says whether one of a machine's sentinels can take a request now.
 func (r *Registry) Online(machine string) bool {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	s := r.states[machine]
-	return s != nil && s.Online && r.links[machine] != nil
+	return s != nil && s.Online && len(r.linksOf(machine)) > 0
+}
+
+// Serves says whether a request for the workspace on the machine has a
+// sentinel to go to.
+func (r *Registry) Serves(machine, workspace string) bool {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	s := r.states[machine]
+	return s != nil && s.Online && r.choose(machine, workspace) != nil
+}
+
+// Verifies says whether the sentinel a request for the workspace goes to
+// checks the asking device.
+func (r *Registry) Verifies(machine, workspace string) bool {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	l := r.choose(machine, workspace)
+	return l != nil && l.verifies
 }
 
 // State is what the hub knows about one machine.
@@ -335,7 +447,11 @@ func (r *Registry) State(machine string) (MachineState, bool) {
 	if !ok {
 		return MachineState{Name: machine}, false
 	}
-	return *s, true
+	out := *s
+	if l := r.choose(machine, ""); l != nil {
+		out.Verifies, out.Capabilities, out.Listed = l.verifies, l.capabilities, l.listed
+	}
+	return out, true
 }
 
 // Snapshot is every machine the hub has heard from, by name.
@@ -367,6 +483,16 @@ func (r *Registry) setOnline(s *MachineState, online bool) bool {
 	return true
 }
 
+// failPendingOn wakes every call waiting on a sentinel that just went away.
+func (r *Registry) failPendingOn(sentinel string) {
+	for id, call := range r.pending {
+		if call.sentinel == sentinel {
+			close(call.answer)
+			delete(r.pending, id)
+		}
+	}
+}
+
 // failPending wakes every call waiting on a machine that just went away.
 func (r *Registry) failPending(machine string) {
 	for id, call := range r.pending {
@@ -396,13 +522,18 @@ func newID() (string, error) {
 // so whether name is among them. A sentinel that listed none predates the
 // list: the caller cannot know, and falls back to what it did before.
 func (r *Registry) Capable(machine, name string) (listed, has bool) {
+	return r.CapableFor(machine, "", name)
+}
+
+// CapableFor is Capable for the sentinel a request for the workspace goes to.
+func (r *Registry) CapableFor(machine, workspace, name string) (listed, has bool) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	s, ok := r.states[machine]
-	if !ok || !s.Listed {
+	l := r.choose(machine, workspace)
+	if l == nil || !l.listed {
 		return false, false
 	}
-	return true, slices.Contains(s.Capabilities, name)
+	return true, slices.Contains(l.capabilities, name)
 }
 
 type originKey struct{}

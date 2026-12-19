@@ -15,6 +15,8 @@ import (
 	"time"
 
 	"golang.org/x/crypto/ssh"
+
+	"gopkg.in/yaml.v3"
 )
 
 func newSigner(t *testing.T) ssh.Signer {
@@ -205,5 +207,36 @@ func TestAFrozenAuthFileIsReadButNeverWritten(t *testing.T) {
 	}
 	if _, err := Read(dir); err == nil || !strings.Contains(err.Error(), "update the CLI") {
 		t.Fatalf("a newer format was read: %v", err)
+	}
+}
+
+func TestAWorkspaceSentinelThatLosesItsFieldsStandsForNoMachine(t *testing.T) {
+	d := Device{Name: "main.web", Role: Sentinel, Machine: "main", Workspace: "web"}
+	body, _ := yaml.Marshal(d)
+	var older struct {
+		Name string `yaml:"name"`
+		Role Role   `yaml:"role"`
+	}
+	_ = yaml.Unmarshal(body, &older)
+	rewritten, _ := yaml.Marshal(older)
+	var after Device
+	_ = yaml.Unmarshal(rewritten, &after)
+	if after.MachineName() != "main.web" || after.Workspace != "" {
+		t.Fatalf("after an older CLI rewrote it: machine %q, workspace %q", after.MachineName(), after.Workspace)
+	}
+	var f File
+	if err := f.Add(Device{Name: "main", Role: Sentinel, Machine: "main", Workspace: "web", Key: d.Key}); err == nil {
+		t.Fatal("a workspace sentinel named like its machine was taken")
+	}
+}
+
+func TestOneSentinelPerWorkspace(t *testing.T) {
+	var f File
+	a, b := line(newSigner(t)), line(newSigner(t))
+	if err := f.Add(Device{Name: "main.web", Role: Sentinel, Machine: "main", Workspace: "web", Key: a}); err != nil {
+		t.Fatal(err)
+	}
+	if err := f.Add(Device{Name: "other", Role: Sentinel, Machine: "main", Workspace: "web", Key: b}); err == nil {
+		t.Fatal("a second sentinel for web on main was taken")
 	}
 }

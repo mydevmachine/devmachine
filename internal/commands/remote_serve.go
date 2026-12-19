@@ -178,11 +178,11 @@ func (b serveBackend) Stats(ctx context.Context, machine string) (any, error) {
 	if b.via.gate {
 		return nil, fmt.Errorf("%w: stats are not read through the gate", serve.ErrUnavailable)
 	}
-	if b.via.verifying(m) {
+	if b.via.verifying(m, "") {
 		var snapshot json.RawMessage
 		return snapshot, b.via.call(ctx, m, hub.Request{Op: sentinel.OpStats}, &snapshot)
 	}
-	if c, ok := b.via.sentinelFor(m, ""); ok {
+	if c, ok := b.via.sentinelFor(m, nil); ok {
 		return stats.Collect(ctx, c)
 	}
 	client, _, err := dial(ctx, b.via.machine(m), "")
@@ -232,7 +232,7 @@ func (b serveBackend) change(ctx context.Context, limit time.Duration, workspace
 	if err != nil {
 		return true, fmt.Errorf("%w: %w", serve.ErrUnknown, err)
 	}
-	if !b.via.verifying(m) {
+	if !b.via.verifying(m, workspace) {
 		return false, nil
 	}
 	want, err := sentinel.Expected(origin)
@@ -242,7 +242,7 @@ func (b serveBackend) change(ctx context.Context, limit time.Duration, workspace
 	ctx, cancel := context.WithTimeout(ctx, limit)
 	defer cancel()
 	if input != nil {
-		id, withdraw, err := b.via.sentinels.Offer(m.Name, input.Body)
+		id, withdraw, err := b.via.sentinels.OfferFor(m.Name, workspace, input.Body)
 		if err != nil {
 			return true, err
 		}
@@ -273,7 +273,7 @@ func (b serveBackend) Send(ctx context.Context, workspace, session, text string,
 }
 
 func (b serveBackend) Screen(ctx context.Context, workspace, session string, lines int) (string, error) {
-	if m, w, err := b.machineFor(workspace); err == nil && b.via.verifying(m) {
+	if m, w, err := b.machineFor(workspace); err == nil && b.via.verifying(m, workspace) {
 		var out struct {
 			Screen string `json:"screen"`
 		}

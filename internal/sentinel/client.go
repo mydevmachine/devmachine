@@ -58,8 +58,17 @@ func oldSentinel(machine, detail string) error {
 type Client struct {
 	Hub     Caller
 	Machine string
-	// User is the account to run as; empty is the sentinel's own.
-	User string
+	// Workspace and User are the workspace the command is for and its
+	// account; empty runs as the sentinel's own account. The hub sends a
+	// workspace's request to that workspace's sentinel when it has one.
+	Workspace string
+	User      string
+}
+
+// workspaceCaller is a hub that can tell the sentinels of one machine apart.
+type workspaceCaller interface {
+	OfferFor(machine, workspace string, body io.Reader) (string, func(), error)
+	CapableFor(machine, workspace, name string) (listed, has bool)
 }
 
 var _ remote.Client = Client{}
@@ -81,12 +90,25 @@ func (c Client) RunInput(ctx context.Context, command string, stdin io.Reader) (
 		if len(head) <= InlineInput && utf8.Valid(head) {
 			a["stdin"] = string(head)
 		} else {
-			if cc, ok := c.Hub.(Capable); ok {
-				if listed, has := cc.Capable(c.Machine, CapRunInput); listed && !has {
+			body := io.MultiReader(bytes.NewReader(head), stdin)
+			var (
+				id       string
+				withdraw func()
+				err      error
+			)
+			if wc, ok := c.Hub.(workspaceCaller); ok {
+				if listed, has := wc.CapableFor(c.Machine, c.Workspace, CapRunInput); listed && !has {
 					return "", oldSentinel(c.Machine, "it does not list "+CapRunInput)
 				}
+				id, withdraw, err = wc.OfferFor(c.Machine, c.Workspace, body)
+			} else {
+				if cc, ok := c.Hub.(Capable); ok {
+					if listed, has := cc.Capable(c.Machine, CapRunInput); listed && !has {
+						return "", oldSentinel(c.Machine, "it does not list "+CapRunInput)
+					}
+				}
+				id, withdraw, err = c.Hub.Offer(c.Machine, body)
 			}
-			id, withdraw, err := c.Hub.Offer(c.Machine, io.MultiReader(bytes.NewReader(head), stdin))
 			if err != nil {
 				return "", err
 			}
@@ -94,7 +116,7 @@ func (c Client) RunInput(ctx context.Context, command string, stdin io.Reader) (
 			op, a["input"] = OpRunInput, id
 		}
 	}
-	resp, err := c.Hub.Call(ctx, c.Machine, hub.Request{Op: op, User: c.User, Args: a})
+	resp, err := c.Hub.Call(ctx, c.Machine, hub.Request{Op: op, Workspace: c.Workspace, User: c.User, Args: a})
 	if err != nil {
 		return "", err
 	}

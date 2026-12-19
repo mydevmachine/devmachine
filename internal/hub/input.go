@@ -14,8 +14,8 @@ var errWithdrawn = errors.New("the request that held this input has finished")
 // such as a file on its way into a workspace: too long for a stream line,
 // so the sentinel fetches it beside the request that names it.
 type input struct {
-	machine string
-	body    *guarded
+	sentinel string
+	body     *guarded
 }
 
 // guarded is a body that stops being read once withdrawn. Withdrawing waits
@@ -45,13 +45,24 @@ func (g *guarded) stop() {
 // names it by. withdraw drops it, read or not, and ends any read still under
 // way; call it before the request that owns body ends.
 func (r *Registry) Offer(machine string, body io.Reader) (id string, withdraw func(), err error) {
+	return r.OfferFor(machine, "", body)
+}
+
+// OfferFor is Offer for the sentinel a request for the workspace goes to:
+// no other sentinel of the machine, another workspace's least of all, can
+// take it.
+func (r *Registry) OfferFor(machine, workspace string, body io.Reader) (id string, withdraw func(), err error) {
 	id, err = newID()
 	if err != nil {
 		return "", nil, err
 	}
 	g := &guarded{r: body}
 	r.mu.Lock()
-	r.inputs[id] = input{machine: machine, body: g}
+	target := machine
+	if l := r.choose(machine, workspace); l != nil {
+		target = l.sentinel.Name
+	}
+	r.inputs[id] = input{sentinel: target, body: g}
 	r.mu.Unlock()
 	return id, func() {
 		r.mu.Lock()
@@ -62,12 +73,12 @@ func (r *Registry) Offer(machine string, body io.Reader) (id string, withdraw fu
 }
 
 // TakeInput hands over what was offered under id, once, and only to the
-// sentinel of the machine it was offered for.
-func (r *Registry) TakeInput(machine, id string) (io.Reader, bool) {
+// sentinel it was offered for.
+func (r *Registry) TakeInput(sentinel, id string) (io.Reader, bool) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	in, ok := r.inputs[id]
-	if !ok || in.machine != machine {
+	if !ok || in.sentinel != sentinel {
 		return nil, false
 	}
 	delete(r.inputs, id)

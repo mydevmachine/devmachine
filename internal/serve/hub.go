@@ -28,7 +28,7 @@ func streaming(path string) bool {
 func mountHub(mux *http.ServeMux, reg *hub.Registry, refresh func(context.Context, []string)) {
 	mux.HandleFunc("GET "+streamPath, func(w http.ResponseWriter, r *http.Request) {
 		d, _ := caller(r)
-		reg.ServeStream(w, r, d.Name)
+		reg.ServeSentinel(w, r, hub.Sentinel{Name: d.Name, Machine: d.MachineName(), Workspace: d.Workspace})
 	})
 	mux.HandleFunc("POST "+sentinelPrefix+"answer", func(w http.ResponseWriter, r *http.Request) {
 		d, _ := caller(r)

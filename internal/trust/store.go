@@ -212,7 +212,7 @@ func (s *Store) AuthFile() (auth.File, error) {
 func (s State) AuthFile() auth.File {
 	f := auth.File{Format: 1}
 	for _, d := range s.Devices {
-		f.Devices = append(f.Devices, auth.Device{Name: d.Name, Role: d.Role, Key: d.Key})
+		f.Devices = append(f.Devices, auth.Device{Name: d.Name, Role: d.Role, Key: d.Key, Machine: d.Machine, Workspace: d.Workspace})
 	}
 	return f
 }
