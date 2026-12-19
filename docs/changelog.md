@@ -12,6 +12,9 @@ To get the latest version, see [Upgrade](upgrade.md).
 
 ### Added
 
+- **The design for sentinels that verify the device**, for review: [Sentinels
+  verify the device](how-it-works/sentinels-verify-the-device.md). Nothing of
+  it is in a release.
 - **The trust registry's design**, for review: [The trust
   registry](how-it-works/the-trust-registry.md) describes how trust moves out
   of git into a signed, append-only log the hubs keep. Nothing of it is in a
