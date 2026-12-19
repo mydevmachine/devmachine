@@ -25,7 +25,7 @@ func TestInstallScriptsRunTheSentinelAgainstEveryHub(t *testing.T) {
 	key, _ := device.PublicKey(t.TempDir())
 	other, _ := device.PublicKey(t.TempDir())
 	two := []hubTarget{{URL: "http://100.64.0.1:7533", Key: key}, {URL: "http://100.64.0.2:7533", Key: other}}
-	linux, err := installScript("linux", two)
+	linux, err := installScript("linux", two, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -36,7 +36,7 @@ func TestInstallScriptsRunTheSentinelAgainstEveryHub(t *testing.T) {
 			t.Fatalf("the Linux script lacks %q:\n%s", want, linux)
 		}
 	}
-	mac, err := installScript("darwin", []hubTarget{{URL: "https://hub.example.com", Key: key}})
+	mac, err := installScript("darwin", []hubTarget{{URL: "https://hub.example.com", Key: key}}, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -52,17 +52,17 @@ func TestInstallScriptsRunTheSentinelAgainstEveryHub(t *testing.T) {
 		"http://hub.example.com/?a=b",
 		"http://hub\".example.com",
 	} {
-		if _, err := installScript("linux", []hubTarget{{URL: bad, Key: key}}); err == nil {
+		if _, err := installScript("linux", []hubTarget{{URL: bad, Key: key}}, nil); err == nil {
 			t.Fatalf("%q was accepted", bad)
 		}
 	}
-	if _, err := installScript("linux", []hubTarget{{URL: "http://100.64.0.1:7433", Key: "not a key"}}); err == nil {
+	if _, err := installScript("linux", []hubTarget{{URL: "http://100.64.0.1:7433", Key: "not a key"}}, nil); err == nil {
 		t.Fatal("a hub key that is not a key was accepted")
 	}
-	if _, err := installScript("linux", nil); err == nil {
+	if _, err := installScript("linux", nil, nil); err == nil {
 		t.Fatal("no hub was accepted")
 	}
-	if _, err := installScript("windows", two); err == nil {
+	if _, err := installScript("windows", two, nil); err == nil {
 		t.Fatal("an unsupported system was accepted")
 	}
 }

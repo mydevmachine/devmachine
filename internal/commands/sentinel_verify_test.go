@@ -1,0 +1,268 @@
+package commands
+
+import (
+	"bytes"
+	"context"
+	"crypto/ed25519"
+	"crypto/rand"
+	"crypto/sha256"
+	"encoding/hex"
+	"encoding/json"
+	"net/http"
+	"net/http/httptest"
+	"os"
+	"os/user"
+	"path/filepath"
+	"strings"
+	"testing"
+	"time"
+
+	"golang.org/x/crypto/ssh"
+
+	"github.com/mydevmachine/devmachine/internal/auth"
+	"github.com/mydevmachine/devmachine/internal/config"
+	"github.com/mydevmachine/devmachine/internal/device"
+	"github.com/mydevmachine/devmachine/internal/hub"
+	"github.com/mydevmachine/devmachine/internal/remote"
+	"github.com/mydevmachine/devmachine/internal/sentinel"
+	"github.com/mydevmachine/devmachine/internal/serve"
+	"github.com/mydevmachine/devmachine/internal/sessions"
+	"github.com/mydevmachine/devmachine/internal/trust"
+	"github.com/mydevmachine/devmachine/internal/upload"
+)
+
+func newSigner(t *testing.T) ssh.Signer {
+	t.Helper()
+	_, private, _ := ed25519.GenerateKey(rand.Reader)
+	s, err := ssh.NewSignerFromKey(private)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return s
+}
+
+// verifiedWorld is a hub and the sentinel of machine main, which checks the
+// asking device against the registry; alice is its principal.
+type verifiedWorld struct {
+	alice ssh.Signer
+	hub   *httptest.Server
+	reg   *hub.Registry
+}
+
+func newVerifiedWorld(t *testing.T, until time.Time) *verifiedWorld {
+	t.Helper()
+	me, err := user.Current()
+	if err != nil {
+		t.Fatal(err)
+	}
+	alice, sentinelKey, hubKey := newSigner(t), newSigner(t), newSigner(t)
+	_, recovery, _ := ed25519.GenerateKey(rand.Reader)
+	recoverySigner, _ := ssh.NewSignerFromKey(recovery)
+	at := time.Now().Add(-time.Minute)
+	g, anchor, err := trust.Genesis(trust.Device{Name: "alice", Role: auth.Principal, Key: trust.PublicLine(alice.PublicKey())}, alice, recoverySigner, at)
+	if err != nil {
+		t.Fatal(err)
+	}
+	store, err := trust.Open(t.TempDir(), anchor)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := store.Append(g); err != nil {
+		t.Fatal(err)
+	}
+	state, _ := store.State()
+	add, err := state.Write(trust.OpAdd, &trust.Device{Name: "main", Role: auth.Sentinel, Machine: "main", Key: trust.PublicLine(sentinelKey.PublicKey())}, "", alice, at)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := store.Append(add); err != nil {
+		t.Fatal(err)
+	}
+
+	cfg := t.TempDir()
+	writeCommandFile(t, filepath.Join(cfg, "config.yml"), "machines:\n  - name: main\n    hosts: [203.0.113.10]\n"+
+		"workspaces:\n  - name: web\n    machine: main\n    user: "+me.Username+"\n")
+	reg := hub.NewRegistry(hub.NewBroker())
+	reg.SetSigner(hubKey)
+	srv := httptest.NewServer(serve.Handler(serveBackend{opts: &options{configDir: cfg}, via: reach{sentinels: reg}}, serve.Options{
+		Clients: func() ([]serve.Client, error) { return nil, nil },
+		Devices: store.AuthFile,
+		Hub:     reg,
+		Trust:   &serve.TrustOptions{Store: store, Readers: func() []ssh.PublicKey { return nil }},
+		Version: "0.25.99",
+	}))
+	t.Cleanup(srv.Close)
+	t.Cleanup(reg.Close)
+
+	check := sentinelVerify{Anchor: anchor, Accounts: []string{"web=" + me.Username}}
+	if !until.IsZero() {
+		check.Until = until.Format(time.RFC3339)
+	}
+	v, copyOf, err := check.verifier(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	t.Cleanup(cancel)
+	if err := adoptFrom(ctx, copyOf, srv.URL, sentinelKey); err != nil {
+		t.Fatalf("the sentinel could not read the registry: %v", err)
+	}
+	ops := sentinel.Ops{Local: remote.Local(), Current: me.Username, Lock: sentinel.NewLock(t.TempDir()), Verify: v}
+	go func() {
+		_ = sentinel.Run(ctx, sentinel.Options{
+			Hub: srv.URL, Signer: sentinelKey, HubKey: hubKey.PublicKey(), Machine: "main",
+			Version: "0.25.99", Handle: ops.Handle, Log: &bytes.Buffer{}, Verifies: verifies(copyOf),
+		})
+	}()
+	deadline := time.Now().Add(10 * time.Second)
+	for {
+		if s, ok := reg.State("main"); ok && s.Verifies && reg.Online("main") {
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatal("the sentinel never said it verifies")
+		}
+		time.Sleep(20 * time.Millisecond)
+	}
+	return &verifiedWorld{alice: alice, hub: srv, reg: reg}
+}
+
+func (w *verifiedWorld) post(t *testing.T, path, body string) (int, string) {
+	t.Helper()
+	req, _ := http.NewRequest(http.MethodPost, w.hub.URL+path, strings.NewReader(body))
+	req.Header.Set("Content-Type", "application/json")
+	if err := auth.Sign(req, w.alice, []byte(body), time.Now()); err != nil {
+		t.Fatal(err)
+	}
+	resp, err := http.DefaultClient.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer resp.Body.Close()
+	var buf bytes.Buffer
+	_, _ = buf.ReadFrom(resp.Body)
+	return resp.StatusCode, buf.String()
+}
+
+func TestAPrincipalsCommandRunsThroughASentinelThatChecksIt(t *testing.T) {
+	w := newVerifiedWorld(t, time.Time{})
+	code, body := w.post(t, "/v1/workspaces/web/run", `{"command":"echo checked-by-the-sentinel"}`)
+	if code != http.StatusOK || !strings.Contains(body, "checked-by-the-sentinel") {
+		t.Fatalf("%d %s", code, body)
+	}
+	var r sessions.ExecResult
+	_ = json.Unmarshal([]byte(body), &r)
+	if r.ExitCode != 0 {
+		t.Fatalf("exit %d: %s", r.ExitCode, body)
+	}
+}
+
+func TestAHubCannotRunAChangeOfItsOwn(t *testing.T) {
+	w := newVerifiedWorld(t, time.Time{})
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	resp, err := w.reg.Call(ctx, "main", hub.Request{Op: sentinel.OpExec, User: "root", Args: map[string]any{"command": "id"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if resp.OK || resp.Kind != sentinel.KindForbidden {
+		t.Fatalf("the hub's own exec ran: %+v", resp)
+	}
+}
+
+func TestTheHubsOwnCommandsStopOnTheCutOverDate(t *testing.T) {
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	before := newVerifiedWorld(t, time.Now().Add(time.Hour))
+	resp, err := before.reg.Call(ctx, "main", hub.Request{Op: sentinel.OpRun, Args: map[string]any{"command": "true"}})
+	if err != nil || !resp.OK {
+		t.Fatalf("run before the date: %v %+v", err, resp)
+	}
+	after := newVerifiedWorld(t, time.Now().Add(-time.Hour))
+	resp, err = after.reg.Call(ctx, "main", hub.Request{Op: sentinel.OpRun, Args: map[string]any{"command": "true"}})
+	if err != nil || resp.OK || resp.Kind != sentinel.KindForbidden {
+		t.Fatalf("run after the date: %v %+v", err, resp)
+	}
+	code, body := after.post(t, "/v1/workspaces/web/run", `{"command":"echo still-works"}`)
+	if code != http.StatusOK || !strings.Contains(body, "still-works") {
+		t.Fatalf("a principal's command after the date: %d %s", code, body)
+	}
+}
+
+func TestAPrincipalsFileIsKeptByASentinelThatChecksItsHash(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	w := newVerifiedWorld(t, time.Time{})
+	body := "notes for the build\n"
+	sum := sha256.Sum256([]byte(body))
+	req, _ := http.NewRequest(http.MethodPost, w.hub.URL+"/v1/workspaces/web/files?name=notes.txt", strings.NewReader(body))
+	if err := auth.Sign(req, w.alice, []byte(body), time.Now()); err != nil {
+		t.Fatal(err)
+	}
+	req.Header.Set(auth.BodyHashHeader, hex.EncodeToString(sum[:]))
+	resp, err := http.DefaultClient.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer resp.Body.Close()
+	var saved struct {
+		Path string `json:"path"`
+	}
+	_ = json.NewDecoder(resp.Body).Decode(&saved)
+	if resp.StatusCode != http.StatusCreated || saved.Path == "" {
+		t.Fatalf("%d %+v", resp.StatusCode, saved)
+	}
+	got, err := os.ReadFile(filepath.Join(home, strings.TrimPrefix(saved.Path, "~/")))
+	if err != nil {
+		matches, _ := filepath.Glob(filepath.Join(home, upload.DefaultDir, "*"))
+		if len(matches) != 1 {
+			t.Fatalf("the file is not in the uploads folder: %v (%s)", err, saved.Path)
+		}
+		got, _ = os.ReadFile(matches[0])
+	}
+	if string(got) != body {
+		t.Fatalf("kept %q", got)
+	}
+}
+
+func TestTheSentinelServiceCarriesTheCheckOnlyFromADeviceWithAnAnchor(t *testing.T) {
+	state := t.TempDir()
+	t.Setenv(device.EnvVar, state)
+	cfg := config.Config{
+		Machines:   []config.Machine{{Name: "main"}, {Name: "lab"}},
+		Workspaces: []config.Workspace{{Name: "web", Machine: "main"}, {Name: "api", Machine: "main", User: "svc"}, {Name: "toy", Machine: "lab"}},
+	}
+	check, err := deployCheck(cfg, "main", "")
+	if err != nil || check.on() || check.args() != nil {
+		t.Fatalf("a device with no anchor turned the check on: %+v %v", check, err)
+	}
+	if _, err := deployCheck(cfg, "main", "2027-02-01T00:00:00Z"); err == nil {
+		t.Fatal("a cut-over date was taken without a registry")
+	}
+	anchor := strings.Repeat("ab", 32)
+	writeCommandFile(t, filepath.Join(state, anchorFileName), anchor+"\n")
+	check, err = deployCheck(cfg, "main", "2027-02-01T00:00:00Z")
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := []string{"--trust-anchor", anchor, "--account", "api=svc", "--account", "web=web", "--hub-commands-until", "2027-02-01T00:00:00Z"}
+	if strings.Join(check.args(), " ") != strings.Join(want, " ") {
+		t.Fatalf("args %v", check.args())
+	}
+	key := trust.PublicLine(newSigner(t).PublicKey())
+	targets := []hubTarget{{URL: "http://100.64.0.1:7533", Key: key}}
+	unit, err := installScript("linux", targets, check.args())
+	if err != nil || !strings.Contains(unit, "--trust-anchor "+anchor+" --account api=svc") {
+		t.Fatalf("unit: %v\n%s", err, unit)
+	}
+	plist, err := installScript("darwin", targets, check.args())
+	if err != nil || !strings.Contains(plist, "<string>--account</string><string>web=web</string>") {
+		t.Fatalf("plist: %v\n%s", err, plist)
+	}
+	if _, err := installScript("linux", targets, []string{"--account", "web=web; rm -rf /"}); err == nil {
+		t.Fatal("an argument with a space went into the unit")
+	}
+	if _, err := (sentinelVerify{Anchor: anchor, Accounts: []string{"web=../root"}}).parse(); err == nil {
+		t.Fatal("an account that is not a name was taken")
+	}
+}

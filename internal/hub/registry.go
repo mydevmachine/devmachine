@@ -79,6 +79,7 @@ type MachineState struct {
 	LastSeen time.Time       `json:"last_seen,omitzero"`
 	Version  string          `json:"version,omitempty"`
 	Stats    json.RawMessage `json:"stats,omitempty"`
+	Verifies bool            `json:"verifies,omitempty"`
 }
 
 // Link is one sentinel's open stream.
@@ -376,4 +377,18 @@ func newID() (string, error) {
 		return "", fmt.Errorf("making a request id: %w", err)
 	}
 	return hex.EncodeToString(b), nil
+}
+
+type originKey struct{}
+
+// WithOrigin carries what the asking device signed down to the sentinel
+// call made on its behalf.
+func WithOrigin(ctx context.Context, o Origin) context.Context {
+	return context.WithValue(ctx, originKey{}, o)
+}
+
+// OriginFrom is the origin WithOrigin put in ctx.
+func OriginFrom(ctx context.Context) (Origin, bool) {
+	o, ok := ctx.Value(originKey{}).(Origin)
+	return o, ok
 }

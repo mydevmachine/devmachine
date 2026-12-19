@@ -16,6 +16,9 @@ var PingEvery = BeatEvery
 type Beat struct {
 	Version string          `json:"version"`
 	Stats   json.RawMessage `json:"stats,omitempty"`
+	// Verifies says the sentinel checks the asking device's signature, so
+	// the hub sends it typed operations with their origin.
+	Verifies bool `json:"verifies,omitempty"`
 }
 
 // ServeStream holds a sentinel's stream open and writes each request to it,
@@ -110,6 +113,9 @@ func (r *Registry) ReadBeat(body io.Reader, machine string) error {
 		return fmt.Errorf("reading the beat: %w", err)
 	}
 	r.Beat(machine, b.Version, b.Stats)
+	r.mu.Lock()
+	r.state(machine).Verifies = b.Verifies
+	r.mu.Unlock()
 	return nil
 }
 

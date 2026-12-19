@@ -2,8 +2,10 @@ package commands
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/mydevmachine/devmachine/internal/hub"
 	"net"
 	"os"
 	"strings"
@@ -176,6 +178,10 @@ func (b serveBackend) Stats(ctx context.Context, machine string) (any, error) {
 	if b.via.gate {
 		return nil, fmt.Errorf("%w: stats are not read through the gate", serve.ErrUnavailable)
 	}
+	if b.via.verifying(m) {
+		var snapshot json.RawMessage
+		return snapshot, b.via.call(ctx, m, hub.Request{Op: sentinel.OpStats}, &snapshot)
+	}
 	if c, ok := b.via.sentinelFor(m, ""); ok {
 		return stats.Collect(ctx, c)
 	}
@@ -185,6 +191,14 @@ func (b serveBackend) Stats(ctx context.Context, machine string) (any, error) {
 	}
 	defer client.Close()
 	return stats.Collect(ctx, client)
+}
+
+func (b serveBackend) machineFor(workspace string) (config.Machine, config.Workspace, error) {
+	cfg, _, err := b.config()
+	if err != nil {
+		return config.Machine{}, config.Workspace{}, err
+	}
+	return cfg.MachineFor(workspace)
 }
 
 func (b serveBackend) inWorkspace(ctx context.Context, workspace string, do func(context.Context, remote.Client) error) error {
@@ -202,19 +216,73 @@ func (b serveBackend) inWorkspaceFor(ctx context.Context, limit time.Duration, w
 	return inWorkspaceFor(ctx, limit, cfg, b.via, workspace, do)
 }
 
+// change sends a change to a sentinel that checks the asking device: the
+// typed operation the device's own request means, with that request beside
+// it. It reports false when the machine is reached the earlier way.
+func (b serveBackend) change(ctx context.Context, limit time.Duration, workspace string, input *sessions.File, out any) (bool, error) {
+	origin, ok := hub.OriginFrom(ctx)
+	if !ok {
+		return false, nil
+	}
+	cfg, _, err := b.config()
+	if err != nil {
+		return true, err
+	}
+	m, w, err := cfg.MachineFor(workspace)
+	if err != nil {
+		return true, fmt.Errorf("%w: %w", serve.ErrUnknown, err)
+	}
+	if !b.via.verifying(m) {
+		return false, nil
+	}
+	want, err := sentinel.Expected(origin)
+	if err != nil || want.Workspace != workspace {
+		return true, fmt.Errorf("%w: the request does not name a change for %s", serve.ErrForbidden, workspace)
+	}
+	ctx, cancel := context.WithTimeout(ctx, limit)
+	defer cancel()
+	if input != nil {
+		id, withdraw, err := b.via.sentinels.Offer(m.Name, input.Body)
+		if err != nil {
+			return true, err
+		}
+		defer withdraw()
+		want.Args["input"], want.Args["size"] = id, input.Size
+	}
+	return true, b.via.call(ctx, m, hub.Request{
+		Op: want.Op, Workspace: workspace, User: w.LinuxUser(), Args: want.Args, Origin: &origin,
+	}, out)
+}
+
 func (b serveBackend) CreateSession(ctx context.Context, workspace string, r sessions.CreateRequest) error {
+	if done, err := b.change(ctx, sessionsTimeout, workspace, nil, nil); done {
+		return err
+	}
 	return b.inWorkspace(ctx, workspace, func(ctx context.Context, c remote.Client) error {
 		return sessions.Create(ctx, c, r)
 	})
 }
 
 func (b serveBackend) Send(ctx context.Context, workspace, session, text string, submit bool) error {
+	if done, err := b.change(ctx, sessionsTimeout, workspace, nil, nil); done {
+		return err
+	}
 	return b.inWorkspace(ctx, workspace, func(ctx context.Context, c remote.Client) error {
 		return sessions.Send(ctx, c, session, text, submit)
 	})
 }
 
 func (b serveBackend) Screen(ctx context.Context, workspace, session string, lines int) (string, error) {
+	if m, w, err := b.machineFor(workspace); err == nil && b.via.verifying(m) {
+		var out struct {
+			Screen string `json:"screen"`
+		}
+		ctx, cancel := context.WithTimeout(ctx, sessionsTimeout)
+		defer cancel()
+		err := b.via.call(ctx, m, hub.Request{Op: sentinel.OpSessionsScreen, Workspace: workspace, User: w.LinuxUser(),
+			Args: map[string]any{"name": session, "lines": lines}}, &out)
+		return out.Screen, err
+	}
 	var screen string
 	err := b.inWorkspace(ctx, workspace, func(ctx context.Context, c remote.Client) error {
 		var err error
@@ -225,12 +293,18 @@ func (b serveBackend) Screen(ctx context.Context, workspace, session string, lin
 }
 
 func (b serveBackend) Kill(ctx context.Context, workspace, session string) error {
+	if done, err := b.change(ctx, sessionsTimeout, workspace, nil, nil); done {
+		return err
+	}
 	return b.inWorkspace(ctx, workspace, func(ctx context.Context, c remote.Client) error {
 		return sessions.Kill(ctx, c, session)
 	})
 }
 
 func (b serveBackend) Keys(ctx context.Context, workspace, session string, keys []string) error {
+	if done, err := b.change(ctx, sessionsTimeout, workspace, nil, nil); done {
+		return err
+	}
 	return b.inWorkspace(ctx, workspace, func(ctx context.Context, c remote.Client) error {
 		return sessions.Keys(ctx, c, session, keys)
 	})
@@ -238,6 +312,9 @@ func (b serveBackend) Keys(ctx context.Context, workspace, session string, keys 
 
 func (b serveBackend) Exec(ctx context.Context, workspace, command string) (sessions.ExecResult, error) {
 	var result sessions.ExecResult
+	if done, err := b.change(ctx, serve.MaxRunSeconds*time.Second, workspace, nil, &result); done {
+		return result, err
+	}
 	err := b.inWorkspace(ctx, workspace, func(ctx context.Context, c remote.Client) error {
 		var err error
 		result, err = sessions.Exec(ctx, c, command)
@@ -247,6 +324,12 @@ func (b serveBackend) Exec(ctx context.Context, workspace, command string) (sess
 }
 
 func (b serveBackend) SaveFile(ctx context.Context, workspace string, f sessions.File) (string, error) {
+	var saved struct {
+		Path string `json:"path"`
+	}
+	if done, err := b.change(ctx, serve.FileTimeout, workspace, &f, &saved); done {
+		return saved.Path, err
+	}
 	var path string
 	err := b.inWorkspaceFor(ctx, serve.FileTimeout, workspace, func(ctx context.Context, c remote.Client) error {
 		var err error

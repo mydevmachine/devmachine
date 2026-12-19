@@ -4,6 +4,8 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"github.com/mydevmachine/devmachine/internal/hub"
+	"github.com/mydevmachine/devmachine/internal/sentinel"
 	"io"
 	"path"
 	"strings"
@@ -170,6 +172,16 @@ func collectWorkspaceSessions(ctx context.Context, cfg config.Config, via reach,
 	}
 	ctx, cancel := context.WithTimeout(ctx, sessionsTimeout)
 	defer cancel()
+	if via.verifying(m) {
+		var found []sessions.Session
+		if err := via.call(ctx, m, hub.Request{Op: sentinel.OpSessionsList, Workspace: w.Name, User: w.LinuxUser()}, &found); err != nil {
+			return fail(err)
+		}
+		if found != nil {
+			result.Sessions = found
+		}
+		return result
+	}
 	if c, ok := via.sentinelFor(m, w.LinuxUser()); ok {
 		found, err := sessions.Collect(ctx, c)
 		if err != nil {
