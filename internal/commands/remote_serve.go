@@ -185,6 +185,13 @@ func (b serveBackend) Stats(ctx context.Context, machine string) (any, error) {
 	if c, ok := b.via.sentinelFor(m, nil); ok {
 		return stats.Collect(ctx, c)
 	}
+	// A machine served by its workspaces' sentinels alone has no sentinel to
+	// ask: its figures are those their latest beat carried.
+	if b.via.sentinels != nil && b.via.sentinels.Online(m.Name) {
+		if s, ok := b.via.sentinels.State(m.Name); ok && len(s.Stats) > 0 && now().Sub(s.LastSeen) <= hub.OfflineAfter {
+			return s.Stats, nil
+		}
+	}
 	client, _, err := dial(ctx, b.via.machine(m), "")
 	if err != nil {
 		return nil, err

@@ -160,6 +160,9 @@ func withSentinels(rows any, reg *hub.Registry) (any, error) {
 			if state.Listed {
 				m["sentinel_capabilities"] = state.Capabilities
 			}
+			if names := reg.Sentinels(name); len(names) > 0 {
+				m["sentinels"] = names
+			}
 		}
 	}
 	return list, nil

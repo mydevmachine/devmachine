@@ -369,7 +369,8 @@ and reads a board's `problems` the way `widgets validate` reports them.
   for it), `online`, `last_seen`, `sentinel_version` and
   `sentinel_capabilities`: what the sentinel can do beyond what every
   sentinel does (`run.input`, `files.save`), absent when it predates the
-  list.
+  list; `sentinels`: the names of the machine's sentinels connected to this
+  hub, `<machine>.<workspace>` for a workspace's own.
 - **`/v1/sentinel/*`**, the sentinels' own channel, which answers no other
   key and no token.
 

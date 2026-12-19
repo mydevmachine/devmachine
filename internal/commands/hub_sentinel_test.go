@@ -2,6 +2,7 @@ package commands
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -13,6 +14,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/mydevmachine/devmachine/internal/auth"
 	"github.com/mydevmachine/devmachine/internal/config"
@@ -362,5 +364,39 @@ func TestHubGetAsksTheNextHubWhenOneIsDown(t *testing.T) {
 	out, err := execute(t, "--config", dir, "hub", "get", "/v1/health")
 	if err != nil || !strings.Contains(out, "second") {
 		t.Fatalf("hub get = %q, %v; want the second hub's answer", out, err)
+	}
+}
+
+func TestMachinesListTheirConnectedSentinels(t *testing.T) {
+	reg := hub.NewRegistry(hub.NewBroker())
+	reg.AttachSentinel(hub.Sentinel{Name: "main.web", Machine: "main", Workspace: "web"})
+	reg.AttachSentinel(hub.Sentinel{Name: "main", Machine: "main"})
+	rows, _ := withSentinels([]map[string]any{{"name": "main"}, {"name": "other"}}, reg)
+	list := rows.([]map[string]any)
+	if fmt.Sprint(list[0]["sentinels"]) != "[main main.web]" {
+		t.Fatalf("main = %v", list[0])
+	}
+	if _, ok := list[1]["sentinels"]; ok {
+		t.Fatalf("a machine with no sentinel listed some: %v", list[1])
+	}
+}
+
+func TestRetiringWaitsForEveryHubToSeeTheWorkspacesSentinels(t *testing.T) {
+	t.Setenv(device.EnvVar, t.TempDir())
+	listed := `["main.web"]`
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		_, _ = w.Write([]byte(`{"machines":[{"name":"main","sentinels":` + listed + `}]}`))
+	}))
+	defer srv.Close()
+	old := sentinelsWait
+	sentinelsWait = 500 * time.Millisecond
+	defer func() { sentinelsWait = old }()
+	err := waitForSentinels(context.Background(), "main", []string{"main.web", "main.api"}, []string{srv.URL})
+	if err == nil || !strings.Contains(err.Error(), "main.api") {
+		t.Fatalf("retiring went on with api's sentinel unseen: %v", err)
+	}
+	listed = `["main.web","main.api"]`
+	if err := waitForSentinels(context.Background(), "main", []string{"main.web", "main.api"}, []string{srv.URL}); err != nil {
+		t.Fatal(err)
 	}
 }

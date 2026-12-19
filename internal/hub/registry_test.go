@@ -431,3 +431,20 @@ func TestOnlyTheMachinesSentinelSetsItsFiguresAndASilentOneDoesNotHideTheOthers(
 		t.Fatal("web's live sentinel went offline with the silent one")
 	}
 }
+
+func TestAWorkspacesSentinelGivesTheMachinesFiguresOnlyWhenTheMachineHasNoneOfItsOwn(t *testing.T) {
+	r := testRegistry(t)
+	web := r.AttachSentinel(Sentinel{Name: "main.web", Machine: "main", Workspace: "web"})
+	defer r.Detach(web)
+	r.Beat("main.web", "2.0.0", json.RawMessage(`{"load":9}`))
+	if s, _ := r.State("main"); string(s.Stats) != `{"load":9}` {
+		t.Fatalf("a machine served by workspaces alone has no figures: %+v", s)
+	}
+	whole := r.AttachSentinel(Sentinel{Name: "main", Machine: "main"})
+	defer r.Detach(whole)
+	r.Beat("main", "1.0.0", json.RawMessage(`{"load":1}`))
+	r.Beat("main.web", "2.0.0", json.RawMessage(`{"load":9}`))
+	if s, _ := r.State("main"); string(s.Stats) != `{"load":1}` {
+		t.Fatalf("web's figures replaced the machine sentinel's: %+v", s)
+	}
+}

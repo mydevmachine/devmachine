@@ -1600,7 +1600,7 @@ The hub answers for the whole network, and a network may have several. See
 ## sentinel
 
 ```
-devmachine sentinel deploy <machine> [--workspace name] [--hub url --hub-key key]... [--binary path]
+devmachine sentinel deploy <machine> [--workspace name | --every-workspace [--retire-root]] [--hub url --hub-key key]... [--binary path]
 devmachine sentinel run (--hub url --hub-key key)...
 devmachine sentinel install (--hub url --hub-key key)...
 devmachine sentinel uninstall [--workspace name]
@@ -1621,6 +1621,9 @@ each hub it was given, and answers every one of them.
   root, with its key in the account's `~/.devmachine-sentinel`. The hub
   sends that workspace's requests to it. See [A sentinel per
   workspace](../how-it-works/hub-and-sentinels.md#a-sentinel-per-workspace).
+- `deploy --every-workspace` does that for each workspace on the machine;
+  with `--retire-root` it then checks each one runs and removes the
+  machine's root sentinel and its trust.
 - `uninstall --workspace <name>` removes that workspace's sentinel service
   and leaves its key in the account's home.
 - `run`, `install` and `uninstall` run on the machine. Give `--hub` and

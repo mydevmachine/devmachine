@@ -345,9 +345,10 @@ func (r *Registry) Beat(sentinel, version string, stats json.RawMessage) {
 }
 
 // beat records a beat on the sentinel's open link; a sentinel with none is
-// ignored. The machine's figures come from the machine's own sentinel only,
-// since a workspace's sees the machine as its account does. With lists, it
-// also takes what the sentinel says it can do.
+// ignored. The machine's figures come from the machine's own sentinel while
+// one is connected, and from a workspace's when none is: a workspace's sees
+// the machine as its account does. With lists, it also takes what the
+// sentinel says it can do.
 func (r *Registry) beat(sentinel string, b Beat, lists bool) {
 	r.mu.Lock()
 	l := r.links[sentinel]
@@ -362,7 +363,7 @@ func (r *Registry) beat(sentinel string, b Beat, lists bool) {
 	}
 	s := r.state(machine)
 	s.LastSeen = r.now()
-	whole := l.sentinel.Workspace == ""
+	whole := l.sentinel.Workspace == "" || r.choose(machine, "") == nil
 	if whole {
 		s.Version = b.Version
 		if len(b.Stats) > 0 {
@@ -419,6 +420,18 @@ func (r *Registry) Online(machine string) bool {
 	defer r.mu.Unlock()
 	s := r.states[machine]
 	return s != nil && s.Online && len(r.linksOf(machine)) > 0
+}
+
+// Sentinels is the name of every sentinel of the machine that is connected
+// and not silent.
+func (r *Registry) Sentinels(machine string) []string {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	var out []string
+	for _, l := range r.linksOf(machine) {
+		out = append(out, l.sentinel.Name)
+	}
+	return out
 }
 
 // Serves says whether a request for the workspace on the machine has a

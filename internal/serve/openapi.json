@@ -953,6 +953,13 @@
               "type": "string"
             },
             "description": "What the machine's sentinel can do beyond what every sentinel does, such as run.input or files.save. Absent when its sentinel predates the list."
+          },
+          "sentinels": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "The names of the machine's sentinels connected to this hub: the machine's own, and machine.workspace for a workspace's. Absent when none is connected."
           }
         },
         "additionalProperties": true
