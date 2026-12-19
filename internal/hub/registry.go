@@ -43,6 +43,24 @@ type Request struct {
 	Workspace string         `json:"workspace,omitempty"`
 	User      string         `json:"user,omitempty"`
 	Args      map[string]any `json:"args,omitempty"`
+	// Origin is what the device that asked signed, passed on untouched so
+	// the sentinel can check the device itself. An earlier sentinel ignores
+	// it.
+	Origin *Origin `json:"origin,omitempty"`
+}
+
+// Origin is a device's signed API request, as the hub received it.
+type Origin struct {
+	Method string `json:"method"`
+	URI    string `json:"uri"`
+	// Body is the request's body; empty for a file, whose hash is in
+	// BodySHA256 and whose bytes come beside the request.
+	Body       []byte `json:"body,omitempty"`
+	BodySHA256 string `json:"body_sha256,omitempty"`
+	Key        string `json:"key"`
+	Time       string `json:"time"`
+	Nonce      string `json:"nonce"`
+	Signature  string `json:"signature"`
 }
 
 // Response is a sentinel's answer to one request.

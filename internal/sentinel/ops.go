@@ -64,11 +64,17 @@ type Ops struct {
 	// Current is the account the sentinel runs as.
 	Current string
 	Lock    *Lock
+	// Verify, when set, decides which requests need the device's own
+	// signature. Nil runs whatever the hub signed.
+	Verify *Verifier
 }
 
 // Handle answers one request. It never fails: what went wrong is in the
 // answer.
 func (o Ops) Handle(ctx context.Context, req hub.Request) hub.Response {
+	if err := o.Verify.Check(&req); err != nil {
+		return hub.Response{ID: req.ID, Kind: KindForbidden, Error: err.Error()}
+	}
 	if req.Op == OpRun || req.Op == OpRunInput {
 		return o.run(ctx, req)
 	}
@@ -160,6 +166,20 @@ func (o Ops) do(ctx context.Context, req hub.Request) (any, error) {
 		return map[string]string{"screen": screen}, err
 	case OpSessionsKill:
 		return map[string]bool{"ok": true}, sessions.Kill(ctx, c, a.str("name"))
+	case OpFilesSave:
+		open, ok := ctx.Value(inputKey{}).(OpenInput)
+		if !ok || a.str("input") == "" {
+			return nil, fmt.Errorf("%w: the request names no file this sentinel can read", errBadArgs)
+		}
+		body, err := open(ctx, a.str("input"))
+		if err != nil {
+			return nil, err
+		}
+		defer body.Close()
+		path, err := sessions.SaveFile(ctx, c, sessions.File{
+			Name: a.str("name"), Size: int64(a.integer("size")), Body: body, At: time.Now(), SHA256: a.str("sha256"),
+		})
+		return map[string]any{"path": path, "bytes": a.integer("size")}, err
 	case OpExec:
 		if seconds := a.integer("timeout_seconds"); seconds > 0 {
 			var cancel context.CancelFunc

@@ -235,6 +235,10 @@ these when something behaves in a way that surprises you.
 - [The trust registry (design)](how-it-works/the-trust-registry.md) — the
   design under review that moves trust out of git: a signed log on the hubs,
   anchored outside the repository. Not in a release yet.
+- [Sentinels verify the device (design)](how-it-works/sentinels-verify-the-device.md)
+  — the design under review that makes a hub a relay: a sentinel runs a
+  change only with the signature of the device that asked. Not in a release
+  yet.
 - [Devmachine Remote](how-it-works/devmachine-remote.md) — where it runs,
   what protects it, and why it stops at sessions.
 - [Why a published app lives in the configuration](how-it-works/published-sites.md)
