@@ -161,4 +161,6 @@ A machine named like a workspace sentinel (`main.web`) would clash with it,
 and `sentinel deploy` refuses. An older CLI that rewrites `auth.yml` drops
 the sentinel's machine and workspace; the sentinel then answers for a
 machine called `main.web`, which does not exist, so it loses access instead
-of gaining any.
+of gaining any. A hub from before this release does the same, and the
+sentinel refuses what it sends for `main.web`: upgrade the hubs before you
+deploy a workspace's sentinel.
