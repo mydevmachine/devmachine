@@ -12,6 +12,7 @@ its own.
 | `packages.lock` | the resolved package versions | **yes** |
 | `known_hosts` | public SSH host identities you approved | **yes** |
 | `AGENTS.md` | rules for a coding agent working in this folder | **yes** |
+| `private.yml` | in a split configuration: addresses, logins, placement, routes, domain | **never** |
 | `keys/` | private SSH keys | **never** |
 | `secrets.json` | the keyring fallback, in the clear | **never** |
 | `cache/` | downloaded package trees | **never** |
@@ -24,7 +25,49 @@ its own.
 
 `config.yml` holds hostnames and usernames, which is exactly why the
 remote must be private — and why the command says so out loud rather
-than assuming you worked it out.
+than assuming you worked it out. Unless you split it (below).
+
+## Splitting the private layer out
+
+`devmachine config split` shows which fields would move, and with `--yes`
+moves them out of `config.yml` into `private.yml`. The moved fields are each
+machine's `hosts`, `user`, `port`, `key`, `agent_key`, `self` and
+`password_login_keep`, each workspace's `machine`, `user` and `routes`, and
+`domain`, `dns_provider` and `ssh_aliases_path`. `private.yml` is
+ignored, refused by the guard, and written `0600`. `config.yml` keeps the
+rest, comments included, and refers to machines and workspaces by name.
+Every command reads both files as one configuration, and every change goes
+back to the file where it belongs.
+
+Package `settings` and `credentials` answers (`machine` or `own`, never a
+value) stay in `config.yml`, so keep addresses out of a package setting.
+
+A hand edit that would lose or hide private data is refused, so nothing is
+read over in silence. That covers a machine or workspace renamed in
+`config.yml` but not in `private.yml`, and a private field pasted back
+into `config.yml`. The error names the entry or the field. The guard also
+refuses to commit a `config.yml` that holds a private field again. Split
+adds `private.yml` to an older `.gitignore`, and `setup` refuses to write a
+new configuration over an earlier `private.yml`.
+
+The first machine of a split `config.yml` is named
+`update-the-devmachine-cli`. A CLI from before the split stops there,
+because that machine has no address. Without the guard, an older CLI would
+read the shareable half and act on it. Update every computer, and every hub,
+before you split.
+
+Some things the split does not do:
+
+- It does not rewrite history. What was committed before is still there, so
+  start a fresh repository if other people will read it.
+- It refuses while `hub.yml` lists hubs, and `hub deploy` and `hub join`
+  refuse once a configuration is split. A hub reads the configuration from
+  its own clone, which would lose the private layer, and hubs do not hold it
+  yet.
+- `private.yml` lives only on this computer. Back it up.
+
+`devmachine config join` puts the fields back into `config.yml` and removes
+`private.yml`.
 
 ## Why the remote must be private
 
@@ -60,7 +103,8 @@ warning nobody reads — refusing before the commit is the only version
 that matters.
 
 The check is a closed list of paths — `keys/`, `secrets.json`, `cache/`,
-`history.log`, `logs/`, `*.env`, `packages/.install-*`, `chats/` — not a scan for things that look like a token,
+`history.log`, `logs/`, `*.env`, `packages/.install-*`, `chats/`,
+`private.yml` — not a scan for things that look like a token,
 because the CLI wrote every one of these paths itself: nothing else
 lands in the configuration folder.
 

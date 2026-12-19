@@ -150,7 +150,11 @@ func addNetworkHost(cmd *cobra.Command, dir string, m config.Machine, entry stri
 // where it goes, so nobody has to work out the indentation of a list item.
 func networkHostsByHand(m config.Machine, prefix, hint string) string {
 	var b strings.Builder
-	fmt.Fprintf(&b, "To reach it over %s too, add its name there first under its hosts in config.yml:\n\n", prefix)
+	file := config.FileName
+	if config.IsSplit(m.ConfigDir) {
+		file = config.PrivateFileName
+	}
+	fmt.Fprintf(&b, "To reach it over %s too, add its name there first under its hosts in %s:\n\n", prefix, file)
 	b.WriteString("    machines:\n")
 	fmt.Fprintf(&b, "      - name: %s\n", m.Name)
 	b.WriteString("        hosts:\n")

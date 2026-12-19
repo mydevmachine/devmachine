@@ -307,6 +307,8 @@ devmachine config path      the directory in use, and the rule that chose it
 devmachine config show      machines, workspaces and their effective values
 devmachine config set <key> <value>   change one setting
 devmachine config unset <key>         take it out, so its default applies again
+devmachine config split [--yes]       move addresses, logins, placement and domains into private.yml
+devmachine config join                put private.yml back into config.yml
 ```
 
 Shows where your configuration lives and what is in it. `show` validates
@@ -321,6 +323,10 @@ configuration, and `--format json` prints `{"machines": [], "workspaces":
 [workspaces](#workspaces)). `credentials` is the top-level answer per
 login, `machine` or `own`; a workspace's own `credentials` (in `workspaces
 list --format json`) wins over it.
+
+`split` lists the private fields it would move and changes nothing without
+`--yes`. It refuses while `hub.yml` lists hubs. See [Splitting the private
+layer out](../how-it-works/versioning-your-configuration.md#splitting-the-private-layer-out).
 
 `set` and `unset` take the settings of [`chat`](#chat), written under
 `chat:` in `config.yml`:

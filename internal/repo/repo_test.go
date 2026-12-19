@@ -3,6 +3,8 @@ package repo
 import (
 	"context"
 	"errors"
+	"os"
+	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
@@ -175,5 +177,30 @@ func TestCommitUnstagesWhatItRefused(t *testing.T) {
 	}
 	if !slices.Contains(git.lastCall("reset"), "keys/id_ed25519") {
 		t.Fatalf("the key is still staged: %#v", git.lastCall("reset"))
+	}
+}
+
+func TestCommitRefusesASplitConfigYmlThatHoldsAPrivateField(t *testing.T) {
+	git := fakeGit(t, map[string]string{"diff --cached --name-only": "config.yml\n"})
+	write := func(name, body string) {
+		if err := os.WriteFile(filepath.Join(git.dir, name), []byte(body), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	write("config.yml", "machines:\n  - name: main\n    hosts: [203.0.113.10]\n")
+	if err := Commit(context.Background(), git.dir, "chore: whole"); err != nil {
+		t.Fatalf("a configuration that is not split was refused: %v", err)
+	}
+	write("private.yml", "format: 1\n")
+	git.calls = nil
+	err := Commit(context.Background(), git.dir, "chore: leak")
+	if err == nil || !strings.Contains(err.Error(), "machines.main.hosts") {
+		t.Fatalf("got %v", err)
+	}
+	if slices.ContainsFunc(git.calls, func(c []string) bool { return c[0] == "commit" }) {
+		t.Fatal("it reached git commit")
+	}
+	if Unsafe([]string{"private.yml"}) == nil {
+		t.Fatal("private.yml is not refused by path")
 	}
 }

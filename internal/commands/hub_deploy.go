@@ -183,6 +183,10 @@ func newHubDeployCmd(opts *options) *cobra.Command {
 			if err != nil {
 				return err
 			}
+			if config.IsSplit(dir) {
+				return errors.New("the configuration is split, and a hub reads it from its git clone, which has no " +
+					config.PrivateFileName + ": hubs do not hold the private layer yet, `devmachine config join` first")
+			}
 			remoteURL, err := repo.HasRemote(cmd.Context(), dir)
 			if err != nil || remoteURL == "" {
 				return errors.New("the configuration has no git remote: the hub clones it from there; `devmachine setup git` sets one")

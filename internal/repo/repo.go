@@ -4,8 +4,13 @@ import (
 	"bytes"
 	"context"
 	"fmt"
+	"os"
 	"os/exec"
+	"path/filepath"
+	"slices"
 	"strings"
+
+	"github.com/mydevmachine/devmachine/internal/config"
 )
 
 // run is the seam. Tests replace it; nothing else calls git.
@@ -86,6 +91,17 @@ func Commit(ctx context.Context, dir, message string) error {
 			names, names)
 	}
 
+	if leaked, err := privateInConfig(dir, splitLines(staged)); err != nil || len(leaked) > 0 {
+		if _, rerr := run(ctx, dir, "reset", "--", config.FileName); rerr != nil {
+			return fmt.Errorf("unstaging %s: %w", config.FileName, rerr)
+		}
+		if err != nil {
+			return err
+		}
+		return fmt.Errorf("refusing to commit %s: the configuration is split, and it holds private fields (%s) that belong in %s",
+			config.FileName, strings.Join(leaked, ", "), config.PrivateFileName)
+	}
+
 	// No -S. Whether a commit is signed is the operator's own git
 	// configuration, and forcing it here breaks every machine that has no
 	// signing key — which is most of them, including CI — while overriding a
@@ -141,4 +157,17 @@ func splitLines(s string) []string {
 		return nil
 	}
 	return strings.Split(s, "\n")
+}
+
+// privateInConfig lists the private fields a staged config.yml holds, in a
+// configuration that keeps them in private.yml.
+func privateInConfig(dir string, staged []string) ([]string, error) {
+	if !config.IsSplit(dir) || !slices.Contains(staged, config.FileName) {
+		return nil, nil
+	}
+	body, err := os.ReadFile(filepath.Join(dir, config.FileName))
+	if err != nil {
+		return nil, err
+	}
+	return config.PrivateFields(body)
 }

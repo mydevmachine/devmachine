@@ -167,6 +167,10 @@ func newHubJoinCmd(opts *options) *cobra.Command {
 			if err != nil {
 				return err
 			}
+			if config.IsSplit(dir) {
+				return errors.New("the configuration is split, and a hub reads it from its git clone, which has no " +
+					config.PrivateFileName + ": hubs do not hold the private layer yet, `devmachine config join` first")
+			}
 			_, state, err := deviceState()
 			if err != nil {
 				return err

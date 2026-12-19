@@ -12,6 +12,12 @@ To get the latest version, see [Upgrade](upgrade.md).
 
 ### Added
 
+- **`devmachine config split`** moves addresses, logins, workspace placement,
+  routes and the domain out of `config.yml` into `private.yml`, which never
+  goes in git, so the repository no longer maps your network. It shows the
+  plan first, refuses while hubs read the repository, and `config join`
+  undoes it. A CLI from before the split stops at a guard machine instead
+  of acting on half the configuration.
 - **Capabilities.** `/v1/health` lists what the server can do
   (`capabilities`), each sentinel lists what it can do in its heartbeat, and
   `/v1/machines` shows it as `sentinel_capabilities`. The hub no longer sends
