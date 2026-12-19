@@ -1,0 +1,33 @@
+internal/sentinel/verify_test.go
+  s_a03a01f733f843::t_4e082b67941180 1-181
+  s_a03a01f733f843::t_6e0ab3d17f0ca5 182-184
+docs/how-it-works/sentinels-verify-the-device.md
+  s_a03a01f733f843::t_5b83f7bf97fb8a 1-115
+internal/sentinel/verify.go
+  s_a03a01f733f843::t_e683516b34efae 1-193
+  s_a03a01f733f843::t_14207ad0751f77 194-209
+docs/changelog.md
+  s_a03a01f733f843::t_310a40b51f5b00 15-17
+docs/index.md
+  s_a03a01f733f843::t_46ecb03ba529d0 238-241
+internal/hub/registry.go
+  s_a03a01f733f843::t_c5bbbf575e3cb7 46-63
+internal/sentinel/ops.go
+  s_a03a01f733f843::t_55d03efe1476d1 67-69,75-77,169-182
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "91ad5ce03c06fa484a85c524398b13afe5a641a9",
+  "prompts": {},
+  "sessions": {
+    "s_a03a01f733f843": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "21f065e4-fac2-461b-b284-ee518236ec8d",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Djalma Araujo <djalma@nossomos.cc>"
+    }
+  }
+}
