@@ -102,7 +102,9 @@ func stream(ctx context.Context, c remote.Client, name string, post func(context
 	signal()
 	if err != nil {
 		cancel(err)
-		<-senderr
+		if serr := <-senderr; serr != nil && !errors.Is(err, serr) {
+			return errors.Join(err, serr)
+		}
 		return err
 	}
 	return <-senderr
