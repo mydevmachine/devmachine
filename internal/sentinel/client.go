@@ -34,10 +34,13 @@ var ErrOldSentinel = errors.New("the sentinel on this machine is too old for thi
 const (
 	CapRunInput  = "run.input"
 	CapFilesSave = "files.save"
+	// CapSessionsStream: it follows a session live, posting what it prints
+	// under the id the request names.
+	CapSessionsStream = "sessions.stream"
 )
 
 // Capabilities is what this release's sentinel lists.
-var Capabilities = []string{CapRunInput, CapFilesSave}
+var Capabilities = []string{CapRunInput, CapFilesSave, CapSessionsStream}
 
 // Capable is the part of the hub that knows what each machine's sentinel
 // listed.

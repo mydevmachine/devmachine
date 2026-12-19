@@ -22,6 +22,11 @@ To get the latest version, see [Upgrade](upgrade.md).
   a second when a repository a session works in moves (a commit, a checkout,
   staging, a fetch), naming the repository and what moved. Sentinels list
   `events.git`.
+- **Follow a session live.** `GET /v1/workspaces/{w}/sessions/{s}/stream`
+  sends the session's screen, then what it prints as it prints it, in one
+  open request, through a sentinel or over SSH, and `devmachine hub follow`
+  shows it in your terminal. Following leaves the session detached, so a
+  waiting agent's bell still shows. The screen call is unchanged.
 
 - **A sentinel per workspace.** `sentinel deploy <machine> --workspace
   <name>` runs a sentinel as that workspace's account, without root, and

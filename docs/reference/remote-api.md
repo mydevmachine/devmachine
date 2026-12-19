@@ -225,6 +225,31 @@ up to 5000.
 
 The screen is plain text, without colours.
 
+### `GET /v1/workspaces/{workspace}/sessions/{name}/stream`
+
+Follows the session live, in one request that stays open: server-sent
+events, the bytes in each `data` base64.
+
+- `screen`, `{"data", "width", "height"}`: the visible screen with its
+  colours, drawn on a cleared terminal with the cursor put back. Feed it to a
+  terminal of that size; it always comes first.
+- `output`, `{"data"}`: what the session prints, as it prints it, to feed on
+  top of the screen.
+- `end`, `{"error"}`: the stream stopped, because the session ended (no
+  `error`) or something broke.
+
+A new `screen` comes whenever the session shows another pane or its pane
+changes size. To resume after a break, follow again: the screen you get
+first is where the session is now, so nothing is shown twice or missed. A
+stream whose reader falls megabytes behind ends instead of showing old
+output late. Comments (`: ping`) keep an idle stream open.
+
+The stream only reads. Type with `input`, as before. Following a session
+leaves it detached, so its `alerts` (a bell, an agent waiting) still show.
+The hub lists `sessions.stream` on `/v1/health`; a machine reached through
+a sentinel that does not list it, or through a gated key, answers
+`no-stream`, and the client reads `screen` instead.
+
 ### `DELETE /v1/workspaces/{workspace}/sessions/{name}`
 
 Ends the session and every program in it.
@@ -429,6 +454,7 @@ A call that fails answers its status and one object:
 | 411 | `bad-request` | A file was sent without `Content-Length`. |
 | 413 | `too-large` | The file is over 100 MiB. |
 | 501 | `unavailable` | The call is left out by how `remote serve` was started, such as stats behind `--gate`, or the workspace's gate is too old to take a file. |
+| 501 | `no-stream` | The machine is reached in a way that cannot follow a session: read its `screen` instead. |
 | 502 | `machine-error` | The machine could not be reached, or refused the login. `message` says which. |
 | 503 | `no-configuration` | The server has no configuration it can read yet. |
 | 503 | `unavailable` | The server cannot read its token file. |

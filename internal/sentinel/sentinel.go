@@ -19,6 +19,7 @@ import (
 
 	"github.com/mydevmachine/devmachine/internal/auth"
 	"github.com/mydevmachine/devmachine/internal/hub"
+	"github.com/mydevmachine/devmachine/internal/sessions"
 	"golang.org/x/crypto/ssh"
 )
 
@@ -188,11 +189,40 @@ func (o Options) open(line []byte, seen *auth.ReplayGuard) (hub.Request, error) 
 }
 
 func (o Options) answer(ctx context.Context, call hub.Request) {
-	resp := o.Handle(WithInput(ctx, o.input), call)
+	resp := o.Handle(WithOutput(WithInput(ctx, o.input), o.output), call)
 	resp.ID = call.ID
 	if err := o.post(ctx, "/v1/sentinel/answer", resp); err != nil {
 		fmt.Fprintf(o.Log, "sending the answer to %s: %v\n", call.Op, err)
 	}
+}
+
+// output posts frames to this sentinel's hub under the id a request named.
+func (o Options) output(ctx context.Context, id string, frames []sessions.Frame) error {
+	if frames == nil {
+		frames = []sessions.Frame{}
+	}
+	body, err := json.Marshal(map[string]any{"frames": frames})
+	if err != nil {
+		return fmt.Errorf("encoding: %w", err)
+	}
+	req, err := o.signed(ctx, "POST", "/v1/sentinel/output/"+url.PathEscape(id), body)
+	if err != nil {
+		return err
+	}
+	req.Header.Set("Content-Type", "application/json")
+	resp, err := o.HTTP.Do(req)
+	if err != nil {
+		return err
+	}
+	defer resp.Body.Close()
+	switch resp.StatusCode {
+	case http.StatusOK:
+		return nil
+	case http.StatusGone:
+		return hub.ErrOutputGone
+	}
+	msg, _ := io.ReadAll(io.LimitReader(resp.Body, 4096))
+	return fmt.Errorf("the hub answered %s: %s", resp.Status, strings.TrimSpace(string(msg)))
 }
 
 // input reads, from this sentinel's hub, what it holds for a request.

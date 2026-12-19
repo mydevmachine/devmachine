@@ -51,6 +51,13 @@ var ErrUnavailable = errors.New("not available here")
 // without the asking device's own signature.
 var ErrForbidden = errors.New("the machine refused the request")
 
+// Follower is a Backend that can follow a session live. send is called with
+// each frame, the screen first; Follow ends when the session does, ctx is
+// done or send fails. An error before the first frame is the call's answer.
+type Follower interface {
+	Follow(ctx context.Context, workspace, session string, send func(sessions.Frame) error) error
+}
+
 // Backend is what the server can do. Each call reads the configuration
 // again, so a change to it needs no restart.
 type Backend interface {
@@ -124,7 +131,11 @@ func CheckLoopback(address string) error {
 func Handler(b Backend, o Options) http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /v1/health", func(w http.ResponseWriter, _ *http.Request) {
-		write(w, http.StatusOK, map[string]any{"ok": true, "version": o.Version, "capabilities": o.capabilities()})
+		caps := o.capabilities()
+		if _, ok := b.(Follower); ok {
+			caps = append(caps, CapSessionsStream)
+		}
+		write(w, http.StatusOK, map[string]any{"ok": true, "version": o.Version, "capabilities": caps})
 	})
 	mountOpenAPI(mux)
 	if lib, ok := b.(Library); ok {
@@ -202,6 +213,9 @@ func Handler(b Backend, o Options) http.Handler {
 		ws, name := r.PathValue("workspace"), r.PathValue("session")
 		screen, err := b.Screen(r.Context(), ws, name, lines)
 		answer(w, map[string]any{"workspace": ws, "name": name, "screen": screen}, err)
+	})
+	mux.HandleFunc("GET /v1/workspaces/{workspace}/sessions/{session}/stream", func(w http.ResponseWriter, r *http.Request) {
+		follow(w, r, b)
 	})
 	mux.HandleFunc("POST /v1/workspaces/{workspace}/run", func(w http.ResponseWriter, r *http.Request) {
 		var body struct {
@@ -517,6 +531,8 @@ func fail(w http.ResponseWriter, err error) {
 		problem(w, http.StatusBadRequest, "bad-key", err.Error())
 	case errors.Is(err, sessions.ErrBadFileName), errors.Is(err, sessions.ErrCutShort), errors.Is(err, upload.ErrNotTheFile):
 		problem(w, http.StatusBadRequest, "bad-request", err.Error())
+	case errors.Is(err, sessions.ErrNoStream):
+		problem(w, http.StatusNotImplemented, "no-stream", err.Error())
 	case errors.Is(err, sessions.ErrGated):
 		problem(w, http.StatusNotImplemented, "unavailable", err.Error())
 	case errors.Is(err, sessions.ErrBadFolder):
@@ -590,6 +606,9 @@ const (
 	CapEventsStats = "events.stats"
 	CapEventsPorts = "events.ports"
 	CapEventsGit   = "events.git"
+	// CapSessionsStream: GET .../sessions/{session}/stream follows a session
+	// live.
+	CapSessionsStream = "sessions.stream"
 )
 
 func (o Options) capabilities() []string {
