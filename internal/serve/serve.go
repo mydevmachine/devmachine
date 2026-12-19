@@ -99,6 +99,8 @@ type Options struct {
 	Now func() time.Time
 	// Trust, when set, serves the trust registry's log. Off by default.
 	Trust *TrustOptions
+	// Pair, when set, pairs new devices with a ticket. Off by default.
+	Pair *PairOptions
 }
 
 const sentinelPrefix = "/v1/sentinel/"
@@ -272,7 +274,10 @@ func Handler(b Backend, o Options) http.Handler {
 		err := b.Kill(r.Context(), r.PathValue("workspace"), r.PathValue("session"))
 		answer(w, map[string]any{"ok": true}, err)
 	})
-	h := logged(o, trusted(o, guarded(o, bounded(o, named(mux)))))
+	if o.Pair != nil && o.Pair.Store != nil {
+		mountPair(mux, o)
+	}
+	h := logged(o, trusted(o, pairing(o, guarded(o, bounded(o, named(mux))))))
 	if o.Hub != nil {
 		mountHub(mux, o.Hub, o.RefreshSessions)
 		return shuttable{Handler: h, shutdown: o.Hub.Close}
@@ -385,7 +390,12 @@ func signedRequest(o Options, replays *auth.ReplayGuard, next http.Handler, w ht
 		problem(w, http.StatusForbidden, "forbidden", "this tailnet login is not allowed here")
 		return
 	}
-	ctx := context.WithValue(r.Context(), deviceKey{}, d)
+	ctx, done, ok := watchRevoked(o, w, r, d)
+	if !ok {
+		return
+	}
+	defer done()
+	ctx = context.WithValue(ctx, deviceKey{}, d)
 	if !sentinelPath {
 		ctx = hub.WithOrigin(ctx, originOf(r))
 	}
@@ -621,6 +631,9 @@ func (o Options) capabilities() []string {
 	}
 	if o.Trust != nil {
 		out = append(out, CapTrust)
+	}
+	if o.Pair != nil {
+		out = append(out, CapPairing)
 	}
 	return out
 }

@@ -10,6 +10,7 @@ import (
 	"github.com/mydevmachine/devmachine/internal/config"
 	"github.com/mydevmachine/devmachine/internal/device"
 	"github.com/mydevmachine/devmachine/internal/hub"
+	"github.com/mydevmachine/devmachine/internal/pair"
 	"github.com/mydevmachine/devmachine/internal/serve"
 	"github.com/mydevmachine/devmachine/internal/trust"
 	"github.com/spf13/cobra"
@@ -39,6 +40,7 @@ func newHubServeCmd(opts *options) *cobra.Command {
 		logins    []string
 		gitSync   time.Duration
 		anchor    string
+		pairing   bool
 	)
 	c := &cobra.Command{
 		Use:   "serve",
@@ -96,12 +98,22 @@ func newHubServeCmd(opts *options) *cobra.Command {
 				go exchangeTrust(ctx, store, dir, signer, trustExchangeEvery, cmd.ErrOrStderr())
 				cmd.PrintErrf("Trusting the registry anchored at %s, not %s.\n", anchor, auth.FileName)
 			}
+			var pairOpts *serve.PairOptions
+			if pairing {
+				store, err := pair.Open(stateDir)
+				if err != nil {
+					return err
+				}
+				pairOpts = &serve.PairOptions{Store: store, Signer: signer}
+				cmd.PrintErrln("Pairing new devices with a ticket: on.")
+			}
 			cmd.PrintErrf("Hub serving on http://%s. Stop with Ctrl-C.\n", l.Addr())
 			return serve.Run(ctx, l, serve.Handler(serveBackend{opts: opts, via: reach{sentinels: reg}}, serve.Options{
 				Clients: clients, Logins: logins, Timeout: sessionsTimeout, Log: cmd.ErrOrStderr(), Version: version,
 				Devices:         devices,
 				Hub:             reg,
 				Trust:           trustOpts,
+				Pair:            pairOpts,
 				RefreshSessions: reader.refresh,
 			}))
 		},
@@ -114,6 +126,8 @@ func newHubServeCmd(opts *options) *cobra.Command {
 	c.Flags().DurationVar(&gitSync, "git-sync", 0, "pull and push the configuration's repository this often (0: never)")
 	c.Flags().StringVar(&anchor, "trust-anchor", "", "")
 	_ = c.Flags().MarkHidden("trust-anchor")
+	c.Flags().BoolVar(&pairing, "pairing", false, "")
+	_ = c.Flags().MarkHidden("pairing")
 	return c
 }
 

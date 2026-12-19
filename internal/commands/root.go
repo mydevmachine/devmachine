@@ -166,6 +166,7 @@ func newRoot() (*cobra.Command, *options) {
 		newRemoteCmd(opts),
 		newDeviceCmd(opts),
 		newAuthCmd(opts),
+		newPairCmd(opts),
 		newHubCmd(opts),
 		newSentinelCmd(opts),
 		newScheduledCmd(opts),

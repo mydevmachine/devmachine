@@ -2,6 +2,7 @@ package trust
 
 import (
 	"fmt"
+	"time"
 
 	"golang.org/x/crypto/ssh"
 
@@ -13,7 +14,9 @@ type Trusted struct {
 	Device
 	Fingerprint string
 	Since       int
-	public      ssh.PublicKey
+	// Added is the signed time of the entry that added the device.
+	Added  time.Time
+	public ssh.PublicKey
 }
 
 // State is what replaying a log gives: who is trusted, the recovery key in
@@ -169,6 +172,7 @@ func (s State) next(e Entry) (State, error) {
 		if err != nil {
 			return State{}, fmt.Errorf("entry %d: %w", e.Seq, err)
 		}
+		d.Added = e.Time
 		if _, taken := s.Named(d.Name); taken {
 			return State{}, fmt.Errorf("entry %d: a device named %s is already trusted", e.Seq, d.Name)
 		}
