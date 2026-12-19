@@ -21,6 +21,8 @@ import (
 	"github.com/mydevmachine/devmachine/internal/auth"
 	"github.com/mydevmachine/devmachine/internal/config"
 	"github.com/mydevmachine/devmachine/internal/device"
+	"github.com/mydevmachine/devmachine/internal/doctor"
+	"github.com/mydevmachine/devmachine/internal/repo"
 	"github.com/mydevmachine/devmachine/internal/serve"
 	"github.com/mydevmachine/devmachine/internal/trust"
 )
@@ -79,6 +81,16 @@ type registry struct {
 
 // openRegistry returns nil, nil when this device has pinned no anchor.
 func openRegistry(opts *options, out io.Writer) (*registry, error) {
+	dir, _, err := config.Dir(opts.configDir)
+	if err != nil {
+		return nil, err
+	}
+	return openRegistryIn(dir, out)
+}
+
+// openRegistryIn is openRegistry for a configuration directory already
+// found.
+func openRegistryIn(dir string, out io.Writer) (*registry, error) {
 	stateDir, err := device.Dir()
 	if err != nil {
 		return nil, err
@@ -96,10 +108,6 @@ func openRegistry(opts *options, out io.Writer) (*registry, error) {
 		return nil, err
 	}
 	signer, err := device.Key(stateDir)
-	if err != nil {
-		return nil, err
-	}
-	dir, _, err := config.Dir(opts.configDir)
 	if err != nil {
 		return nil, err
 	}
@@ -376,6 +384,25 @@ func newAuthRegistryPushCmd(opts *options) *cobra.Command {
 			if reached < len(r.hubs) {
 				return errors.New("some hubs did not take the log")
 			}
+			if reached > 0 {
+				dir, _, err := config.Dir(opts.configDir)
+				if err != nil {
+					return err
+				}
+				if missing := notInRegistry(dir, r); len(missing) > 0 {
+					cmd.Printf("%s is not frozen: %s trusts %s, which the registry does not. Add them with `devmachine auth add`, or remove them from %s.\n",
+						auth.FileName, auth.FileName, strings.Join(missing, ", "), auth.FileName)
+					return nil
+				}
+				frozen, err := auth.Freeze(dir)
+				if err != nil {
+					return err
+				}
+				if frozen {
+					repo.AutoCommit(cmd.Context(), dir, "chore(config): freeze auth.yml, every hub trusts the registry")
+					cmd.Printf("Every hub trusts the registry, so %s is frozen: it is kept for its history and no longer read.\n", auth.FileName)
+				}
+			}
 			return nil
 		},
 	}
@@ -580,4 +607,61 @@ func hubAnswersAnchor(ctx context.Context, opts *options, anchor string) error {
 		}
 	}
 	return fmt.Errorf("no hub in %s keeps the registry anchored at %s: check the anchor, or deploy a hub with it first", hubFileName, anchor)
+}
+
+// CheckTrustRegistry is the doctor check that names the hubs still trusting
+// auth.yml after this device moved to the registry: the weakness the
+// registry removes stays until the last one moves.
+const CheckTrustRegistry = "trust registry"
+
+func trustRegistryCheck(ctx context.Context, opts *options) (doctor.Check, bool) {
+	r, err := openRegistry(opts, io.Discard)
+	if err != nil {
+		return doctor.Check{Name: CheckTrustRegistry, Status: doctor.StatusWarn, Detail: err.Error()}, true
+	}
+	if r == nil {
+		return doctor.Check{}, false
+	}
+	var behind []string
+	for _, h := range r.hubs {
+		head, err := fetchHead(ctx, h.Address)
+		switch {
+		case err != nil && strings.Contains(err.Error(), "keeps no trust registry"):
+			behind = append(behind, h.Name+" (trusts "+auth.FileName+")")
+		case err != nil:
+			behind = append(behind, h.Name+" (unreachable)")
+		case head.Anchor != r.anchor:
+			behind = append(behind, h.Name+" (another anchor)")
+		}
+	}
+	if len(behind) == 0 {
+		return doctor.Check{Name: CheckTrustRegistry, Status: doctor.StatusPass,
+			Detail: fmt.Sprintf("every hub trusts the registry anchored at %s", r.anchor[:12])}, true
+	}
+	return doctor.Check{Name: CheckTrustRegistry, Status: doctor.StatusWarn, Detail: strings.Join(behind, ", ") +
+		": anyone who can push to the configuration is trusted there until `devmachine hub deploy` gives it the anchor"}, true
+}
+
+// notInRegistry are the devices auth.yml trusts under a name and key the
+// registry does not: freezing auth.yml would quietly drop them.
+func notInRegistry(dir string, r *registry) []string {
+	f, err := auth.Read(dir)
+	if err != nil {
+		return []string{auth.FileName + " (unreadable)"}
+	}
+	st, err := r.store.State()
+	if err != nil {
+		return []string{"the registry (no log)"}
+	}
+	var missing []string
+	for _, d := range f.Devices {
+		fp, err := d.Fingerprint()
+		if err != nil {
+			continue
+		}
+		if t, ok := st.Find(fp); !ok || t.Name != d.Name {
+			missing = append(missing, d.Name)
+		}
+	}
+	return missing
 }

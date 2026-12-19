@@ -137,12 +137,28 @@ func Read(dir string) (File, error) {
 	if err := yaml.Unmarshal(body, &f); err != nil {
 		return f, fmt.Errorf("parsing %s: %w", path, err)
 	}
+	if f.Format > FormatFrozen {
+		return f, fmt.Errorf("%s is format %d, newer than this CLI knows: update the CLI", path, f.Format)
+	}
 	return f, nil
 }
+
+// FormatFrozen marks an auth file every hub stopped reading, because trust
+// moved to the registry. It is still read, for its history, and never
+// written again.
+const FormatFrozen = 2
+
+// ErrFrozen means the auth file was frozen when trust moved to the
+// registry.
+var ErrFrozen = errors.New(FileName + " is frozen: trust lives in the registry now. Pin its anchor with " +
+	"`devmachine auth join --anchor <hash>` (another device's `auth registry status` prints it), and `auth add` writes there")
 
 // Write replaces the auth file. It holds only public keys, so it is meant to
 // be committed with the rest of the configuration.
 func Write(dir string, f File) error {
+	if f.Format >= FormatFrozen {
+		return ErrFrozen
+	}
 	f.Format = 1
 	body, err := yaml.Marshal(f)
 	if err != nil {
@@ -153,4 +169,26 @@ func Write(dir string, f File) error {
 		return fmt.Errorf("writing %s: %w", path, err)
 	}
 	return nil
+}
+
+// Freeze marks the auth file as no longer read by any hub. It reports
+// whether it changed anything.
+func Freeze(dir string) (bool, error) {
+	f, err := Read(dir)
+	if err != nil {
+		return false, err
+	}
+	if f.Format >= FormatFrozen {
+		return false, nil
+	}
+	f.Format = FormatFrozen
+	body, err := yaml.Marshal(f)
+	if err != nil {
+		return false, fmt.Errorf("encoding %s: %w", FileName, err)
+	}
+	path := filepath.Join(dir, FileName)
+	if err := os.WriteFile(path, body, 0o644); err != nil {
+		return false, fmt.Errorf("writing %s: %w", path, err)
+	}
+	return true, nil
 }

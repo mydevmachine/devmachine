@@ -8,6 +8,8 @@ import (
 	"errors"
 	"net/http"
 	"net/http/httptest"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -177,5 +179,31 @@ func TestASignatureOverABodyVerifiesByItsHashBeforeTheBodyIsRead(t *testing.T) {
 		if _, err := VerifyHash(sign(hash), f, now); !errors.Is(err, ErrBadSignature) {
 			t.Fatalf("hash %q: %v; want ErrBadSignature", hash, err)
 		}
+	}
+}
+
+func TestAFrozenAuthFileIsReadButNeverWritten(t *testing.T) {
+	dir := t.TempDir()
+	if err := Write(dir, File{Devices: []Device{}}); err != nil {
+		t.Fatal(err)
+	}
+	if changed, err := Freeze(dir); err != nil || !changed {
+		t.Fatalf("freeze: %v %v", changed, err)
+	}
+	if changed, _ := Freeze(dir); changed {
+		t.Fatal("a second freeze changed the file")
+	}
+	f, err := Read(dir)
+	if err != nil || f.Format != FormatFrozen {
+		t.Fatalf("%+v %v", f, err)
+	}
+	if err := Write(dir, f); !errors.Is(err, ErrFrozen) {
+		t.Fatalf("a frozen file was written: %v", err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, FileName), []byte("format: 3\ndevices: []\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := Read(dir); err == nil || !strings.Contains(err.Error(), "update the CLI") {
+		t.Fatalf("a newer format was read: %v", err)
 	}
 }
