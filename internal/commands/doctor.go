@@ -133,6 +133,9 @@ func machineChecks(ctx context.Context, opts *options, dir, machine string) []do
 	if c, ok := layoutCheck(ctx, &machineOpts, checks); ok {
 		checks = append(checks, c)
 	}
+	if c, ok := configWriteCheck(ctx, &machineOpts, dir, checks); ok {
+		checks = append(checks, c)
+	}
 	return checks
 }
 
@@ -148,15 +151,8 @@ func layoutCheck(ctx context.Context, opts *options, checks []doctor.Check) (doc
 	if err != nil {
 		return doctor.Check{}, false
 	}
-	var m config.Machine
-	switch {
-	case opts.machine != "":
-		if m, err = cfg.Machine(opts.machine); err != nil {
-			return doctor.Check{}, false
-		}
-	case len(cfg.Machines) == 1:
-		m = cfg.Machines[0]
-	default:
+	m, ok := doctorMachine(cfg, opts.machine)
+	if !ok {
 		return doctor.Check{}, false
 	}
 	if m.Self || !isRelease(version) || !reachable(m, checks) {

@@ -8,6 +8,18 @@ page](https://github.com/mydevmachine/devmachine/releases).
 
 To get the latest version, see [Upgrade](upgrade.md).
 
+## Unreleased
+
+### Added
+
+- **`doctor` warns when a workspace can push to the configuration.** The
+  hubs trust whatever `auth.yml` says in the configuration's repository, so a
+  workspace whose `gh` login or SSH key can push there can make its own key
+  a principal. `doctor` now asks GitHub, as each workspace's account, and
+  warns under `configuration write`. [Who can write to the
+  repository](how-it-works/devices-and-auth.md#who-can-write-to-the-repository)
+  says what to give a workspace instead.
+
 ## v0.25.0 — 2026-12-19
 
 ### Added
