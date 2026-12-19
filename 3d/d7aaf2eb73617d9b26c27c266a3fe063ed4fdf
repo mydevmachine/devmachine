@@ -1,0 +1,78 @@
+internal/serve/hub_test.go
+  s_a03a01f733f843::t_2b457242a25c91 8-9,178-236
+internal/commands/remote_serve.go
+  s_a03a01f733f843::t_c0ced841ca9527 10,14,191-194,202,249-261
+docs/how-it-works/hub-and-sentinels.md
+  s_a03a01f733f843::t_2fea684e1eae27 40,45-51
+internal/sentinel/ops.go
+  s_a03a01f733f843::t_5933fe87b0dc43 35-37,72,93-108,117-127
+internal/sentinel/input_test.go
+  s_a03a01f733f843::t_0e950801ca9bcb 1-119
+internal/serve/openapi.json
+  s_a03a01f733f843::t_3401221ff01747 439-507
+internal/hub/input.go
+  s_a03a01f733f843::t_9ce55fe38fbadc 1-75
+internal/hub/registry.go
+  s_a03a01f733f843::t_27c2793783797c 88,139
+internal/hub/registry_test.go
+  s_a03a01f733f843::t_6a6b5356bc4384 10,266-292,295-301,303,307-308
+  s_a03a01f733f843::t_92e887f4a14f97 293-294,302,304-306
+internal/auth/sign.go
+  s_a03a01f733f843::t_ca9422f15c43ad 12,25-28,71-86,110,144-148
+internal/auth/auth_test.go
+  s_a03a01f733f843::t_23ed9330f5cfbe 6-7,9,157-181
+internal/serve/serve.go
+  s_a03a01f733f843::t_f82de17f3b72b4 21
+  s_a03a01f733f843::t_4521f1b12abac6 30-34,63,227-247,327-340,392-398,411-414,426,480-483,499-502
+internal/serve/serve_test.go
+  s_a03a01f733f843::t_71c4449676a5ff 9,19,35-36,69-77,491-539
+docs/guides/build-on-devmachine-remote.md
+  s_a03a01f733f843::t_9786d139171884 16-17
+  s_b7f9e2e780479f::t_833a18eadd1664 47
+docs/how-it-works/devmachine-remote.md
+  s_a03a01f733f843::t_e6264921e23151 23,110-111
+  s_b7f9e2e780479f::t_130a1dd2ef3148 22
+internal/sentinel/client.go
+  s_a03a01f733f843::t_cd6f9272ca8d4b 10,16-17,20,23-31,51,53,57-66,68,72-74
+docs/reference/remote-api.md
+  s_b7f9e2e780479f::t_13e9e940185755 25-28,261-299,351,359-361,365
+internal/sentinel/sentinel.go
+  s_a03a01f733f843::t_9ddd2cdc588260 16,184,191-208
+internal/sessions/file_test.go
+  s_a03a01f733f843::t_284a9363ff545b 1-95
+internal/commands/session_control.go
+  s_a03a01f733f843::t_7f1288372ecae5 8,57-62,67
+internal/sessions/file.go
+  s_a03a01f733f843::t_8bc2896e965044 1-74
+internal/upload/send_test.go
+  s_a03a01f733f843::t_2375993ad61a60 6,8-9,273-312
+internal/serve/hub.go
+  s_a03a01f733f843::t_289e520d7e9e15 5,7,13-15,18-22,45-58
+internal/upload/upload.go
+  s_a03a01f733f843::t_a60d145bf60c2d 13,89-94,163-173,188-193,198,200-210,221
+  s_a03a01f733f843::t_8e9cfd4c479cac 219-220,228-233
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "3dd7aaf2eb73617d9b26c27c266a3fe063ed4fdf",
+  "prompts": {},
+  "sessions": {
+    "s_a03a01f733f843": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "21f065e4-fac2-461b-b284-ee518236ec8d",
+        "model": "unknown"
+      },
+      "human_author": "Djalma Araujo <djalma@nossomos.cc>"
+    },
+    "s_b7f9e2e780479f": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "07a44eab-1b2c-4d1c-b84c-95d0310ae1e5",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Djalma Araujo <djalma@nossomos.cc>"
+    }
+  }
+}
