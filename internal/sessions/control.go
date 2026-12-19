@@ -69,7 +69,7 @@ type CreateRequest struct {
 
 // Create starts a detached session and, when asked, types a first command in it.
 func Create(ctx context.Context, client remote.Client, r CreateRequest) error {
-	if !ValidName(r.Name) {
+	if !ValidName(r.Name) || strings.HasPrefix(r.Name, ViewPrefix) {
 		return ErrBadName
 	}
 	dir := strings.TrimSpace(r.Directory)
@@ -139,10 +139,18 @@ func Kill(ctx context.Context, client remote.Client, name string) error {
 		return ErrBadName
 	}
 	_, err := runOut(ctx, client, "ending the session", call{
-		lines: []string{noTmux(), missing(name), "tmux kill-session -t " + exact(name)},
+		lines: []string{noTmux(), missing(name), killViews(name), "tmux kill-session -t " + exact(name)},
 		gate:  "kill " + name,
 	})
 	return err
+}
+
+// killViews ends the sessions streams read the session through. They share
+// its windows, so while one is left the programs in them would outlive the
+// session.
+func killViews(name string) string {
+	return `tmux list-sessions -F "#{session_name} #{session_group}" 2>/dev/null | while read -r s g; do ` +
+		`case "$s" in ` + ViewPrefix + `*) [ "$g" = ` + quote(name) + ` ] && tmux kill-session -t "=$s";; esac; done`
 }
 
 func noTmux() string {

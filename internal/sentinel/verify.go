@@ -55,7 +55,7 @@ var reads = map[string]bool{
 
 // workspaceReads are reads inside one workspace: they run as its pinned
 // account, never as an account the hub names.
-var workspaceReads = map[string]bool{OpSessionsList: true, OpSessionsScreen: true}
+var workspaceReads = map[string]bool{OpSessionsList: true, OpSessionsScreen: true, OpSessionsStream: true}
 
 // Check says whether the sentinel may run req. For a change it also fills
 // req.User from the pinned accounts.

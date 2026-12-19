@@ -1554,6 +1554,7 @@ devmachine hub join --address url
 devmachine hub leave [name]
 devmachine hub get <path> [--hub url]
 devmachine hub events [--hub url]
+devmachine hub follow <workspace> <session> [--hub url] [--json] [--raw]
 devmachine hub sync
 ```
 
@@ -1593,8 +1594,13 @@ The hub answers for the whole network, and a network may have several. See
   printing `{"type": "hub", "data": {"connected": false, "error"}}` while
   the hub cannot be reached and `{"connected": true}` once it can; it stops
   only when the hub refuses the key. The app follows the hub this way.
-- Without `--hub`, `get` and `events` ask the hubs in `hub.yml` in order, and
-  the first that answers does.
+- `follow` follows one session live through the hub and writes what it
+  shows, the screen first and then what it prints, as a terminal would get
+  it. It never types into the session, and leaves out sequences that reach
+  past the screen (a clipboard write, a window title) unless `--raw`.
+  `--json` writes the events instead, one JSON line each.
+- Without `--hub`, `get`, `events` and `follow` ask the hubs in `hub.yml` in
+  order, and the first that answers does.
 - `sync` pulls and pushes the configuration's repository once.
 
 ## sentinel

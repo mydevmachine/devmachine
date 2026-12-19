@@ -52,6 +52,7 @@ devmachine help
 devmachine hub
 devmachine hub deploy
 devmachine hub events
+devmachine hub follow
 devmachine hub get
 devmachine hub join
 devmachine hub leave

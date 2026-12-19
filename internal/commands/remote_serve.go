@@ -433,3 +433,86 @@ func newRemoteTokenCmd(opts *options) *cobra.Command {
 	c.AddCommand(add, rm, list)
 	return c
 }
+
+// streamSilence is how long a sentinel's stream may stay silent, pings
+// included, before the hub takes it for gone.
+const streamSilence = 45 * time.Second
+
+// streamLimit bounds one stream over SSH, which holds a connection.
+const streamLimit = 24 * time.Hour
+
+// Follow follows a session: through the workspace's sentinel when it can
+// stream, over SSH when no sentinel serves the machine. A sentinel that
+// cannot stream, or a gated key, leaves the caller to read the screen.
+func (b serveBackend) Follow(ctx context.Context, workspace, session string, send func(sessions.Frame) error) error {
+	m, w, err := b.machineFor(workspace)
+	if err != nil {
+		return fmt.Errorf("%w: %w", serve.ErrUnknown, err)
+	}
+	if b.via.sentinels == nil || b.via.gate || !b.via.sentinels.Serves(m.Name, workspace) {
+		return b.inWorkspaceFor(ctx, streamLimit, workspace, func(ctx context.Context, c remote.Client) error {
+			return sessions.Follow(ctx, c, session, send)
+		})
+	}
+	if _, has := b.via.sentinels.CapableFor(m.Name, workspace, sentinel.CapSessionsStream); !has {
+		return sessions.ErrNoStream
+	}
+	ctx, cancel := context.WithCancel(ctx)
+	defer cancel()
+	id, batches, done, err := b.via.sentinels.ExpectOutput(m.Name, workspace)
+	if err != nil {
+		return err
+	}
+	defer done()
+	called := make(chan error, 1)
+	go func() {
+		called <- b.via.call(ctx, m, hub.Request{Op: sentinel.OpSessionsStream, Workspace: workspace, User: w.LinuxUser(),
+			Args: map[string]any{"name": session, "output": id}}, nil)
+	}()
+	silent := time.NewTimer(streamSilence)
+	defer silent.Stop()
+	for {
+		select {
+		case err := <-called:
+			// The answer comes once the sentinel stopped posting; what it
+			// posted before is still queued.
+			for {
+				select {
+				case batch := <-batches:
+					if ferr := sendBatch(batch, send); ferr != nil {
+						return ferr
+					}
+					continue
+				default:
+				}
+				break
+			}
+			return err
+		case batch := <-batches:
+			if err := sendBatch(batch, send); err != nil {
+				return err
+			}
+			silent.Reset(streamSilence)
+		case <-silent.C:
+			return fmt.Errorf("the sentinel on %s stopped sending the stream", m.Name)
+		case <-ctx.Done():
+			return ctx.Err()
+		}
+	}
+}
+
+func sendBatch(batch []json.RawMessage, send func(sessions.Frame) error) error {
+	for _, raw := range batch {
+		var f sessions.Frame
+		if err := json.Unmarshal(raw, &f); err != nil {
+			return fmt.Errorf("reading the sentinel's stream: %w", err)
+		}
+		if f.Kind != sessions.FrameScreen && f.Kind != sessions.FrameOutput {
+			continue
+		}
+		if err := send(f); err != nil {
+			return err
+		}
+	}
+	return nil
+}

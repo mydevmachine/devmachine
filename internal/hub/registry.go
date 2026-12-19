@@ -140,6 +140,7 @@ type Registry struct {
 	states   map[string]*MachineState
 	pending  map[string]pendingCall
 	inputs   map[string]input
+	outputs  map[string]*output
 	broker   *Broker
 	feed     *Feed
 	now      func() time.Time
@@ -193,6 +194,7 @@ func NewRegistry(broker *Broker) *Registry {
 		states:  map[string]*MachineState{},
 		pending: map[string]pendingCall{},
 		inputs:  map[string]input{},
+		outputs: map[string]*output{},
 		broker:  broker,
 		feed:    NewFeed(),
 		now:     time.Now,

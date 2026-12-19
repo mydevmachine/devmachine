@@ -350,6 +350,36 @@
         }
       }
     },
+    "/v1/workspaces/{workspace}/sessions/{session}/stream": {
+      "get": {
+        "summary": "Follow a session",
+        "operationId": "followSession",
+        "description": "Server-sent events: `screen` first, {data, width, height}, the whole visible screen drawn on a cleared terminal with the cursor put back; then `output`, {data}, what the session prints, as it prints it; and `end`, {error?}, when the stream stops. data is base64. A new `screen` comes when the session shows another pane or its pane changes size. To resume after a break, follow again: the new screen is where the session is now. Listed as sessions.stream on /v1/health; a machine reached in a way that cannot stream answers no-stream (501), and the client reads the screen instead.",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Workspace"
+          },
+          {
+            "$ref": "#/components/parameters/Session"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The stream.",
+            "content": {
+              "text/event-stream": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      }
+    },
     "/v1/workspaces/{workspace}/sessions/{session}": {
       "delete": {
         "summary": "Kill session",

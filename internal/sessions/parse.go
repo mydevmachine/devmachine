@@ -88,7 +88,7 @@ func Parse(output string) (Snapshot, error) {
 
 func parseSession(line string) (rawSession, bool) {
 	f := strings.Split(line, "\t")
-	if len(f) != 7 {
+	if len(f) != 7 || strings.HasPrefix(f[0], ViewPrefix) {
 		return rawSession{}, false
 	}
 	windows, errWindows := strconv.Atoi(f[1])
@@ -105,7 +105,7 @@ func parseSession(line string) (rawSession, bool) {
 
 func parsePane(line string) (rawPane, bool) {
 	f := strings.Split(line, "\t")
-	if len(f) != 3 && len(f) != 4 {
+	if (len(f) != 3 && len(f) != 4) || strings.HasPrefix(f[0], ViewPrefix) {
 		return rawPane{}, false
 	}
 	pid, err := strconv.Atoi(f[2])

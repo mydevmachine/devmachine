@@ -23,6 +23,9 @@ const (
 	OpSessionsKeys   = "sessions.keys"
 	OpSessionsScreen = "sessions.screen"
 	OpSessionsKill   = "sessions.kill"
+	// OpSessionsStream follows a session until it ends or the hub's reader
+	// leaves, posting its frames under the id in the "output" argument.
+	OpSessionsStream = "sessions.stream"
 	OpExec           = "exec"
 	OpStats          = "stats"
 	OpLockTake       = "lock.take"
@@ -135,6 +138,18 @@ func (o Ops) run(ctx context.Context, req hub.Request) hub.Response {
 	return hub.Response{ID: req.ID, OK: true, Result: body}
 }
 
+// SendOutput posts frames to the hub under an id; an empty batch says the
+// stream is still there. It fails with hub.ErrOutputGone once nobody reads.
+type SendOutput func(ctx context.Context, id string, frames []sessions.Frame) error
+
+type outputKey struct{}
+
+// WithOutput lets the request handled under ctx send output to the hub that
+// sent it.
+func WithOutput(ctx context.Context, send SendOutput) context.Context {
+	return context.WithValue(ctx, outputKey{}, send)
+}
+
 // OpenInput reads what the hub holds under an id for this sentinel.
 type OpenInput func(ctx context.Context, id string) (io.ReadCloser, error)
 
@@ -181,6 +196,15 @@ func (o Ops) do(ctx context.Context, req hub.Request) (any, error) {
 		return map[string]string{"screen": screen}, err
 	case OpSessionsKill:
 		return map[string]bool{"ok": true}, sessions.Kill(ctx, c, a.str("name"))
+	case OpSessionsStream:
+		send, ok := ctx.Value(outputKey{}).(SendOutput)
+		if !ok || a.str("output") == "" {
+			return nil, fmt.Errorf("%w: the request names no output this sentinel can send", errBadArgs)
+		}
+		// Its own process group, so stopping the stream stops tmux too.
+		return map[string]bool{"ok": true}, stream(remote.OwnProcessGroup(ctx), c, a.str("name"), func(ctx context.Context, frames []sessions.Frame) error {
+			return send(ctx, a.str("output"), frames)
+		})
 	case OpFilesSave:
 		open, ok := ctx.Value(inputKey{}).(OpenInput)
 		if !ok || a.str("input") == "" {
