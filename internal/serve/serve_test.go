@@ -15,6 +15,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/mydevmachine/devmachine/internal/auth"
+	hubpkg "github.com/mydevmachine/devmachine/internal/hub"
 	"github.com/mydevmachine/devmachine/internal/sessions"
 	"github.com/mydevmachine/devmachine/internal/upload"
 )
@@ -120,6 +122,20 @@ func TestEvenHealthNeedsTheToken(t *testing.T) {
 	code, body := call(t, h, "GET", "/v1/health", "", nil)
 	if code != http.StatusOK || body["version"] != "1.2.3" {
 		t.Fatalf("got %d %v", code, body)
+	}
+}
+
+func TestHealthListsWhatThisServerCanDo(t *testing.T) {
+	plain := Handler(&fakeBackend{}, Options{Clients: OneToken(token)})
+	_, body := call(t, plain, "GET", "/v1/health", "", nil)
+	if fmt.Sprint(body["capabilities"]) != "[files]" {
+		t.Fatalf("remote serve lists %v", body["capabilities"])
+	}
+	hub := Handler(&fakeBackend{}, Options{Clients: OneToken(token), Devices: func() (auth.File, error) { return auth.File{}, nil },
+		Hub: hubpkg.NewRegistry(hubpkg.NewBroker())})
+	_, body = call(t, hub, "GET", "/v1/health", "", nil)
+	if fmt.Sprint(body["capabilities"]) != "[files signatures sentinels events]" {
+		t.Fatalf("a hub lists %v", body["capabilities"])
 	}
 }
 

@@ -154,6 +154,9 @@ func withSentinels(rows any, reg *hub.Registry) (any, error) {
 		if known {
 			m["last_seen"] = state.LastSeen
 			m["sentinel_version"] = state.Version
+			if state.Listed {
+				m["sentinel_capabilities"] = state.Capabilities
+			}
 		}
 	}
 	return list, nil

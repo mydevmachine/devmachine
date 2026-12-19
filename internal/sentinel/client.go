@@ -29,6 +29,30 @@ const InlineInput = 64 << 10
 var ErrOldSentinel = errors.New("the sentinel on this machine is too old for this: " +
 	"update it with `devmachine sentinel deploy <machine>`")
 
+// Capabilities a sentinel lists in its beat, beyond what every sentinel
+// does. A name never changes meaning: a new behavior gets a new name.
+const (
+	CapRunInput  = "run.input"
+	CapFilesSave = "files.save"
+)
+
+// Capabilities is what this release's sentinel lists.
+var Capabilities = []string{CapRunInput, CapFilesSave}
+
+// Capable is the part of the hub that knows what each machine's sentinel
+// listed.
+type Capable interface {
+	Capable(machine, name string) (listed, has bool)
+}
+
+// oldSentinel names the machine whose sentinel needs updating.
+func oldSentinel(machine, detail string) error {
+	if detail == "" {
+		return fmt.Errorf("%w (%s)", ErrOldSentinel, machine)
+	}
+	return fmt.Errorf("%w (%s: %s)", ErrOldSentinel, machine, detail)
+}
+
 // Client is a remote.Client that runs each command through a machine's
 // sentinel instead of over SSH, so code written for SSH works unchanged.
 type Client struct {
@@ -57,6 +81,11 @@ func (c Client) RunInput(ctx context.Context, command string, stdin io.Reader) (
 		if len(head) <= InlineInput && utf8.Valid(head) {
 			a["stdin"] = string(head)
 		} else {
+			if cc, ok := c.Hub.(Capable); ok {
+				if listed, has := cc.Capable(c.Machine, CapRunInput); listed && !has {
+					return "", oldSentinel(c.Machine, "it does not list "+CapRunInput)
+				}
+			}
 			id, withdraw, err := c.Hub.Offer(c.Machine, io.MultiReader(bytes.NewReader(head), stdin))
 			if err != nil {
 				return "", err
@@ -70,7 +99,7 @@ func (c Client) RunInput(ctx context.Context, command string, stdin io.Reader) (
 		return "", err
 	}
 	if resp.Kind == KindBadOp {
-		return "", fmt.Errorf("%w (%s)", ErrOldSentinel, resp.Error)
+		return "", oldSentinel(c.Machine, resp.Error)
 	}
 	var r RunResult
 	if len(resp.Result) > 0 {

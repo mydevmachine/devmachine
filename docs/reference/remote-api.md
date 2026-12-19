@@ -32,8 +32,15 @@ curl -H "Authorization: Bearer $TOKEN" "$REMOTE/v1/health"
 ```
 
 ```json
-{"ok": true, "version": "1.2.3"}
+{"ok": true, "version": "1.2.3", "capabilities": ["files"]}
 ```
+
+`capabilities` lists what this server can do beyond the calls every release
+answers: `files` ([Send a file](#send-a-file)), `signatures` (devices sign
+their requests), `sentinels` and `events` (a hub), `trust` (a hub that keeps
+the trust registry). Check for a name before using what it stands for. A
+name never changes meaning, and a server that sends no list is an earlier
+release: treat every capability as missing.
 
 ## For a program in another language
 
@@ -334,7 +341,10 @@ and reads a board's `problems` the way `widgets validate` reports them.
   and `stats` with each beat a sentinel sends. Lines starting with `:` are
   keep-alives.
 - **Sentinel fields** on `GET /v1/machines`: `sentinel` (one is trusted
-  for it), `online`, `last_seen` and `sentinel_version`.
+  for it), `online`, `last_seen`, `sentinel_version` and
+  `sentinel_capabilities`: what the sentinel can do beyond what every
+  sentinel does (`run.input`, `files.save`), absent when it predates the
+  list.
 - **`/v1/sentinel/*`**, the sentinels' own channel, which answers no other
   key and no token.
 

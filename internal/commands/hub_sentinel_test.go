@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -175,6 +176,33 @@ func TestMachinesSayWhetherASentinelAnswersForThem(t *testing.T) {
 	}
 	if list[1]["online"] != false || list[1]["sentinel"] != false {
 		t.Fatalf("laptop = %v", list[1])
+	}
+}
+
+func TestMachinesListTheSentinelsCapabilitiesOnlyWhenItSentThem(t *testing.T) {
+	reg := hub.NewRegistry(hub.NewBroker())
+	reg.Attach("server")
+	reg.Attach("old")
+	if err := reg.ReadBeat(strings.NewReader(`{"version":"0.26.0","capabilities":["run.input","files.save"]}`), "server"); err != nil {
+		t.Fatal(err)
+	}
+	if err := reg.ReadBeat(strings.NewReader(`{"version":"0.24.0"}`), "old"); err != nil {
+		t.Fatal(err)
+	}
+	rows, _ := withSentinels([]map[string]any{{"name": "server"}, {"name": "old"}}, reg)
+	list := rows.([]map[string]any)
+	if fmt.Sprint(list[0]["sentinel_capabilities"]) != "[run.input files.save]" {
+		t.Fatalf("server = %v", list[0])
+	}
+	if _, ok := list[1]["sentinel_capabilities"]; ok {
+		t.Fatalf("a sentinel that sent no list got one: %v", list[1])
+	}
+	if listed, _ := reg.Capable("old", "run.input"); listed {
+		t.Fatal("a sentinel that sent no list counts as listing")
+	}
+	reg.Attach("server")
+	if listed, _ := reg.Capable("server", "run.input"); listed {
+		t.Fatal("a reconnected sentinel kept the list of the one before it")
 	}
 }
 

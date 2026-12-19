@@ -223,7 +223,7 @@ func (o Options) beats(ctx context.Context) {
 }
 
 func (o Options) beat(ctx context.Context) {
-	b := hub.Beat{Version: o.Version, Verifies: o.Verifies != nil && o.Verifies()}
+	b := hub.Beat{Version: o.Version, Verifies: o.Verifies != nil && o.Verifies(), Capabilities: Capabilities}
 	if o.Stats != nil {
 		if s, err := o.Stats(ctx); err == nil {
 			if body, err := json.Marshal(s); err == nil {

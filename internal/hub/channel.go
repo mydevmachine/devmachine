@@ -19,6 +19,9 @@ type Beat struct {
 	// Verifies says the sentinel checks the asking device's signature, so
 	// the hub sends it typed operations with their origin.
 	Verifies bool `json:"verifies,omitempty"`
+	// Capabilities are what the sentinel can do beyond what every sentinel
+	// does. A beat without them comes from a release that predates the list.
+	Capabilities []string `json:"capabilities,omitempty"`
 }
 
 // ServeStream holds a sentinel's stream open and writes each request to it,
@@ -114,7 +117,8 @@ func (r *Registry) ReadBeat(body io.Reader, machine string) error {
 	}
 	r.Beat(machine, b.Version, b.Stats)
 	r.mu.Lock()
-	r.state(machine).Verifies = b.Verifies
+	s := r.state(machine)
+	s.Verifies, s.Capabilities, s.Listed = b.Verifies, b.Capabilities, b.Capabilities != nil
 	r.mu.Unlock()
 	return nil
 }
