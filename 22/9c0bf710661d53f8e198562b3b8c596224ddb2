@@ -1,0 +1,48 @@
+internal/commands/pair.go
+  s_a03a01f733f843::t_ff38acee6a3081 1-611,613-616
+  s_a03a01f733f843::t_653d0bfa57aa2d 612
+internal/serve/pair.go
+  s_a03a01f733f843::t_8d57864e7f514e 1-218,220
+  s_a03a01f733f843::t_e844d8b7903b03 219,221-245
+internal/pair/pair.go
+  s_a03a01f733f843::t_7ee97883217503 1-410,412
+  s_a03a01f733f843::t_2dfbab57072e4b 411,413-429
+SURFACE.txt
+  s_a03a01f733f843::t_c0489b527dcb21 97-104
+docs/changelog.md
+  s_a03a01f733f843::t_98084de55550ea 25-29
+docs/reference/commands.md
+  s_a03a01f733f843::t_dae15401bae42c 1545-1582
+docs/reference/remote-api.md
+  s_a03a01f733f843::t_c20472ce9b9111 436-467
+internal/commands/hub.go
+  s_a03a01f733f843::t_6e96e920528a5e 13,43,101-109,116,129-130
+internal/commands/root.go
+  s_a03a01f733f843::t_9e324f06deace2 169
+internal/pair/pair_test.go
+  s_a03a01f733f843::t_9e3a0608b9037b 1-213
+internal/serve/pair_test.go
+  s_a03a01f733f843::t_8f90cdbea1c5a8 1-165
+internal/serve/serve.go
+  s_a03a01f733f843::t_a431cc4e065a51 102-103,277-280,393-398,635-637
+internal/trust/state.go
+  s_a03a01f733f843::t_a731cfc2bdb61b 5,17-19,175
+internal/trust/store.go
+  s_a03a01f733f843::t_907763bce43388 215
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "229c0bf710661d53f8e198562b3b8c596224ddb2",
+  "prompts": {},
+  "sessions": {
+    "s_a03a01f733f843": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "21f065e4-fac2-461b-b284-ee518236ec8d",
+        "model": "unknown"
+      },
+      "human_author": "Djalma Araujo <djalma@nossomos.cc>"
+    }
+  }
+}
