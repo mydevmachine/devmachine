@@ -1,0 +1,65 @@
+docs/changelog.md
+  s_a03a01f733f843::t_956d023a2e05d0 15-20
+docs/how-it-works/hub-and-sentinels.md
+  s_a03a01f733f843::t_8ce1f902101ae0 125-164
+docs/reference/commands.md
+  s_a03a01f733f843::t_7c46013dc34140 1603,1606,1619-1625
+internal/auth/auth.go
+  s_a03a01f733f843::t_e5035510c685d5 46-61,116-121,133-139
+internal/auth/auth_test.go
+  s_a03a01f733f843::t_d49b7017706c9e 18-19,212-242
+internal/commands/hub_sentinel_test.go
+  s_a03a01f733f843::t_fca32344b075cd 150-151,156,159,162
+internal/commands/remote_serve.go
+  s_a03a01f733f843::t_5036561a82a922 181,185,235,245,276
+internal/commands/sentinel.go
+  s_a03a01f733f843::t_4c0c1045ddecfd 62,87-89,96-104,125,142-145,199-200,207-214,217-220,225-241,301-329,331-337,366-378,381-384,386,389-390,395,397,401-402,429-433,485-506,511-516,520,527-530,540,544-551,581-585,597,599,601-617,629,639-646,713-723,729,741,751-755,770,779-788
+internal/commands/sentinel_verify_test.go
+  s_a03a01f733f843::t_c985f09ff94122 53-60,82-86,96-97,124-126,134,282-336
+internal/commands/session_control.go
+  s_a03a01f733f843::t_da064cae27ab39 36-41,44,49-50,53,106
+internal/commands/sessions.go
+  s_a03a01f733f843::t_5a8f3223cbd249 175,185
+internal/config/config.go
+  s_a03a01f733f843::t_1bd2b82c332a72 947-954
+internal/config/config_test.go
+  s_a03a01f733f843::t_33772016c59333 1949-1958
+internal/hub/channel.go
+  s_a03a01f733f843::t_d207fab3b4bbe3 31-35,41,58,63,143,148
+internal/hub/input.go
+  s_a03a01f733f843::t_8789502d7b2c1e 17-18,48-54,61-65,76-77,81
+internal/hub/registry.go
+  s_a03a01f733f843::t_f9c46c8cd09435 90-98,101-113,116-117,174-176,195-197,199-208,210,212,214-215,220,225-226,228,231-236,241,245-274,286,289-291,294,321-322,325,329,338-339,343-351,353-362,365-370,372,377-378,397-402,404,416,421-439,450-454,486-495,525-529,532-533,536
+internal/hub/registry_test.go
+  s_a03a01f733f843::t_be60d260c775a3 13,15,311-433
+internal/sentinel/client.go
+  s_a03a01f733f843::t_229b83a4232c78 61-71,93-100,103-110,119
+internal/sentinel/ops.go
+  s_a03a01f733f843::t_28b6c094f6c955 70-76,85-92
+internal/sentinel/verify_test.go
+  s_a03a01f733f843::t_3260051211ed5f 5,228-240
+internal/serve/hub.go
+  s_a03a01f733f843::t_f04531343d2f88 31
+internal/trust/state.go
+  s_a03a01f733f843::t_1d43881039d1d9 95-97,181-187,193
+internal/trust/store.go
+  s_a03a01f733f843::t_082ffbe9f664ac 215
+internal/trust/trust.go
+  s_a03a01f733f843::t_eb09e1f0bb8d61 52-54
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "8db74001ddb13202113d1bddf5b0ce7cbeb6cb0d",
+  "prompts": {},
+  "sessions": {
+    "s_a03a01f733f843": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "21f065e4-fac2-461b-b284-ee518236ec8d",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Djalma Araujo <djalma@nossomos.cc>"
+    }
+  }
+}
