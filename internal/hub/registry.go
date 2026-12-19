@@ -10,6 +10,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"slices"
 	"sort"
 	"sync"
 	"time"
@@ -80,6 +81,10 @@ type MachineState struct {
 	Version  string          `json:"version,omitempty"`
 	Stats    json.RawMessage `json:"stats,omitempty"`
 	Verifies bool            `json:"verifies,omitempty"`
+	// Capabilities are the sentinel's, from its latest beat; Listed says it
+	// sent a list at all, which an earlier release does not.
+	Capabilities []string `json:"capabilities,omitempty"`
+	Listed       bool     `json:"-"`
 }
 
 // Link is one sentinel's open stream.
@@ -171,6 +176,9 @@ func (r *Registry) Attach(machine string) *Link {
 	r.links[machine] = l
 	s := r.state(machine)
 	s.LastSeen = r.now()
+	// What the sentinel can do is known again from its first beat on this
+	// connection: it may have been replaced by an earlier release.
+	s.Verifies, s.Capabilities, s.Listed = false, nil, false
 	changed := r.setOnline(s, true)
 	r.mu.Unlock()
 	if changed {
@@ -377,6 +385,19 @@ func newID() (string, error) {
 		return "", fmt.Errorf("making a request id: %w", err)
 	}
 	return hex.EncodeToString(b), nil
+}
+
+// Capable says whether a machine's sentinel listed its capabilities, and if
+// so whether name is among them. A sentinel that listed none predates the
+// list: the caller cannot know, and falls back to what it did before.
+func (r *Registry) Capable(machine, name string) (listed, has bool) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	s, ok := r.states[machine]
+	if !ok || !s.Listed {
+		return false, false
+	}
+	return true, slices.Contains(s.Capabilities, name)
 }
 
 type originKey struct{}

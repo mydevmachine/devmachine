@@ -84,6 +84,9 @@ func TestShortTextInputStillTravelsInTheRequest(t *testing.T) {
 }
 
 func TestASentinelThatDoesNotKnowInputsSaysToUpdateIt(t *testing.T) {
+	listed := Capabilities
+	Capabilities = nil
+	t.Cleanup(func() { Capabilities = listed })
 	c := connected(t, func(_ context.Context, r hub.Request) hub.Response {
 		if r.Op == OpRunInput {
 			return hub.Response{Kind: KindBadOp, Error: `this sentinel does not know the operation: "run.input"`}
@@ -91,8 +94,28 @@ func TestASentinelThatDoesNotKnowInputsSaysToUpdateIt(t *testing.T) {
 		return hub.Response{OK: true}
 	})
 	_, err := c.RunInput(context.Background(), "cat", strings.NewReader(strings.Repeat("x", InlineInput+1)))
-	if !errors.Is(err, ErrOldSentinel) {
+	if !errors.Is(err, ErrOldSentinel) || !strings.Contains(err.Error(), "server") {
 		t.Fatalf("got %v", err)
+	}
+}
+
+func TestTheHubNeverSendsAnInputToASentinelThatDoesNotListIt(t *testing.T) {
+	listed := Capabilities
+	Capabilities = []string{CapFilesSave}
+	t.Cleanup(func() { Capabilities = listed })
+	var ops []string
+	c := connected(t, func(_ context.Context, r hub.Request) hub.Response {
+		ops = append(ops, r.Op)
+		return hub.Response{OK: true}
+	})
+	reg := c.Hub.(*hub.Registry)
+	waitFor(t, "the sentinel's list", func() bool { known, _ := reg.Capable("server", CapFilesSave); return known })
+	_, err := c.RunInput(context.Background(), "cat", strings.NewReader(strings.Repeat("x", InlineInput+1)))
+	if !errors.Is(err, ErrOldSentinel) || !strings.Contains(err.Error(), "server") || len(ops) != 0 {
+		t.Fatalf("got %v, sent %v", err, ops)
+	}
+	if _, err := c.Run(context.Background(), "true"); err != nil || len(ops) != 1 || ops[0] != OpRun {
+		t.Fatalf("a plain command: %v, sent %v", err, ops)
 	}
 }
 

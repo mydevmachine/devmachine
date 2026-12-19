@@ -12,6 +12,12 @@ To get the latest version, see [Upgrade](upgrade.md).
 
 ### Added
 
+- **Capabilities.** `/v1/health` lists what the server can do
+  (`capabilities`), each sentinel lists what it can do in its heartbeat, and
+  `/v1/machines` shows it as `sentinel_capabilities`. The hub no longer sends
+  a sentinel an input it does not list, and the error names the machine to
+  update. A side that sends no list is an earlier release and is handled as
+  before.
 - **Sentinels that verify the device**, for review: [Sentinels verify the
   device](how-it-works/sentinels-verify-the-device.md). With a pinned trust
   registry, `sentinel deploy` turns on a sentinel's own check of the asking

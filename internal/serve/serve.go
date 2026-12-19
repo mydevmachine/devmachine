@@ -121,7 +121,7 @@ func CheckLoopback(address string) error {
 func Handler(b Backend, o Options) http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /v1/health", func(w http.ResponseWriter, _ *http.Request) {
-		write(w, http.StatusOK, map[string]any{"ok": true, "version": o.Version})
+		write(w, http.StatusOK, map[string]any{"ok": true, "version": o.Version, "capabilities": o.capabilities()})
 	})
 	mountOpenAPI(mux)
 	if lib, ok := b.(Library); ok {
@@ -570,4 +570,29 @@ func Run(ctx context.Context, listener net.Listener, h http.Handler) error {
 		return fmt.Errorf("stopping the server: %w", err)
 	}
 	return nil
+}
+
+// Capabilities a server lists on /v1/health, beyond the calls every release
+// answers. A name never changes meaning: a new behavior gets a new name, and
+// a server that lists nothing predates the list.
+const (
+	CapFiles      = "files"
+	CapSignatures = "signatures"
+	CapSentinels  = "sentinels"
+	CapEvents     = "events"
+	CapTrust      = "trust"
+)
+
+func (o Options) capabilities() []string {
+	out := []string{CapFiles}
+	if o.Devices != nil {
+		out = append(out, CapSignatures)
+	}
+	if o.Hub != nil {
+		out = append(out, CapSentinels, CapEvents)
+	}
+	if o.Trust != nil {
+		out = append(out, CapTrust)
+	}
+	return out
 }

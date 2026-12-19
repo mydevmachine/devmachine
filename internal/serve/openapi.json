@@ -781,6 +781,13 @@
           },
           "version": {
             "type": "string"
+          },
+          "capabilities": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "What this server can do beyond the calls every release answers, such as files, signatures, sentinels, events or trust. Absent from a release before the list: treat every capability as missing."
           }
         }
       },
@@ -828,6 +835,13 @@
           },
           "sentinel_version": {
             "type": "string"
+          },
+          "sentinel_capabilities": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "What the machine's sentinel can do beyond what every sentinel does, such as run.input or files.save. Absent when its sentinel predates the list."
           }
         },
         "additionalProperties": true

@@ -1571,7 +1571,8 @@ The hub answers for the whole network, and a network may have several. See
   their requests instead of sending a token; machines with a connected
   sentinel are reached through it, the others over SSH; `/v1/events` streams
   `machine` (online or offline) and `stats` events. `/v1/machines` adds
-  `online`, `sentinel`, `last_seen` and `sentinel_version` to each machine.
+  `online`, `sentinel`, `last_seen`, `sentinel_version` and
+  `sentinel_capabilities` to each machine.
   It listens on loopback only. `--token-file` is optional: without it, only
   signed requests are answered. `--git-sync` pulls and pushes the
   configuration's repository every interval.
