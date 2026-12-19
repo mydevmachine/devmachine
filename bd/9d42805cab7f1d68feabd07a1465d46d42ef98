@@ -1,0 +1,38 @@
+internal/trust/merge.go
+  s_a03a01f733f843::t_d4436f18f78fd8 1-90
+internal/trust/trust.go
+  s_a03a01f733f843::t_61834b53cf1c63 1-175
+docs/how-it-works/devices-and-auth.md
+  s_a03a01f733f843::t_7bb079fc7c1559 85-88
+docs/how-it-works/the-trust-registry.md
+  s_a03a01f733f843::t_f7801cc31fa483 1-222
+  s_a03a01f733f843::t_80f47d4537710e 223-228
+  s_a03a01f733f843::t_ef1903e8e61618 229-230
+internal/trust/state.go
+  s_a03a01f733f843::t_4de7744f22374a 1-262
+internal/trust/recovery.go
+  s_a03a01f733f843::t_7a7143bb1ce01d 1-98
+docs/changelog.md
+  s_a03a01f733f843::t_3e10dfff97dcf2 15-19
+internal/trust/trust_test.go
+  s_a03a01f733f843::t_215f7f7bad914c 1-356,359-360
+  s_a03a01f733f843::t_a271a355796ce7 357-358,361-468
+docs/index.md
+  s_a03a01f733f843::t_2e5699c7c46c04 235-237
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "bd9d42805cab7f1d68feabd07a1465d46d42ef98",
+  "prompts": {},
+  "sessions": {
+    "s_a03a01f733f843": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "21f065e4-fac2-461b-b284-ee518236ec8d",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Djalma Araujo <djalma@nossomos.cc>"
+    }
+  }
+}
