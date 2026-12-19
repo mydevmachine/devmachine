@@ -1,0 +1,51 @@
+internal/sentinel/sentinel.go
+  s_a03a01f733f843::t_952daec47542f3 48-54,219-226,232-243,248-250,252-256
+internal/hub/channel.go
+  s_a03a01f733f843::t_04990047101f7c 25-27
+  s_a03a01f733f843::t_8feb418bc7ef93 83-84,91-95,128-136
+internal/sentinel/watch.go
+  s_a03a01f733f843::t_6b0c89ce25656a 1-61
+internal/stats/live_test.go
+  s_a03a01f733f843::t_1d926033105d84 1-110
+internal/stats/live.go
+  s_a03a01f733f843::t_1830d6a5e149fb 1-447,449
+  s_a03a01f733f843::t_a977cb85f4ae66 448,450-475
+docs/changelog.md
+  s_a03a01f733f843::t_8aec289f2eb8bc 15-21
+docs/reference/remote-api.md
+  s_a03a01f733f843::t_81dbdd4a6d6027 343-363
+internal/commands/hub_get.go
+  s_a03a01f733f843::t_4fb69a9e42db72 54,62-64,72,94-95,99-113,118-119
+internal/commands/hub_sentinel_test.go
+  s_a03a01f733f843::t_b6577d42ee998d 323,342
+internal/commands/sentinel.go
+  s_a03a01f733f843::t_c80ea2ff16b96a 119-120,130,989-1011
+internal/hub/registry.go
+  s_a03a01f733f843::t_335fcb41621201 7,89-93,134-145,362-363,377-379,385-388,398-476,592-596,600-612
+internal/hub/registry_test.go
+  s_a03a01f733f843::t_44637abb1c2098 10,452-590
+internal/sentinel/watch_test.go
+  s_a03a01f733f843::t_77d2641e46b7eb 1-76
+internal/serve/openapi.json
+  s_a03a01f733f843::t_424a802791abcc 695-716
+internal/serve/serve.go
+  s_a03a01f733f843::t_93ffe0566fe5a5 587-591,600
+internal/serve/serve_test.go
+  s_a03a01f733f843::t_d083e9b7150597 137
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "0427dbb54d37ce24d8996b7d10c4259b2baff3f4",
+  "prompts": {},
+  "sessions": {
+    "s_a03a01f733f843": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "21f065e4-fac2-461b-b284-ee518236ec8d",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Djalma Araujo <djalma@nossomos.cc>"
+    }
+  }
+}
