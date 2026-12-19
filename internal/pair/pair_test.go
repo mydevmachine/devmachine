@@ -82,7 +82,10 @@ func TestOnlyAPrincipalTicketWithASaneLifeIsMade(t *testing.T) {
 	s, _ := store(t)
 	ticket, _ := NewTicketValue()
 	if _, err := s.NewTicket("mac", Hash(ticket), auth.Sentinel, "", 0); err == nil {
-		t.Fatal("a sentinel ticket was made")
+		t.Fatal("a machine's ticket without the machine was made")
+	}
+	if _, err := s.NewTicket("mac", Hash(ticket), "root", "x", 0); err == nil {
+		t.Fatal("a ticket for an unknown role was made")
 	}
 	if _, err := s.NewTicket("mac", Hash(ticket), auth.Principal, "", 48*time.Hour); err == nil {
 		t.Fatal("a two-day ticket was made")
@@ -209,5 +212,53 @@ func TestANameOrKeyAlreadyTrustedLeavesTheTicketUnspent(t *testing.T) {
 	}
 	if _, err := s.Redeem(ticket, "phone", "", keyLine(t), refuse); err != nil {
 		t.Fatalf("the ticket was spent on the refused try: %v", err)
+	}
+}
+
+func TestADevicesTicketAndAMachinesLiveSideBySide(t *testing.T) {
+	s, _ := store(t)
+	device, _ := NewTicketValue()
+	machine, _ := NewTicketValue()
+	_, _ = s.NewTicket("mac", Hash(device), auth.Principal, "", 0)
+	if _, err := s.NewTicket("mac", Hash(machine), auth.Sentinel, "acme-01", 0); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.Redeem(device, "phone", "", keyLine(t), nil); err != nil {
+		t.Fatalf("the machine's ticket replaced the device's: %v", err)
+	}
+	r, err := s.Redeem(machine, "other", "", keyLine(t), nil)
+	if err != nil || r.Name != "acme-01" || r.Role != auth.Sentinel {
+		t.Fatalf("got %+v %v", r, err)
+	}
+}
+
+func TestAMachinesLinkSaysSo(t *testing.T) {
+	l := Link{Hub: "http://203.0.113.7:7533", HubKey: "SHA256:abc", Ticket: "t-1", Machine: true}
+	got, err := ParseLink(l.String())
+	if err != nil || got != l {
+		t.Fatalf("got %+v %v", got, err)
+	}
+	if _, err := ParseLink(strings.Replace(l.String(), "as=machine", "as=robot", 1)); err == nil {
+		t.Fatal("a link joining as something unknown was read")
+	}
+}
+
+func TestTwoRequestsForOneNameAreNotBothApproved(t *testing.T) {
+	s, _ := store(t)
+	var ids []string
+	for i := 0; i < 2; i++ {
+		ticket, _ := NewTicketValue()
+		_, _ = s.NewTicket("mac"+string(rune('a'+i)), Hash(ticket), auth.Sentinel, "acme-01", 0)
+		r, err := s.Redeem(ticket, "", "", keyLine(t), nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		ids = append(ids, r.ID)
+	}
+	if _, err := s.Decide(ids[0], "maca", true); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.Decide(ids[1], "macb", true); !errors.Is(err, ErrTaken) {
+		t.Fatalf("a second request for acme-01 was approved: %v", err)
 	}
 }

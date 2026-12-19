@@ -1545,8 +1545,8 @@ sentinel answers for its own machine.
 ## pair
 
 ```
-devmachine pair new [--hub url] [--ttl 15m] [--name name]
-devmachine pair join <link> [--name name]
+devmachine pair new [--hub url] [--ttl 15m] [--name name | --machine name]
+devmachine pair join <link> [--name name] [--yes]
 devmachine pair pending [--hub url]
 devmachine pair approve <id> --code <code> [--hub url]
 devmachine pair deny <id> [--hub url]
@@ -1567,6 +1567,17 @@ feature has been reviewed. `auth join` and `auth add` keep working.
 - `join` runs on the new device. It makes the device's key if there is
   none, sends the public key with the ticket, checks that the answer is
   signed by the hub key the link names, prints a code, and waits.
+- `new --machine <name>` enrolls a machine instead, with no SSH from you.
+  It prints one line to run on the machine: it installs devmachine, then
+  runs `pair join` with sudo. That `join` says what the machine accepts
+  (anyone the hub trusts as a principal can run commands on it as root) and
+  asks first, unless `--yes`. It sends the sentinel's own key. Once you
+  approve, it installs the sentinel as a root service for that hub, the
+  same one `sentinel install` writes, and `approve` trusts the key as that
+  machine's sentinel. It never replaces a sentinel already trusted under
+  that name. The machine must reach the hub. `setup` and `sync` still go
+  over SSH. `sudo devmachine sentinel uninstall` on the machine takes the
+  sentinel off it.
 - `pending` lists the devices waiting, each with its code.
 - `approve` checks that `--code` matches the waiting request, tells the
   hub, then trusts the key the way `auth add` does (an entry in the

@@ -27,6 +27,8 @@ To get the latest version, see [Upgrade](upgrade.md).
   public key, both screens show the same code, and `pair approve` trusts it.
   `pair revoke` cuts a device off on every hub at once. The hub needs
   `hub serve --pairing`, which stays hidden until the feature is reviewed.
+  `pair new --machine <name>` prints one line that enrolls a machine with no
+  SSH from you: once approved, the machine runs its sentinel as a service.
 - **Follow a session live.** `GET /v1/workspaces/{w}/sessions/{s}/stream`
   sends the session's screen, then what it prints as it prints it, in one
   open request, through a sentinel or over SSH, and `devmachine hub follow`
