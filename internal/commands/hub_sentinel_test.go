@@ -147,18 +147,19 @@ func TestDeployingAgainReplacesTheSentinelsOldKey(t *testing.T) {
 func TestASentinelIsUsedOnlyWhenConnectedAndNeverThroughTheGate(t *testing.T) {
 	reg := hub.NewRegistry(hub.NewBroker())
 	m := config.Machine{Name: "server"}
-	if _, ok := (reach{sentinels: reg}).sentinelFor(m, "alice"); ok {
+	alice := &config.Workspace{Name: "alice"}
+	if _, ok := (reach{sentinels: reg}).sentinelFor(m, alice); ok {
 		t.Fatal("a machine with no sentinel went through one")
 	}
 	l := reg.Attach("server")
 	defer reg.Detach(l)
-	if _, ok := (reach{sentinels: reg}).sentinelFor(m, "alice"); !ok {
+	if _, ok := (reach{sentinels: reg}).sentinelFor(m, alice); !ok {
 		t.Fatal("a connected sentinel was not used")
 	}
-	if _, ok := (reach{sentinels: reg, gate: true}).sentinelFor(m, "alice"); ok {
+	if _, ok := (reach{sentinels: reg, gate: true}).sentinelFor(m, alice); ok {
 		t.Fatal("a gated key went through a sentinel")
 	}
-	if _, ok := (reach{}).sentinelFor(m, "alice"); ok {
+	if _, ok := (reach{}).sentinelFor(m, alice); ok {
 		t.Fatal("`remote serve`, which has no hub, went through a sentinel")
 	}
 }

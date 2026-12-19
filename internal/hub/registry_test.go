@@ -10,7 +10,9 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"strconv"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -304,5 +306,128 @@ func TestAnInputIsNotReadPastTheRequestThatOwnsIt(t *testing.T) {
 	withdraw()
 	if n, err := body.Read(make([]byte, 8)); n != 0 || err == nil || errors.Is(err, io.EOF) {
 		t.Fatalf("read %d bytes after the request ended (%v)", n, err)
+	}
+}
+
+// answering attaches a sentinel that answers every request with its own
+// name, and returns the requests it saw.
+func answering(t *testing.T, r *Registry, id Sentinel) *[]Request {
+	t.Helper()
+	l := r.AttachSentinel(id)
+	t.Cleanup(func() { r.Detach(l) })
+	var seen []Request
+	var mu sync.Mutex
+	go func() {
+		for {
+			select {
+			case <-l.Done():
+				return
+			case req := <-l.Requests():
+				mu.Lock()
+				seen = append(seen, req)
+				mu.Unlock()
+				_ = r.Answer(id.Name, Response{ID: req.ID, OK: true, Result: json.RawMessage(strconv.Quote(id.Name))})
+			}
+		}
+	}()
+	return &seen
+}
+
+func callWho(t *testing.T, r *Registry, workspace string) (string, error) {
+	t.Helper()
+	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+	defer cancel()
+	resp, err := r.Call(ctx, "main", Request{Op: "run", Workspace: workspace})
+	if err != nil {
+		return "", err
+	}
+	var who string
+	_ = json.Unmarshal(resp.Result, &who)
+	return who, nil
+}
+
+func TestAWorkspaceRequestGoesToItsOwnSentinelAndTheRestToTheMachines(t *testing.T) {
+	r := testRegistry(t)
+	answering(t, r, Sentinel{Name: "main.web", Machine: "main", Workspace: "web"})
+	if who, err := callWho(t, r, ""); err == nil {
+		t.Fatalf("a request for the machine went to web's sentinel, %q", who)
+	}
+	if who, err := callWho(t, r, "web"); err != nil || who != "main.web" {
+		t.Fatalf("web's request: %q %v", who, err)
+	}
+	if _, err := callWho(t, r, "api"); err == nil || !strings.Contains(err.Error(), "api") {
+		t.Fatalf("another workspace went to web's sentinel: %v", err)
+	}
+	answering(t, r, Sentinel{Name: "main", Machine: "main"})
+	for workspace, want := range map[string]string{"web": "main.web", "api": "main", "": "main"} {
+		if who, err := callWho(t, r, workspace); err != nil || who != want {
+			t.Fatalf("%q went to %q (%v), not %q", workspace, who, err, want)
+		}
+	}
+	if !r.Online("main") || !r.Serves("main", "api") {
+		t.Fatal("the machine is not online")
+	}
+}
+
+func TestOnlyTheSentinelARequestWentToMayAnswerItOrTakeItsInput(t *testing.T) {
+	r := testRegistry(t)
+	web := r.AttachSentinel(Sentinel{Name: "main.web", Machine: "main", Workspace: "web"})
+	defer r.Detach(web)
+	api := r.AttachSentinel(Sentinel{Name: "main.api", Machine: "main", Workspace: "api"})
+	id, withdraw, err := r.OfferFor("main", "web", strings.NewReader("secret"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer withdraw()
+	if _, ok := r.TakeInput("main.api", id); ok {
+		t.Fatal("api's sentinel took web's input")
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+	defer cancel()
+	done := make(chan error, 1)
+	go func() {
+		_, err := r.Call(ctx, "main", Request{Op: "run", Workspace: "web"})
+		done <- err
+	}()
+	req := <-web.Requests()
+	if err := r.Answer("main.api", Response{ID: req.ID, OK: true}); err == nil {
+		t.Fatal("api's sentinel answered web's request")
+	}
+	_ = r.Answer("main.web", Response{ID: req.ID, OK: true})
+	if err := <-done; err != nil {
+		t.Fatal(err)
+	}
+	r.Detach(api)
+	if !r.Online("main") {
+		t.Fatal("the machine went offline while web's sentinel is connected")
+	}
+}
+
+func TestOnlyTheMachinesSentinelSetsItsFiguresAndASilentOneDoesNotHideTheOthers(t *testing.T) {
+	r := testRegistry(t)
+	clock := time.Unix(1_800_000_000, 0)
+	r.now = func() time.Time { return clock }
+	whole := r.AttachSentinel(Sentinel{Name: "main", Machine: "main"})
+	defer r.Detach(whole)
+	web := r.AttachSentinel(Sentinel{Name: "main.web", Machine: "main", Workspace: "web"})
+	defer r.Detach(web)
+	r.Beat("main", "1.0.0", json.RawMessage(`{"load":1}`))
+	r.Beat("main.web", "2.0.0", json.RawMessage(`{"load":9}`))
+	if s, _ := r.State("main"); s.Version != "1.0.0" || string(s.Stats) != `{"load":1}` {
+		t.Fatalf("web's beat replaced the machine's figures: %+v", s)
+	}
+	r.Beat("ghost", "1.0.0", nil)
+	if _, ok := r.State("ghost"); ok {
+		t.Fatal("a beat from no open link made up a machine")
+	}
+	clock = clock.Add(OfflineAfter / 2)
+	r.Beat("main.web", "2.0.0", nil)
+	clock = clock.Add(OfflineAfter/2 + time.Second)
+	r.Sweep()
+	if r.Serves("main", "") {
+		t.Fatal("the silent machine sentinel still takes the machine's requests")
+	}
+	if !r.Online("main") || !r.Serves("main", "web") {
+		t.Fatal("web's live sentinel went offline with the silent one")
 	}
 }

@@ -51,6 +51,14 @@ type verifiedWorld struct {
 
 func newVerifiedWorld(t *testing.T, until time.Time) *verifiedWorld {
 	t.Helper()
+	return newVerifiedWorldOf(t, until, "")
+}
+
+// newVerifiedWorldOf is newVerifiedWorld with, when workspace is set, the
+// sentinel of that workspace in place of the machine's: it runs as the
+// workspace's account only.
+func newVerifiedWorldOf(t *testing.T, until time.Time, workspace string) *verifiedWorld {
+	t.Helper()
 	me, err := user.Current()
 	if err != nil {
 		t.Fatal(err)
@@ -71,7 +79,11 @@ func newVerifiedWorld(t *testing.T, until time.Time) *verifiedWorld {
 		t.Fatal(err)
 	}
 	state, _ := store.State()
-	add, err := state.Write(trust.OpAdd, &trust.Device{Name: "main", Role: auth.Sentinel, Machine: "main", Key: trust.PublicLine(sentinelKey.PublicKey())}, "", alice, at)
+	trusted := trust.Device{Name: "main", Role: auth.Sentinel, Machine: "main", Key: trust.PublicLine(sentinelKey.PublicKey())}
+	if workspace != "" {
+		trusted.Name, trusted.Workspace = "main."+workspace, workspace
+	}
+	add, err := state.Write(trust.OpAdd, &trusted, "", alice, at)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -81,7 +93,8 @@ func newVerifiedWorld(t *testing.T, until time.Time) *verifiedWorld {
 
 	cfg := t.TempDir()
 	writeCommandFile(t, filepath.Join(cfg, "config.yml"), "machines:\n  - name: main\n    hosts: [203.0.113.10]\n"+
-		"workspaces:\n  - name: web\n    machine: main\n    user: "+me.Username+"\n")
+		"workspaces:\n  - name: web\n    machine: main\n    user: "+me.Username+"\n"+
+		"  - name: api\n    machine: main\n    user: someone-else\n")
 	reg := hub.NewRegistry(hub.NewBroker())
 	reg.SetSigner(hubKey)
 	srv := httptest.NewServer(serve.Handler(serveBackend{opts: &options{configDir: cfg}, via: reach{sentinels: reg}}, serve.Options{
@@ -108,6 +121,9 @@ func newVerifiedWorld(t *testing.T, until time.Time) *verifiedWorld {
 		t.Fatalf("the sentinel could not read the registry: %v", err)
 	}
 	ops := sentinel.Ops{Local: remote.Local(), Current: me.Username, Lock: sentinel.NewLock(t.TempDir()), Verify: v}
+	if workspace != "" {
+		ops.Only, ops.Workspace = me.Username, workspace
+	}
 	go func() {
 		_ = sentinel.Run(ctx, sentinel.Options{
 			Hub: srv.URL, Signer: sentinelKey, HubKey: hubKey.PublicKey(), Machine: "main",
@@ -115,10 +131,7 @@ func newVerifiedWorld(t *testing.T, until time.Time) *verifiedWorld {
 		})
 	}()
 	deadline := time.Now().Add(10 * time.Second)
-	for {
-		if s, ok := reg.State("main"); ok && s.Verifies && reg.Online("main") {
-			break
-		}
+	for !reg.Verifies("main", workspace) || !reg.Online("main") {
 		if time.Now().After(deadline) {
 			t.Fatal("the sentinel never said it verifies")
 		}
@@ -264,5 +277,60 @@ func TestTheSentinelServiceCarriesTheCheckOnlyFromADeviceWithAnAnchor(t *testing
 	}
 	if _, err := (sentinelVerify{Anchor: anchor, Accounts: []string{"web=../root"}}).parse(); err == nil {
 		t.Fatal("an account that is not a name was taken")
+	}
+}
+
+func TestAWorkspacesOwnSentinelRunsItsCommandsAndNoOtherWorkspaces(t *testing.T) {
+	w := newVerifiedWorldOf(t, time.Time{}, "web")
+	code, body := w.post(t, "/v1/workspaces/web/run", `{"command":"echo by-webs-own-sentinel"}`)
+	if code != http.StatusOK || !strings.Contains(body, "by-webs-own-sentinel") {
+		t.Fatalf("%d %s", code, body)
+	}
+	code, body = w.post(t, "/v1/workspaces/api/run", `{"command":"id"}`)
+	if code == http.StatusOK {
+		t.Fatalf("api's command ran through web's sentinel: %s", body)
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	resp, err := w.reg.Call(ctx, "main", hub.Request{Op: "run", Workspace: "web", User: "root", Args: map[string]any{"command": "id"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if resp.OK || resp.Kind != sentinel.KindForbidden {
+		t.Fatalf("web's sentinel ran a command as root: %+v", resp)
+	}
+	if _, err := w.reg.Call(ctx, "main", hub.Request{Op: "stats"}); err == nil {
+		t.Fatal("a request for the machine went to web's sentinel")
+	}
+}
+
+func TestAWorkspaceSentinelsServiceRunsAsItsAccount(t *testing.T) {
+	targets := []hubTarget{{URL: "http://100.64.0.1:7533", Key: trust.PublicLine(newSigner(t).PublicKey())}}
+	svc := workspaceService("web", "alice", "/home/alice")
+	unit, err := installScriptFor("linux", svc, targets, []string{"--machine", "main"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{"User=alice\n", "Environment=" + device.EnvVar + "=/home/alice/.devmachine-sentinel\n",
+		"/etc/systemd/system/devmachine-sentinel-web.service", "systemctl restart devmachine-sentinel-web", "sudo -n -H -u 'alice' mkdir -p", "--machine main"} {
+		if !strings.Contains(unit, want) {
+			t.Fatalf("the unit lacks %q:\n%s", want, unit)
+		}
+	}
+	plist, err := installScriptFor("darwin", workspaceService("web", "alice", "/Users/alice"), targets, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{"<key>UserName</key><string>alice</string>", "sh.mydevmachine.sentinel.web",
+		"/Users/alice/.devmachine-sentinel", "/Library/LaunchDaemons/sh.mydevmachine.sentinel.web.plist"} {
+		if !strings.Contains(plist, want) {
+			t.Fatalf("the plist lacks %q:\n%s", want, plist)
+		}
+	}
+	if _, err := installScriptFor("linux", workspaceService("web", "al;ice", "/home/x"), targets, nil); err == nil {
+		t.Fatal("an account that is not one went in the unit")
+	}
+	if _, err := installScriptFor("linux", workspaceService("web", "alice", "/home/a lice"), targets, nil); err == nil {
+		t.Fatal("a home with a space went in the unit")
 	}
 }

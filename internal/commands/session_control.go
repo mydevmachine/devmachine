@@ -33,21 +33,24 @@ type reach struct {
 
 // sentinelFor is the machine's sentinel as a client, when the hub has one
 // connected for it. A gated key reaches only the gate, never a sentinel.
-func (r reach) sentinelFor(m config.Machine, user string) (remote.Client, bool) {
-	if r.sentinels == nil || r.gate || !r.sentinels.Online(m.Name) {
+func (r reach) sentinelFor(m config.Machine, w *config.Workspace) (remote.Client, bool) {
+	c := sentinel.Client{Hub: r.sentinels, Machine: m.Name}
+	if w != nil {
+		c.Workspace, c.User = w.Name, w.LinuxUser()
+	}
+	if r.sentinels == nil || r.gate || !r.sentinels.Serves(m.Name, c.Workspace) {
 		return nil, false
 	}
-	return sentinel.Client{Hub: r.sentinels, Machine: m.Name, User: user}, true
+	return c, true
 }
 
 // verifying says the machine's sentinel checks the asking device, so it
 // gets typed operations, never the hub's own commands.
-func (r reach) verifying(m config.Machine) bool {
-	if r.sentinels == nil || r.gate || !r.sentinels.Online(m.Name) {
+func (r reach) verifying(m config.Machine, workspace string) bool {
+	if r.sentinels == nil || r.gate || !r.sentinels.Serves(m.Name, workspace) {
 		return false
 	}
-	s, ok := r.sentinels.State(m.Name)
-	return ok && s.Verifies
+	return r.sentinels.Verifies(m.Name, workspace)
 }
 
 // call sends one typed operation to the machine's sentinel and reads its
@@ -100,7 +103,7 @@ func inWorkspaceFor(ctx context.Context, limit time.Duration, cfg config.Config,
 	}
 	ctx, cancel := context.WithTimeout(ctx, limit)
 	defer cancel()
-	if c, ok := via.sentinelFor(m, w.LinuxUser()); ok {
+	if c, ok := via.sentinelFor(m, &w); ok {
 		return do(ctx, c)
 	}
 	client, _, err := dialMux(ctx, via.machine(m), w.LinuxUser())

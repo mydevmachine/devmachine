@@ -172,7 +172,7 @@ func collectWorkspaceSessions(ctx context.Context, cfg config.Config, via reach,
 	}
 	ctx, cancel := context.WithTimeout(ctx, sessionsTimeout)
 	defer cancel()
-	if via.verifying(m) {
+	if via.verifying(m, w.Name) {
 		var found []sessions.Session
 		if err := via.call(ctx, m, hub.Request{Op: sentinel.OpSessionsList, Workspace: w.Name, User: w.LinuxUser()}, &found); err != nil {
 			return fail(err)
@@ -182,7 +182,7 @@ func collectWorkspaceSessions(ctx context.Context, cfg config.Config, via reach,
 		}
 		return result
 	}
-	if c, ok := via.sentinelFor(m, w.LinuxUser()); ok {
+	if c, ok := via.sentinelFor(m, &w); ok {
 		found, err := sessions.Collect(ctx, c)
 		if err != nil {
 			return fail(err)

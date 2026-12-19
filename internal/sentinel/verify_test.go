@@ -2,6 +2,7 @@ package sentinel
 
 import (
 	"bytes"
+	"context"
 	"crypto/ed25519"
 	"crypto/rand"
 	"crypto/sha256"
@@ -222,5 +223,18 @@ func TestAnOriginThatLeavesOutWhatTheDeviceSignedIsRefused(t *testing.T) {
 		Origin: signed(t, w.alice, "POST", "/v1/workspaces/web/sessions/build/input", `{"text":"make","submit":"no"}`)}
 	if err := w.v.Check(&odd); !errors.Is(err, ErrNeedsDevice) {
 		t.Fatalf("a submit that is not true or false passed: %v", err)
+	}
+}
+
+func TestAWorkspacesSentinelRefusesAnyOtherWorkspace(t *testing.T) {
+	o := Ops{Workspace: "web", Only: "web"}
+	for _, req := range []hub.Request{
+		{ID: "1", Op: "run", Workspace: "api", Args: map[string]any{"command": "id"}},
+		{ID: "2", Op: "stats"},
+		{ID: "3", Op: "run", Workspace: "web", User: "root", Args: map[string]any{"command": "id"}},
+	} {
+		if resp := o.Handle(context.Background(), req); resp.OK || resp.Kind != KindForbidden {
+			t.Fatalf("%+v ran: %+v", req, resp)
+		}
 	}
 }

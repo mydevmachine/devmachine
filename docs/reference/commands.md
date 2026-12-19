@@ -1600,10 +1600,10 @@ The hub answers for the whole network, and a network may have several. See
 ## sentinel
 
 ```
-devmachine sentinel deploy <machine> [--hub url --hub-key key]... [--binary path]
+devmachine sentinel deploy <machine> [--workspace name] [--hub url --hub-key key]... [--binary path]
 devmachine sentinel run (--hub url --hub-key key)...
 devmachine sentinel install (--hub url --hub-key key)...
-devmachine sentinel uninstall
+devmachine sentinel uninstall [--workspace name]
 ```
 
 A sentinel answers the hubs for one machine. It keeps one connection open to
@@ -1616,6 +1616,13 @@ each hub it was given, and answers every one of them.
   sentinel and installs the service. Without `--hub`, it points the sentinel
   at every hub in `hub.yml`, with the address and key recorded there. Run it
   again after a hub joins or leaves.
+- `deploy --workspace <name>` deploys that workspace's own sentinel instead:
+  trusted as `<machine>.<workspace>`, run as the workspace's account, not
+  root, with its key in the account's `~/.devmachine-sentinel`. The hub
+  sends that workspace's requests to it. See [A sentinel per
+  workspace](../how-it-works/hub-and-sentinels.md#a-sentinel-per-workspace).
+- `uninstall --workspace <name>` removes that workspace's sentinel service
+  and leaves its key in the account's home.
 - `run`, `install` and `uninstall` run on the machine. Give `--hub` and
   `--hub-key` once for each hub, in pairs. `install` writes a systemd unit
   (Linux) or a LaunchDaemon (macOS); the sentinel keeps its key and lock in

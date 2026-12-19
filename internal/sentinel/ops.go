@@ -67,6 +67,13 @@ type Ops struct {
 	// Verify, when set, decides which requests need the device's own
 	// signature. Nil runs whatever the hub signed.
 	Verify *Verifier
+	// Only, when set, is the one account this sentinel runs anything as: a
+	// sentinel that is not root refuses a request for another account
+	// rather than try sudo.
+	Only string
+	// Workspace, when set, is the one workspace this sentinel answers for:
+	// it refuses any other request, whatever the hub routed to it.
+	Workspace string
 }
 
 // Handle answers one request. It never fails: what went wrong is in the
@@ -74,6 +81,14 @@ type Ops struct {
 func (o Ops) Handle(ctx context.Context, req hub.Request) hub.Response {
 	if err := o.Verify.Check(&req); err != nil {
 		return hub.Response{ID: req.ID, Kind: KindForbidden, Error: err.Error()}
+	}
+	if o.Workspace != "" && req.Workspace != o.Workspace {
+		return hub.Response{ID: req.ID, Kind: KindForbidden,
+			Error: fmt.Sprintf("this sentinel answers for the workspace %s only, not %q", o.Workspace, req.Workspace)}
+	}
+	if o.Only != "" && req.User != "" && req.User != o.Only {
+		return hub.Response{ID: req.ID, Kind: KindForbidden,
+			Error: fmt.Sprintf("this sentinel runs as %s only, not %s", o.Only, req.User)}
 	}
 	if req.Op == OpRun || req.Op == OpRunInput {
 		return o.run(ctx, req)

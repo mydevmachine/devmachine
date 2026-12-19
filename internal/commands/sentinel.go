@@ -59,6 +59,7 @@ func newSentinelCmd(opts *options) *cobra.Command {
 func newSentinelRunCmd() *cobra.Command {
 	var hubURLs, hubKeys []string
 	var check sentinelVerify
+	var machine, workspace string
 	c := &cobra.Command{
 		Use:   "run",
 		Short: "Connect to the hub and answer it until stopped",
@@ -83,12 +84,24 @@ func newSentinelRunCmd() *cobra.Command {
 			if state.Name == "" {
 				return errors.New("the sentinel has no machine name: `devmachine device name <machine>` sets it, as `sentinel deploy` does")
 			}
+			if machine == "" {
+				machine = state.Name
+			}
 			current, err := user.Current()
 			if err != nil {
 				return fmt.Errorf("finding the account the sentinel runs as: %w", err)
 			}
 			local := remote.Local()
 			ops := sentinel.Ops{Local: local, Current: current.Username, Lock: sentinel.NewLock(dir)}
+			if os.Geteuid() != 0 || workspace != "" {
+				ops.Only = current.Username
+			}
+			if workspace != "" {
+				if os.Geteuid() == 0 {
+					return errors.New("a workspace's sentinel runs as the workspace's account, never as root")
+				}
+				ops.Workspace = workspace
+			}
 			ctx, stop := stopSignals(cmd.Context())
 			defer stop()
 			var verified func() bool
@@ -109,7 +122,7 @@ func newSentinelRunCmd() *cobra.Command {
 				cmd.PrintErrf("Sentinel for %s, answering as %s.\n", h.URL, current.Username)
 				go func() {
 					errs <- sentinel.Run(ctx, sentinel.Options{
-						Hub: h.URL, Signer: signer, HubKey: pinned, Machine: state.Name,
+						Hub: h.URL, Signer: signer, HubKey: pinned, Machine: machine,
 						Version: version, Handle: ops.Handle, Log: cmd.ErrOrStderr(), Verifies: verified,
 						Stats: func(ctx context.Context) (any, error) { return stats.Collect(ctx, local) },
 					})
@@ -126,6 +139,10 @@ func newSentinelRunCmd() *cobra.Command {
 	}
 	c.Flags().StringArrayVar(&hubURLs, "hub", nil, "a hub's URL, such as http://100.64.0.1:7433; repeat for each hub")
 	c.Flags().StringArrayVar(&hubKeys, "hub-key", nil, "that hub's public key, in the same order: only requests it signed are run")
+	c.Flags().StringVar(&machine, "machine", "", "the machine this sentinel answers for, when its own name is a workspace's sentinel (default: its name)")
+	c.Flags().StringVar(&workspace, "workspace", "", "the one workspace this sentinel answers for, running as its account")
+	_ = c.Flags().MarkHidden("machine")
+	_ = c.Flags().MarkHidden("workspace")
 	verifyFlags(c, &check)
 	return c
 }
@@ -179,20 +196,49 @@ func newSentinelInstallCmd() *cobra.Command {
 }
 
 func newSentinelUninstallCmd() *cobra.Command {
-	return &cobra.Command{
+	var workspace string
+	c := &cobra.Command{
 		Use:   "uninstall",
 		Short: "Stop the sentinel service and remove it, its key and its lock (as root)",
 		Long: "It leaves " + sentinelBinary + " in place: the CLI may be there for other reasons. " +
 			"Take the sentinel out of the network's trust with `devmachine auth rm <machine>`.",
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, args []string) error {
-			if _, err := remote.Local().Run(cmd.Context(), uninstallScript(runtime.GOOS)); err != nil {
+			script := uninstallScript(runtime.GOOS)
+			if workspace != "" {
+				if !sentinelWorkspace.MatchString(workspace) {
+					return fmt.Errorf("%q is not a workspace name", workspace)
+				}
+				script = uninstallWorkspaceScript(runtime.GOOS, workspace)
+			}
+			if _, err := remote.Local().Run(cmd.Context(), script); err != nil {
 				return fmt.Errorf("removing the sentinel service: %w", err)
+			}
+			if workspace != "" {
+				cmd.Printf("The sentinel of %s is gone from this machine; its key stays in the account's ~/.devmachine-sentinel.\n", workspace)
+				return nil
 			}
 			cmd.Println("The sentinel is gone from this machine.")
 			return nil
 		},
 	}
+	c.Flags().StringVar(&workspace, "workspace", "", "remove the sentinel of this workspace instead of the machine's")
+	return c
+}
+
+// sentinelWorkspace is the shape of a workspace name that goes into a
+// service's name and a sentinel's.
+var sentinelWorkspace = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._-]{0,62}$`)
+
+// uninstallWorkspaceScript stops and removes a workspace sentinel's service.
+// Its key stays in the account's home, which this does not touch.
+func uninstallWorkspaceScript(goos, workspace string) string {
+	svc := workspaceService(workspace, "", "/")
+	if goos == "darwin" {
+		return "launchctl bootout system/" + svc.label + " 2>/dev/null || true\nrm -f " + sentinelQuote(svc.plist) + "\n"
+	}
+	return "systemctl disable --now " + svc.unitName + " >/dev/null 2>&1 || true\nrm -f " + svc.unit +
+		"\nsystemctl daemon-reload\n"
 }
 
 // safeURL is the shape a hub URL may take: it goes into a systemd unit and a
@@ -252,7 +298,43 @@ func pairHubs(urls, keys []string) ([]hubTarget, error) {
 // as one word, whatever checked it before.
 var serviceArg = regexp.MustCompile(`^[A-Za-z0-9._=:/+-]+$`)
 
+// sentinelService is where one sentinel's service lives: the machine's own,
+// run as root, or a workspace's, run as that workspace's account.
+type sentinelService struct {
+	unit, unitName, plist, label, state string
+	// account is who the service runs as; empty is root.
+	account string
+}
+
+func rootService(goos string) sentinelService {
+	state := sentinelStateLinux
+	if goos == "darwin" {
+		state = sentinelStateMac
+	}
+	return sentinelService{unit: sentinelUnit, unitName: "devmachine-sentinel", plist: sentinelPlist, label: sentinelLabel, state: state}
+}
+
+// workspaceService is the service of a workspace's own sentinel, keeping its
+// key in the account's home.
+func workspaceService(workspace, account, home string) sentinelService {
+	return sentinelService{
+		unit:     "/etc/systemd/system/devmachine-sentinel-" + workspace + ".service",
+		unitName: "devmachine-sentinel-" + workspace,
+		plist:    "/Library/LaunchDaemons/" + sentinelLabel + "." + workspace + ".plist",
+		label:    sentinelLabel + "." + workspace,
+		state:    strings.TrimRight(home, "/") + "/.devmachine-sentinel",
+		account:  account,
+	}
+}
+
 func installScript(goos string, targets []hubTarget, extra []string) (string, error) {
+	return installScriptFor(goos, rootService(goos), targets, extra)
+}
+
+func installScriptFor(goos string, svc sentinelService, targets []hubTarget, extra []string) (string, error) {
+	if svc.account != "" && !sentinelWorkspace.MatchString(strings.TrimPrefix(svc.label, sentinelLabel+".")) {
+		return "", fmt.Errorf("%q cannot name a service", svc.label)
+	}
 	urls := make([]string, len(targets))
 	keys := make([]string, len(targets))
 	for i, t := range targets {
@@ -281,28 +363,43 @@ func installScript(goos string, targets []hubTarget, extra []string) (string, er
 		unitArgs += " " + a
 		plistArgs += `<string>` + x(a) + `</string>`
 	}
+	if svc.account != "" && config.ValidAccountName(svc.account) != nil {
+		return "", fmt.Errorf("%q is not an account a sentinel can run as", svc.account)
+	}
+	if strings.ContainsAny(svc.state, "\n\"'\\%$`") || (goos == "linux" && strings.ContainsAny(svc.state, " \t")) {
+		return "", fmt.Errorf("%q cannot hold a sentinel's key", svc.state)
+	}
+	// A workspace's state is made by its account, never by root: the account
+	// owns its home and could leave a link there for root to follow.
+	as := ""
+	if svc.account != "" {
+		as = "sudo -n -H -u " + q(svc.account) + " "
+	}
+	prepare := "set -e\n" + as + "mkdir -p " + q(svc.state) + "\n" + as + "chmod 700 " + q(svc.state)
 	switch goos {
 	case "linux":
+		user := ""
+		if svc.account != "" {
+			user = "User=" + svc.account + "\n"
+		}
 		unit := "[Unit]\nDescription=Devmachine sentinel\nAfter=network-online.target\nWants=network-online.target\n\n" +
-			"[Service]\nEnvironment=" + device.EnvVar + "=" + sentinelStateLinux + "\n" +
+			"[Service]\n" + user + "Environment=" + device.EnvVar + "=" + svc.state + "\n" +
 			"ExecStart=" + sentinelBinary + " sentinel run" + unitArgs + "\n" +
 			"Restart=always\nRestartSec=5\n\n[Install]\nWantedBy=multi-user.target\n"
-		return "set -e\nmkdir -p " + q(sentinelStateLinux) + "\nchmod 700 " + q(sentinelStateLinux) +
-			"\nprintf '%s' " + q(unit) + " > " + sentinelUnit +
-			"\nsystemctl daemon-reload\nsystemctl enable devmachine-sentinel >/dev/null 2>&1\nsystemctl restart devmachine-sentinel\n", nil
+		return prepare + "\nprintf '%s' " + q(unit) + " > " + svc.unit +
+			"\nsystemctl daemon-reload\nsystemctl enable " + svc.unitName + " >/dev/null 2>&1\nsystemctl restart " + svc.unitName + "\n", nil
 	case "darwin":
 		plist := `<?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0"><dict>
-<key>Label</key><string>` + sentinelLabel + `</string>
+<key>Label</key><string>` + svc.label + `</string>` + userName(svc.account, x) + `
 <key>ProgramArguments</key><array><string>` + sentinelBinary + `</string><string>sentinel</string><string>run</string>` + plistArgs + `</array>
-<key>EnvironmentVariables</key><dict><key>` + device.EnvVar + `</key><string>` + x(sentinelStateMac) + `</string></dict>
+<key>EnvironmentVariables</key><dict><key>` + device.EnvVar + `</key><string>` + x(svc.state) + `</string></dict>
 <key>RunAtLoad</key><true/><key>KeepAlive</key><true/>
 </dict></plist>
 `
-		return "set -e\nmkdir -p " + q(sentinelStateMac) + "\nchmod 700 " + q(sentinelStateMac) +
-			"\nprintf '%s' " + q(plist) + " > " + sentinelPlist +
-			"\n" + relaunchDaemon(sentinelLabel, sentinelPlist), nil
+		return prepare + "\nprintf '%s' " + q(plist) + " > " + q(svc.plist) +
+			"\n" + relaunchDaemon(svc.label, svc.plist), nil
 	}
 	return "", fmt.Errorf("a sentinel runs on Linux or macOS, not %s", goos)
 }
@@ -329,10 +426,11 @@ func sentinelQuote(s string) string { return "'" + strings.ReplaceAll(s, "'", `'
 
 func newSentinelDeployCmd(opts *options) *cobra.Command {
 	var (
-		hubURLs []string
-		hubKeys []string
-		binary  string
-		until   string
+		hubURLs   []string
+		hubKeys   []string
+		binary    string
+		until     string
+		workspace string
 	)
 	c := &cobra.Command{
 		Use:   "deploy <machine>",
@@ -384,20 +482,51 @@ func newSentinelDeployCmd(opts *options) *cobra.Command {
 				return err
 			}
 			defer raw.Close()
+			var target *config.Workspace
+			id := sentinelIdentity{Name: m.Name}
+			if workspace != "" {
+				w, err := cfg.Workspace(workspace)
+				if err != nil {
+					return err
+				}
+				if w.Machine != m.Name {
+					return fmt.Errorf("the workspace %s is on %s, not %s", w.Name, w.Machine, m.Name)
+				}
+				if w.LinuxUser() == "root" {
+					return fmt.Errorf("the workspace %s runs as root: its sentinel would be the machine's", w.Name)
+				}
+				if !sentinelWorkspace.MatchString(w.Name) {
+					return fmt.Errorf("%q cannot name a service: a workspace with a sentinel of its own takes letters, numbers, dots, underscores and hyphens", w.Name)
+				}
+				target = &w
+				id = workspaceSentinel(m.Name, w.Name)
+				if _, err := cfg.Machine(id.Name); err == nil {
+					return fmt.Errorf("a machine is named %s, the name the sentinel of %s would take: rename one of them first", id.Name, w.Name)
+				}
+			}
 			check, err := deployCheck(cfg, m.Name, until)
 			if err != nil {
 				return err
 			}
-			key, err := deploySentinel(ctx, raw, elevate(raw), m.Name, hubs, binary, check.args())
+			extra := check.args()
+			if target != nil {
+				check.Accounts = accountsOn(map[string]string{target.Name: target.LinuxUser()})
+				extra = append(check.args(), "--machine", m.Name, "--workspace", target.Name)
+			}
+			key, err := deploySentinelTo(ctx, raw, elevate(raw), id.Name, target, hubs, binary, extra)
 			if err != nil {
 				return err
 			}
-			if err := trustSentinel(cmd, dir, m.Name, key); err != nil {
+			if err := trustSentinelAs(cmd, dir, id, key); err != nil {
 				return err
 			}
 			names := make([]string, len(hubs))
 			for i, h := range hubs {
 				names[i] = h.URL
+			}
+			if target != nil {
+				cmd.Printf("The sentinel of %s on %s runs as %s and answers %s.\n", target.Name, m.Name, target.LinuxUser(), strings.Join(names, " and "))
+				return nil
 			}
 			cmd.Printf("The sentinel on %s answers %s.\n", m.Name, strings.Join(names, " and "))
 			return nil
@@ -408,7 +537,16 @@ func newSentinelDeployCmd(opts *options) *cobra.Command {
 	c.Flags().StringVar(&binary, "binary", "", "the devmachine binary built for the machine")
 	c.Flags().StringVar(&until, "hub-commands-until", "", "when the sentinel stops running the hub's own commands, such as 2027-02-01T00:00:00Z (default: never)")
 	_ = c.Flags().MarkHidden("hub-commands-until")
+	c.Flags().StringVar(&workspace, "workspace", "", "deploy the sentinel of this workspace instead, running as its account and not as root")
 	return c
+}
+
+// workspaceSentinel is the name a workspace's sentinel is trusted under:
+// its machine's name, a dot and the workspace's. Deploy refuses it when a
+// machine has that name, since a CLI that drops the sentinel's machine would
+// let it stand for that machine.
+func workspaceSentinel(machine, workspace string) sentinelIdentity {
+	return sentinelIdentity{Name: machine + "." + workspace, Machine: machine, Workspace: workspace}
 }
 
 // deployCheck is the check of the asking device a sentinel gets from this
@@ -440,9 +578,11 @@ func deployCheck(cfg config.Config, machine, until string) (sentinelVerify, erro
 	return check, nil
 }
 
-// deploySentinel puts the binary and the service on the machine and returns
-// the sentinel's public key.
-func deploySentinel(ctx context.Context, raw, client remote.Client, name string, hubs []hubTarget, binary string, extra []string) (string, error) {
+// deploySentinelTo puts the binary and the service on the machine and
+// returns the sentinel's public key: the machine's own sentinel (w nil), or
+// the sentinel of one workspace, which runs as its account and keeps its key
+// in that account's home.
+func deploySentinelTo(ctx context.Context, raw, client remote.Client, name string, w *config.Workspace, hubs []hubTarget, binary string, extra []string) (string, error) {
 	if binary != "" {
 		if err := uploadBinary(ctx, raw, client, binary); err != nil {
 			return "", err
@@ -454,12 +594,27 @@ func deploySentinel(ctx context.Context, raw, client remote.Client, name string,
 	if err != nil {
 		return "", fmt.Errorf("reading which system the machine runs: %w", err)
 	}
-	goos, state := "linux", sentinelStateLinux
+	goos := "linux"
 	if strings.TrimSpace(kernel) == remote.KernelDarwin {
-		goos, state = "darwin", sentinelStateMac
+		goos = "darwin"
 	}
-	env := device.EnvVar + "=" + sentinelQuote(state) + " " + sentinelBinary
-	if _, err := client.Run(ctx, "mkdir -p "+sentinelQuote(state)+" && chmod 700 "+sentinelQuote(state)+
+	svc := rootService(goos)
+	as := ""
+	if w != nil {
+		account := w.LinuxUser()
+		if err := config.ValidAccountName(account); err != nil {
+			return "", err
+		}
+		home, err := client.Run(ctx, accountHome(account))
+		if err != nil || !strings.HasPrefix(strings.TrimSpace(home), "/") {
+			return "", fmt.Errorf("finding the home of %s on the machine: %v", account, err)
+		}
+		svc = workspaceService(w.Name, account, strings.TrimSpace(home))
+		as = "sudo -n -H -u " + sentinelQuote(account) + " "
+	}
+	state := svc.state
+	env := as + "env " + device.EnvVar + "=" + sentinelQuote(state) + " " + sentinelBinary
+	if _, err := client.Run(ctx, as+"mkdir -p "+sentinelQuote(state)+" && "+as+"chmod 700 "+sentinelQuote(state)+
 		" && "+env+" device name "+sentinelQuote(name)+" >/dev/null"); err != nil {
 		return "", fmt.Errorf("naming the sentinel: %w", err)
 	}
@@ -471,7 +626,7 @@ func deploySentinel(ctx context.Context, raw, client remote.Client, name string,
 	if err := json.Unmarshal([]byte(out), &info); err != nil || info.PublicKey == "" {
 		return "", fmt.Errorf("reading the sentinel's key from %q", strings.TrimSpace(out))
 	}
-	script, err := installScript(goos, hubs, extra)
+	script, err := installScriptFor(goos, svc, hubs, extra)
 	if err != nil {
 		return "", err
 	}
@@ -479,6 +634,14 @@ func deploySentinel(ctx context.Context, raw, client remote.Client, name string,
 		return "", fmt.Errorf("installing the sentinel service: %w", err)
 	}
 	return info.PublicKey, nil
+}
+
+// accountHome prints an account's home on Linux or macOS.
+func accountHome(account string) string {
+	q := sentinelQuote(account)
+	return "h=$(getent passwd " + q + " 2>/dev/null | cut -d: -f6); " +
+		"[ -n \"$h\" ] || h=$(dscl . -read /Users/" + q + " NFSHomeDirectory 2>/dev/null | sed 's/^NFSHomeDirectory: //'); " +
+		"printf '%s' \"$h\""
 }
 
 // uploadBinary copies the CLI to the machine's temporary folder as the admin
@@ -547,12 +710,23 @@ rm -rf "$tmp"
 // key the same machine had; in the registry instead, when this device pinned
 // one.
 func trustSentinel(cmd *cobra.Command, dir, name, key string) error {
+	return trustSentinelAs(cmd, dir, sentinelIdentity{Name: name}, key)
+}
+
+// sentinelIdentity is what a sentinel's key is trusted as: a name, and for a
+// workspace's sentinel its machine and workspace.
+type sentinelIdentity struct {
+	Name, Machine, Workspace string
+}
+
+func trustSentinelAs(cmd *cobra.Command, dir string, id sentinelIdentity, key string) error {
+	name := id.Name
 	r, err := openRegistryIn(dir, cmd.ErrOrStderr())
 	if err != nil {
 		return err
 	}
 	if r != nil {
-		return trustSentinelInRegistry(cmd, r, name, key)
+		return trustSentinelInRegistry(cmd, r, id, key)
 	}
 	f, err := auth.Read(dir)
 	if err != nil {
@@ -564,7 +738,7 @@ func trustSentinel(cmd *cobra.Command, dir, name, key string) error {
 		}
 		f.Remove(name)
 	}
-	if err := f.Add(auth.Device{Name: name, Role: auth.Sentinel, Key: key, Added: now().UTC()}); err != nil {
+	if err := f.Add(auth.Device{Name: name, Role: auth.Sentinel, Key: key, Added: now().UTC(), Machine: id.Machine, Workspace: id.Workspace}); err != nil {
 		return err
 	}
 	if err := auth.Write(dir, f); err != nil {
@@ -574,7 +748,11 @@ func trustSentinel(cmd *cobra.Command, dir, name, key string) error {
 	return nil
 }
 
-func trustSentinelInRegistry(cmd *cobra.Command, r *registry, name, key string) error {
+func trustSentinelInRegistry(cmd *cobra.Command, r *registry, id sentinelIdentity, key string) error {
+	name, machine := id.Name, id.Machine
+	if machine == "" {
+		machine = name
+	}
 	r.refresh(cmd.Context())
 	st, err := r.store.State()
 	if err != nil {
@@ -589,7 +767,7 @@ func trustSentinelInRegistry(cmd *cobra.Command, r *registry, name, key string) 
 			return err
 		}
 	}
-	err = r.write(cmd.Context(), trust.OpAdd, &trust.Device{Name: name, Role: auth.Sentinel, Machine: name, Key: strings.TrimSpace(key)})
+	err = r.write(cmd.Context(), trust.OpAdd, &trust.Device{Name: name, Role: auth.Sentinel, Machine: machine, Workspace: id.Workspace, Key: strings.TrimSpace(key)})
 	if err != nil && had {
 		if back := r.write(cmd.Context(), trust.OpAdd, &old.Device); back != nil {
 			return fmt.Errorf("trusting the new key of %s: %w; and putting its old key back: %v, so it is trusted under neither", name, err, back)
@@ -597,4 +775,14 @@ func trustSentinelInRegistry(cmd *cobra.Command, r *registry, name, key string) 
 		return fmt.Errorf("trusting the new key of %s: %w; its old key is trusted again", name, err)
 	}
 	return err
+}
+
+// userName is the plist key that runs a LaunchDaemon as an account: a
+// LaunchAgent would wait for that account to log in at the screen, which the
+// account of a workspace on a server never does.
+func userName(account string, x func(string) string) string {
+	if account == "" {
+		return ""
+	}
+	return "\n<key>UserName</key><string>" + x(account) + "</string>"
 }

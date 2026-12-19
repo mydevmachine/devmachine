@@ -1946,3 +1946,13 @@ func TestValidateRefusesPasswordLoginKeepOnYourOwnComputer(t *testing.T) {
 		t.Fatalf("got %v", err)
 	}
 }
+
+func TestAMachineCannotTakeTheNameOfAWorkspacesSentinel(t *testing.T) {
+	dir := t.TempDir()
+	if err := os.WriteFile(filepath.Join(dir, FileName), []byte("machines:\n  - name: main\n    hosts: [203.0.113.10]\nworkspaces:\n  - name: web\n    machine: main\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := AddMachine(dir, Machine{Name: "main.web", Hosts: []Host{{Address: "203.0.113.11"}}}); err == nil {
+		t.Fatal("a machine took the name of web's sentinel")
+	}
+}
