@@ -11,6 +11,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"net"
 	"net/url"
 	"os"
 	"os/user"
@@ -269,6 +270,30 @@ func checkHubURL(hubURL string) error {
 	return nil
 }
 
+// checkPlainHTTP refuses a hub reached over plain http at a public address,
+// when a service or hub.yml is about to be set up for it. A sentinel already
+// running for one keeps running.
+func checkPlainHTTP(hubURL string) error {
+	u, err := url.Parse(hubURL)
+	if err != nil {
+		return fmt.Errorf("%q is not a URL: %w", hubURL, err)
+	}
+	if ip := net.ParseIP(u.Hostname()); u.Scheme == "http" && ip != nil && !privateAddress(ip) {
+		return fmt.Errorf("%s is a public address over plain http: anyone on the way could read and change what the "+
+			"hub sends this machine. Use the hub's tailnet address, or https", hubURL)
+	}
+	return nil
+}
+
+// tailnetRange is the shared address space Tailscale gives its machines.
+var tailnetRange = &net.IPNet{IP: net.IPv4(100, 64, 0, 0), Mask: net.CIDRMask(10, 32)}
+
+// privateAddress is an address no stranger on the internet sits in front of:
+// this machine, a private network, or the tailnet.
+func privateAddress(ip net.IP) bool {
+	return ip.IsLoopback() || ip.IsPrivate() || ip.IsLinkLocalUnicast() || tailnetRange.Contains(ip)
+}
+
 // parseHubKey reads the hub's key and gives it back in one canonical line,
 // which is all an install script ever writes.
 func parseHubKey(line string) (ssh.PublicKey, error) {
@@ -353,6 +378,11 @@ func installScriptFor(goos string, svc sentinelService, targets []hubTarget, ext
 	keys := make([]string, len(targets))
 	for i, t := range targets {
 		urls[i], keys[i] = t.URL, t.Key
+	}
+	for _, u := range urls {
+		if err := checkPlainHTTP(u); err != nil {
+			return "", err
+		}
 	}
 	hubs, err := pairHubs(urls, keys)
 	if err != nil {

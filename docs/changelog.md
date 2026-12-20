@@ -82,6 +82,11 @@ To get the latest version, see [Upgrade](upgrade.md).
 
 ### Fixed
 
+- **A sentinel no longer talks to a public address over plain http.**
+  `sentinel install`, `sentinel deploy` and `hub join` refuse a hub URL
+  that is a public IP address with `http://`, since anyone on the way could
+  read and change what the hub sends the machine. Use the hub's tailnet
+  address, or `https`. A sentinel already running for one keeps running.
 - **A sentinel's first beat is no longer lost.** A hub answered a sentinel's
   connection before it was ready for its beats, so the first one, with the
   machine's figures, was sometimes dropped and they showed up to 20 seconds

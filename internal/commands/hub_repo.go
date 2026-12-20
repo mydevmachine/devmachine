@@ -163,6 +163,9 @@ func newHubJoinCmd(opts *options) *cobra.Command {
 			if err := checkHubURL(address); err != nil {
 				return err
 			}
+			if err := checkPlainHTTP(address); err != nil {
+				return err
+			}
 			dir, _, err := config.Dir(opts.configDir)
 			if err != nil {
 				return err
