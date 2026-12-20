@@ -8,7 +8,8 @@ import (
 	"strings"
 )
 
-// Head is an entry a log must hold: its number and its hash. A deploy pins
+// Head is an entry a log must hold: how many entries the log has up to and
+// including it (one more than its seq), and its hash. A deploy pins
 // the head the deploying device verified, so a hub or sentinel that starts
 // with no entries cannot be handed a branch that forked before it.
 type Head struct {
@@ -18,7 +19,7 @@ type Head struct {
 
 var validHash = regexp.MustCompile(`^[0-9a-f]{64}$`)
 
-// ParseHead reads "seq:hash".
+// ParseHead reads "count:hash".
 func ParseHead(s string) (Head, error) {
 	seq, hash, ok := strings.Cut(s, ":")
 	n, err := strconv.Atoi(seq)

@@ -108,9 +108,11 @@ once, such as a recovery key since rotated, still signs valid entries on a
 branch that starts before it was revoked, and a hub or sentinel with no
 entries yet would take the first such branch it is handed. So a deploy also
 pins the **head**: the last entry the deploying device verified, as
-`--trust-head <seq>:<hash>`. A hub or sentinel takes no log that does not
-hold that entry, and a copy of its own that does not hold it gives way to
-one that does.
+`--trust-head <count>:<hash>`, where count is how many entries the log has
+up to it. A hub or sentinel takes no log that does not hold that entry,
+trusts nobody while its own copy does not hold it, and lets that copy give
+way to one that does. A device that pinned an anchor but holds no entry yet
+refuses to deploy.
 
 ### The recovery key
 

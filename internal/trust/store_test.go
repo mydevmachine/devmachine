@@ -198,3 +198,30 @@ func TestAHeadReadsBack(t *testing.T) {
 		}
 	}
 }
+
+func TestACopyThatDoesNotHoldThePinTrustsNobodyUntilItGivesWay(t *testing.T) {
+	n, honest, fork := forkWithAnOldRecoveryKey(t)
+	dir := t.TempDir()
+	s, _ := Open(dir, n.anchor)
+	if _, err := s.Adopt(fork); err != nil {
+		t.Fatal(err)
+	}
+	head, _ := HeadOf(honest)
+	s, _ = Open(dir, n.anchor)
+	s.Pin(head)
+	if f, err := s.AuthFile(); err != nil || len(f.Devices) != 0 {
+		t.Fatalf("a copy without the pinned head trusted %+v (%v)", f.Devices, err)
+	}
+	if _, err := s.State(); !errors.Is(err, ErrNotPinned) {
+		t.Fatalf("state: %v", err)
+	}
+}
+
+func TestAPinnedStoreRefusesAnEntryThatLeavesItWithoutTheHead(t *testing.T) {
+	n := newNetwork(t)
+	s, _ := Open(t.TempDir(), n.anchor)
+	s.Pin(Head{Seq: 2, Hash: strings.Repeat("a", 64)})
+	if err := s.Append(n.log[0]); !errors.Is(err, ErrNotPinned) {
+		t.Fatalf("the genesis entry was taken by a store pinned past it: %v", err)
+	}
+}

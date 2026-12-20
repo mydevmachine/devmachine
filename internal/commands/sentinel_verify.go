@@ -97,15 +97,20 @@ func (s sentinelVerify) verifier(dir string) (*sentinel.Verifier, *trust.Store, 
 }
 
 // registryHead is the last entry of this device's copy of the registry, as
-// a deploy pins it; empty while the copy has none.
+// a deploy pins it. A device that pinned an anchor but holds no entry yet
+// cannot say which branch is the network's, so it deploys nothing.
 func registryHead(stateDir, anchor string) (string, error) {
 	store, err := trust.Open(stateDir, anchor)
 	if err != nil {
 		return "", err
 	}
 	h, err := trust.HeadOf(store.Log())
-	if err != nil || h.Seq == 0 {
+	if err != nil {
 		return "", err
+	}
+	if h.Seq == 0 {
+		return "", errors.New("this device pinned a trust registry but holds none of its entries yet: " +
+			"run `devmachine auth registry status` to fetch them, then deploy again")
 	}
 	return h.String(), nil
 }
@@ -124,10 +129,7 @@ func accountsOn(workspaces map[string]string) []string {
 // verifies says the sentinel holds a registry it can check devices against.
 func verifies(store *trust.Store) func() bool {
 	return func() bool {
-		if len(store.Log()) == 0 {
-			return false
-		}
-		_, err := store.AuthFile()
+		_, err := store.State()
 		return err == nil
 	}
 }

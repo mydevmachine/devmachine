@@ -89,12 +89,16 @@ func (s *Store) Log() []Entry {
 	return append([]Entry(nil), s.log...)
 }
 
-// State is the replayed log; ErrNoLog before the genesis entry arrives.
+// State is the replayed log; ErrNoLog before the genesis entry arrives,
+// and ErrNotPinned while the log does not hold the pinned head.
 func (s *Store) State() (State, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if len(s.log) == 0 {
 		return State{}, ErrNoLog
+	}
+	if !s.pin.holds(s.log) {
+		return State{}, ErrNotPinned
 	}
 	return s.state, nil
 }
@@ -215,10 +219,11 @@ func keepOrphans(log, kept, more []Entry) []Entry {
 }
 
 // AuthFile is the trusted devices in the form request checks already read.
-// Before the genesis entry it trusts nobody.
+// Before the genesis entry, and while the log does not hold the pinned head,
+// it trusts nobody.
 func (s *Store) AuthFile() (auth.File, error) {
 	state, err := s.State()
-	if errors.Is(err, ErrNoLog) {
+	if errors.Is(err, ErrNoLog) || errors.Is(err, ErrNotPinned) {
 		return auth.File{Format: 1}, nil
 	}
 	if err != nil {
