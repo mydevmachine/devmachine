@@ -238,3 +238,18 @@ func TestAWorkspacesSentinelRefusesAnyOtherWorkspace(t *testing.T) {
 		}
 	}
 }
+
+func TestAChangeSignedBeforeTheSentinelStartedIsRefused(t *testing.T) {
+	w := newVerifyWorld(t)
+	w.v.Started = verifyAt.Add(time.Minute)
+	req := hub.Request{Op: OpSessionsSend, Args: map[string]any{"name": "build", "text": "make", "submit": true},
+		Origin: signed(t, w.alice, "POST", "/v1/workspaces/web/sessions/build/input", `{"text":"make"}`)}
+	if err := w.v.Check(&req); !errors.Is(err, ErrNeedsDevice) || !strings.Contains(err.Error(), "before this sentinel started") {
+		t.Fatalf("a change relayed again after a restart: %v", err)
+	}
+	w.v.Started = verifyAt
+	req.Origin = signed(t, w.alice, "POST", "/v1/workspaces/web/sessions/build/input", `{"text":"make"}`)
+	if err := w.v.Check(&req); err != nil {
+		t.Fatalf("a change signed as the sentinel started was refused: %v", err)
+	}
+}

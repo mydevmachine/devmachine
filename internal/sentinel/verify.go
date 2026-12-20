@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"net/url"
 	"reflect"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -41,7 +42,11 @@ type Verifier struct {
 	// HubCommandsUntil is when the hub's own shell commands stop being run.
 	// Zero runs them forever, which is the behavior before verification.
 	HubCommandsUntil time.Time
-	Now              func() time.Time
+	// Started, when set, refuses a change signed before it: the replay
+	// guard lives in memory, so a restart would otherwise let the hub send
+	// a change it already relayed once more.
+	Started time.Time
+	Now     func() time.Time
 
 	once    sync.Once
 	replays *auth.ReplayGuard
@@ -97,6 +102,9 @@ func (v *Verifier) Check(req *hub.Request) error {
 	}
 	if d.Role != auth.Principal {
 		return fmt.Errorf("%w: %s is a %s, not a principal", ErrNeedsDevice, d.Name, d.Role)
+	}
+	if at, err := strconv.ParseInt(req.Origin.Time, 10, 64); err != nil || (!v.Started.IsZero() && at < v.Started.Unix()) {
+		return fmt.Errorf("%w: it was signed before this sentinel started; send it again", ErrNeedsDevice)
 	}
 	v.once.Do(func() { v.replays = &auth.ReplayGuard{} })
 	if !v.replays.Fresh(req.Origin.Key+" "+req.Origin.Nonce, now()) {

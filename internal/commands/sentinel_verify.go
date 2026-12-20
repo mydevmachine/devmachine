@@ -62,7 +62,7 @@ func (s sentinelVerify) parse() (*sentinel.Verifier, error) {
 		}
 		accounts[ws] = account
 	}
-	v := &sentinel.Verifier{Accounts: accounts}
+	v := &sentinel.Verifier{Accounts: accounts, Started: time.Now()}
 	if s.Head != "" {
 		if _, err := trust.ParseHead(s.Head); err != nil {
 			return nil, err
