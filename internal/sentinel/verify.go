@@ -8,7 +8,6 @@ import (
 	"net/http"
 	"net/url"
 	"reflect"
-	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -42,11 +41,11 @@ type Verifier struct {
 	// HubCommandsUntil is when the hub's own shell commands stop being run.
 	// Zero runs them forever, which is the behavior before verification.
 	HubCommandsUntil time.Time
-	// Started, when set, refuses a change signed before it: the replay
-	// guard lives in memory, so a restart would otherwise let the hub send
-	// a change it already relayed once more.
-	Started time.Time
-	Now     func() time.Time
+	// SeenFile, when set, keeps the changes already run across a restart:
+	// without it, a restart would let the hub send one it already relayed
+	// once more while its signature is still in time.
+	SeenFile string
+	Now      func() time.Time
 
 	once    sync.Once
 	replays *auth.ReplayGuard
@@ -103,12 +102,13 @@ func (v *Verifier) Check(req *hub.Request) error {
 	if d.Role != auth.Principal {
 		return fmt.Errorf("%w: %s is a %s, not a principal", ErrNeedsDevice, d.Name, d.Role)
 	}
-	if at, err := strconv.ParseInt(req.Origin.Time, 10, 64); err != nil || (!v.Started.IsZero() && at < v.Started.Unix()) {
-		return fmt.Errorf("%w: it was signed before this sentinel started; send it again", ErrNeedsDevice)
-	}
-	v.once.Do(func() { v.replays = &auth.ReplayGuard{} })
-	if !v.replays.Fresh(req.Origin.Key+" "+req.Origin.Nonce, now()) {
+	v.once.Do(func() { v.replays = loadSeen(v.SeenFile, now()) })
+	seen := req.Origin.Key + " " + req.Origin.Nonce
+	if !v.replays.Fresh(seen, now()) {
 		return fmt.Errorf("%w: %v", ErrNeedsDevice, auth.ErrReplayed)
+	}
+	if err := keepSeen(v.SeenFile, seen, now()); err != nil {
+		return fmt.Errorf("%w: keeping it as run: %v", ErrNeedsDevice, err)
 	}
 	want, err := Expected(*req.Origin)
 	if err != nil {

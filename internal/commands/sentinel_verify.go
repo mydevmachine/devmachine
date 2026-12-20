@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"path/filepath"
 	"sort"
 	"strings"
 	"time"
@@ -62,7 +63,7 @@ func (s sentinelVerify) parse() (*sentinel.Verifier, error) {
 		}
 		accounts[ws] = account
 	}
-	v := &sentinel.Verifier{Accounts: accounts, Started: time.Now()}
+	v := &sentinel.Verifier{Accounts: accounts}
 	if s.Head != "" {
 		if _, err := trust.ParseHead(s.Head); err != nil {
 			return nil, err
@@ -93,6 +94,7 @@ func (s sentinelVerify) verifier(dir string) (*sentinel.Verifier, *trust.Store, 
 		store.Pin(h)
 	}
 	v.Devices = store.AuthFile
+	v.SeenFile = filepath.Join(dir, "seen-changes")
 	return v, store, nil
 }
 

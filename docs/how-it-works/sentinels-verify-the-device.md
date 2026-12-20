@@ -111,8 +111,9 @@ Everything is behind hidden flags, off unless the device that runs
   machine's workspaces. `--hub-commands-until` (hidden) sets the cut-over.
   Without it, deploy and the sentinel both warn that the hub's own commands
   still run, as any account.
-- The replay guard lives in memory, so a sentinel refuses a change signed
-  before it started: a restart cannot let a hub send one it already relayed.
+- The sentinel notes each change it runs in its state directory before
+  running it, for as long as its signature can be in time, so a restart
+  cannot let a hub send one it already relayed.
 - The hub sends typed operations, with the device's request as `origin`, to
   a sentinel that says it verifies: changes, the session list and screen,
   and stats. Every other sentinel gets what it got before.

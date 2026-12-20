@@ -9,6 +9,8 @@ import (
 	"encoding/hex"
 	"errors"
 	"net/http"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -239,17 +241,27 @@ func TestAWorkspacesSentinelRefusesAnyOtherWorkspace(t *testing.T) {
 	}
 }
 
-func TestAChangeSignedBeforeTheSentinelStartedIsRefused(t *testing.T) {
+func TestAChangeRunBeforeARestartIsNotRunAgain(t *testing.T) {
 	w := newVerifyWorld(t)
-	w.v.Started = verifyAt.Add(time.Minute)
-	req := hub.Request{Op: OpSessionsSend, Args: map[string]any{"name": "build", "text": "make", "submit": true},
-		Origin: signed(t, w.alice, "POST", "/v1/workspaces/web/sessions/build/input", `{"text":"make"}`)}
-	if err := w.v.Check(&req); !errors.Is(err, ErrNeedsDevice) || !strings.Contains(err.Error(), "before this sentinel started") {
-		t.Fatalf("a change relayed again after a restart: %v", err)
+	w.v.SeenFile = filepath.Join(t.TempDir(), "seen-changes")
+	origin := signed(t, w.alice, "POST", "/v1/workspaces/web/sessions/build/input", `{"text":"make"}`)
+	req := func() *hub.Request {
+		return &hub.Request{Op: OpSessionsSend, Args: map[string]any{"name": "build", "text": "make", "submit": true}, Origin: origin}
 	}
-	w.v.Started = verifyAt
-	req.Origin = signed(t, w.alice, "POST", "/v1/workspaces/web/sessions/build/input", `{"text":"make"}`)
-	if err := w.v.Check(&req); err != nil {
-		t.Fatalf("a change signed as the sentinel started was refused: %v", err)
+	if err := w.v.Check(req()); err != nil {
+		t.Fatal(err)
+	}
+	restarted := newVerifyWorld(t)
+	restarted.v.Devices, restarted.v.SeenFile = w.v.Devices, w.v.SeenFile
+	if err := restarted.v.Check(req()); !errors.Is(err, ErrNeedsDevice) || !strings.Contains(err.Error(), "already sent once") {
+		t.Fatalf("a change relayed again after a restart ran: %v", err)
+	}
+	later := newVerifyWorld(t)
+	later.v.Devices, later.v.SeenFile = w.v.Devices, w.v.SeenFile
+	later.v.Now = func() time.Time { return verifyAt.Add(time.Hour) }
+	_ = later.v.Check(req())
+	body, _ := os.ReadFile(w.v.SeenFile)
+	if strings.Contains(string(body), origin.Nonce) {
+		t.Fatal("a change long out of time is still kept")
 	}
 }
