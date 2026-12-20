@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"path/filepath"
 	"sort"
 	"strings"
 	"time"
@@ -93,6 +94,7 @@ func (s sentinelVerify) verifier(dir string) (*sentinel.Verifier, *trust.Store, 
 		store.Pin(h)
 	}
 	v.Devices = store.AuthFile
+	v.SeenFile = filepath.Join(dir, "seen-changes")
 	return v, store, nil
 }
 

@@ -59,13 +59,13 @@ sentinel:
 
 Listing sessions, reading a session's screen, the machine's stats and the
 lock are reads. They stay authorized by the hub, to keep them cheap, but as
-the typed operations `sessions.list`, `sessions.screen`, `stats` and
+the typed operations `sessions.list`, `sessions.screen`, `sessions.stream`, `stats` and
 `lock.*`, whose commands the sentinel writes itself. A hub cannot turn a
 read into a write.
 
 | Operation | Authorized by |
 |---|---|
-| `sessions.list`, `sessions.screen` | the hub, as the workspace's pinned account |
+| `sessions.list`, `sessions.screen`, `sessions.stream` | the hub, as the workspace's pinned account |
 | `stats`, `lock.take`, `lock.release`, `lock.show` | the hub |
 | `sessions.create`, `sessions.send`, `sessions.keys`, `sessions.kill`, `exec`, `files.save` | the device, checked by the sentinel |
 | `run`, `run.input` | the hub, until the cut-over below; refused after it |
@@ -109,6 +109,12 @@ Everything is behind hidden flags, off unless the device that runs
   and says `verifies` in its heartbeat once the copy holds a log.
 - `sentinel deploy` adds those flags from the device's pinned anchor and the
   machine's workspaces. `--hub-commands-until` (hidden) sets the cut-over.
+  Without it, deploy and the sentinel both warn that the hub's own commands
+  still run, as any account.
+- The sentinel notes each change it runs in its state directory before
+  running it, and keeps it ten minutes (twice the signature's allowed skew),
+  so a restart cannot let a hub send one it already relayed. While that file
+  cannot be read or written, it runs no change.
 - The hub sends typed operations, with the device's request as `origin`, to
   a sentinel that says it verifies: changes, the session list and screen,
   and stats. Every other sentinel gets what it got before.
@@ -126,8 +132,8 @@ Scoped clients are not built yet.
 
 ## For the reviewer
 
-1. Reads stay hub-authorized. A session's screen can hold secrets: should
-   `sessions.screen` need the device too?
+1. Reads stay hub-authorized. A session's screen can hold secrets, and
+   `sessions.stream` follows it live: should both need the device too?
 2. The workspace-to-account list is pinned at deploy. A new workspace needs
    `sentinel deploy` again, until per-workspace sentinels make the list
    unnecessary.

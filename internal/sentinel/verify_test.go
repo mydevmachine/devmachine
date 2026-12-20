@@ -9,6 +9,8 @@ import (
 	"encoding/hex"
 	"errors"
 	"net/http"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -236,5 +238,56 @@ func TestAWorkspacesSentinelRefusesAnyOtherWorkspace(t *testing.T) {
 		if resp := o.Handle(context.Background(), req); resp.OK || resp.Kind != KindForbidden {
 			t.Fatalf("%+v ran: %+v", req, resp)
 		}
+	}
+}
+
+func TestAChangeRunBeforeARestartIsNotRunAgain(t *testing.T) {
+	w := newVerifyWorld(t)
+	w.v.SeenFile = filepath.Join(t.TempDir(), "seen-changes")
+	origin := signed(t, w.alice, "POST", "/v1/workspaces/web/sessions/build/input", `{"text":"make"}`)
+	req := func() *hub.Request {
+		return &hub.Request{Op: OpSessionsSend, Args: map[string]any{"name": "build", "text": "make", "submit": true}, Origin: origin}
+	}
+	if err := w.v.Check(req()); err != nil {
+		t.Fatal(err)
+	}
+	restarted := newVerifyWorld(t)
+	restarted.v.Devices, restarted.v.SeenFile = w.v.Devices, w.v.SeenFile
+	if err := restarted.v.Check(req()); !errors.Is(err, ErrNeedsDevice) || !strings.Contains(err.Error(), "already sent once") {
+		t.Fatalf("a change relayed again after a restart ran: %v", err)
+	}
+	loadSeen(w.v.SeenFile, verifyAt.Add(time.Hour))
+	body, _ := os.ReadFile(w.v.SeenFile)
+	if strings.Contains(string(body), origin.Nonce) {
+		t.Fatal("a change long out of time is still kept")
+	}
+}
+
+func TestAChangeIsKeptForTwiceTheSkewAfterItArrived(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "seen-changes")
+	s := loadSeen(path, verifyAt)
+	if ok, err := s.fresh("k n", verifyAt); !ok || err != nil {
+		t.Fatal(ok, err)
+	}
+	if ok, _ := loadSeen(path, verifyAt.Add(2*auth.MaxSkew)).fresh("k n", verifyAt.Add(2*auth.MaxSkew)); ok {
+		t.Fatal("a change still in time ran again")
+	}
+	if ok, _ := loadSeen(path, verifyAt.Add(2*auth.MaxSkew+time.Second)).fresh("k n", verifyAt.Add(2*auth.MaxSkew+time.Second)); !ok {
+		t.Fatal("a change out of time was still kept")
+	}
+}
+
+func TestChangesAreRefusedWhileTheKeptOnesCannotBeRead(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "seen-changes")
+	if err := os.Mkdir(path, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	w := newVerifyWorld(t)
+	w.v.SeenFile = path
+	req := &hub.Request{Op: OpSessionsSend, Args: map[string]any{"name": "build", "text": "make", "submit": true},
+		Origin: signed(t, w.alice, "POST", "/v1/workspaces/web/sessions/build/input", `{"text":"make"}`)}
+	if err := w.v.Check(req); !errors.Is(err, ErrNeedsDevice) {
+		t.Fatalf("a change ran though the kept changes could not be read: %v", err)
 	}
 }

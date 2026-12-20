@@ -116,7 +116,13 @@ func newSentinelRunCmd() *cobra.Command {
 				}
 				ops.Verify, verified = v, verifies(store)
 				go syncRegistry(ctx, store, hubs, signer, cmd.ErrOrStderr())
-				cmd.PrintErrf("Changes run only with the signature of a device in the trust registry %s.\n", check.Anchor)
+				if check.Until == "" {
+					cmd.PrintErrf("Typed changes run only with the signature of a device in the trust registry %s, "+
+						"but the hub's own commands still run, as any account: deploy with --hub-commands-until to stop them.\n", check.Anchor)
+				} else {
+					cmd.PrintErrf("Changes run only with the signature of a device in the trust registry %s; "+
+						"the hub's own commands run until %s.\n", check.Anchor, check.Until)
+				}
 			}
 			watch := &sentinel.Watch{Git: true}
 			go watchMachine(ctx, stats.NewLive(runtime.GOOS), watch, time.Second)
@@ -530,6 +536,11 @@ func newSentinelDeployCmd(opts *options) *cobra.Command {
 			check, err := deployCheck(cfg, m.Name, until)
 			if err != nil {
 				return err
+			}
+			if check.on() && check.Until == "" {
+				cmd.PrintErrln("Warning: the sentinel checks the asking device only for typed changes. Until a " +
+					"--hub-commands-until date passes, the hub's own commands still run on it, as any account, root " +
+					"included, so a hub that turns on you can still run anything.")
 			}
 			names := make([]string, len(hubs))
 			for i, h := range hubs {
