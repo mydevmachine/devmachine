@@ -1,0 +1,27 @@
+docs/changelog.md
+  s_a03a01f733f843::t_3734e31e481689 85-89
+docs/reference/commands.md
+  s_a03a01f733f843::t_d35717aa5277c2 1692-1694
+internal/commands/hub_repo.go
+  s_a03a01f733f843::t_12d25c03425d43 166-168
+internal/commands/sentinel.go
+  s_a03a01f733f843::t_aa959164ec648f 14,273-296,382-386
+internal/commands/sentinel_verify_test.go
+  s_a03a01f733f843::t_03e868f2633600 384-401
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "9d67252fe88fea8c357aa2e86ce7d9ee1f3e2b1c",
+  "prompts": {},
+  "sessions": {
+    "s_a03a01f733f843": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "21f065e4-fac2-461b-b284-ee518236ec8d",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Djalma Araujo <djalma@nossomos.cc>"
+    }
+  }
+}
