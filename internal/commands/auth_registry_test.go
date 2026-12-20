@@ -381,3 +381,51 @@ func TestAuthYmlIsNotFrozenWhileItTrustsADeviceTheRegistryDoesNot(t *testing.T) 
 		t.Fatal("auth.yml was frozen with a device the registry lacks")
 	}
 }
+
+func TestTheRecoveryKeyRemovesAStolenPrincipalAndIsReplaced(t *testing.T) {
+	w := newRegistryWorld(t)
+	if _, err := w.as("operator", "", "auth", "join"); err != nil {
+		t.Fatal(err)
+	}
+	out, err := w.as("operator", "", "auth", "registry", "init", "--yes")
+	if err != nil {
+		t.Fatalf("init: %v\n%s", err, out)
+	}
+	anchor, line := anchorLine.FindStringSubmatch(out)[1], recoveryLine.FindString(out)
+	w.startHubs(anchor)
+	if _, err := w.as("operator", "", "auth", "registry", "push"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := w.as("laptop", "", "auth", "join", "--anchor", anchor); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := w.as("operator", "", "auth", "add", "laptop", "--key", w.key("laptop")); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := w.as("operator", "", "auth", "rm", "laptop"); err == nil {
+		t.Fatal("one principal removed another")
+	}
+	if _, err := w.as("operator", "", "auth", "registry", "recover", "--remove", "laptop", "--rotate"); err == nil {
+		t.Fatal("--remove and --rotate were both taken")
+	}
+	if out, err := w.as("operator", line, "auth", "registry", "recover", "--remove", "laptop"); err != nil {
+		t.Fatalf("recover --remove: %v\n%s", err, out)
+	}
+	if w.health("laptop", 0) || w.health("laptop", 1) {
+		t.Fatal("the stolen laptop is still trusted")
+	}
+	out, err = w.as("operator", line, "auth", "registry", "recover", "--rotate")
+	if err != nil {
+		t.Fatalf("recover --rotate: %v\n%s", err, out)
+	}
+	next := recoveryLine.FindString(out)
+	if next == "" || next == line {
+		t.Fatalf("no new recovery line:\n%s", out)
+	}
+	if _, err := w.as("phone", line, "auth", "registry", "recover", "--anchor", anchor); err == nil {
+		t.Fatal("the old recovery line still works")
+	}
+	if out, err := w.as("phone", next, "auth", "registry", "recover", "--anchor", anchor); err != nil || !w.health("phone", 0) {
+		t.Fatalf("the new recovery line does not work: %v\n%s", err, out)
+	}
+}
