@@ -391,6 +391,11 @@ func TestASentinelIsNotInstalledForAPublicAddressOverPlainHTTP(t *testing.T) {
 	if err := checkPlainHTTP("http://203.0.113.7:7533"); err == nil || !strings.Contains(err.Error(), "public address") {
 		t.Fatalf("a public address over http was taken: %v", err)
 	}
+	for _, bad := range []string{"http://3405803783:7533", "http://0xcb.0.0x71.7:7533", "http://[2001:db8::1%25eth0]:7533", "http://[::ffff:203.0.113.7]:7533"} {
+		if err := checkPlainHTTP(bad); err == nil {
+			t.Fatalf("%s was taken", bad)
+		}
+	}
 	key := trust.PublicLine(newSigner(t).PublicKey())
 	if _, err := installScript("linux", []hubTarget{{URL: "http://203.0.113.7:7533", Key: key}}, nil); err == nil {
 		t.Fatal("a service was written for a public address over http")

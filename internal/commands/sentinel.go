@@ -12,6 +12,7 @@ import (
 	"fmt"
 	"net"
 	"net/http"
+	"net/netip"
 	"net/url"
 	"os"
 	"os/user"
@@ -278,12 +279,31 @@ func checkPlainHTTP(hubURL string) error {
 	if err != nil {
 		return fmt.Errorf("%q is not a URL: %w", hubURL, err)
 	}
-	if ip := net.ParseIP(u.Hostname()); u.Scheme == "http" && ip != nil && !privateAddress(ip) {
+	if u.Scheme != "http" {
+		return nil
+	}
+	host := u.Hostname()
+	if numericHost.MatchString(host) {
+		addr, err := netip.ParseAddr(host)
+		if err != nil {
+			return fmt.Errorf("%s writes its address in a form only some systems read: write it as four numbers, such as 100.64.0.1", hubURL)
+		}
+		host = addr.String()
+	}
+	addr, err := netip.ParseAddr(host)
+	if err != nil {
+		return nil
+	}
+	if !privateAddress(net.IP(addr.WithZone("").Unmap().AsSlice())) {
 		return fmt.Errorf("%s is a public address over plain http: anyone on the way could read and change what the "+
 			"hub sends this machine. Use the hub's tailnet address, or https", hubURL)
 	}
 	return nil
 }
+
+// numericHost is a host made only of numbers, in any base a resolver might
+// read as an address, such as 3405803783 or 0xcb.0.0x71.7.
+var numericHost = regexp.MustCompile(`(?i)^(0x[0-9a-f]+|[0-9]+)(\.(0x[0-9a-f]+|[0-9]+)){0,3}$`)
 
 // tailnetRange is the shared address space Tailscale gives its machines.
 var tailnetRange = &net.IPNet{IP: net.IPv4(100, 64, 0, 0), Mask: net.CIDRMask(10, 32)}
@@ -520,6 +540,11 @@ func newSentinelDeployCmd(opts *options) *cobra.Command {
 			hubs, err := pairHubs(hubURLs, hubKeys)
 			if err != nil {
 				return err
+			}
+			for _, h := range hubs {
+				if err := checkPlainHTTP(h.URL); err != nil {
+					return err
+				}
 			}
 			ctx, cancel := context.WithTimeout(cmd.Context(), 5*time.Minute)
 			defer cancel()
