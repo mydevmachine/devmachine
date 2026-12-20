@@ -80,6 +80,13 @@ To get the latest version, see [Upgrade](upgrade.md).
   repository](how-it-works/devices-and-auth.md#who-can-write-to-the-repository)
   says what to give a workspace instead.
 
+### Fixed
+
+- **A sentinel's first beat is no longer lost.** A hub answered a sentinel's
+  connection before it was ready for its beats, so the first one, with the
+  machine's figures, was sometimes dropped and they showed up to 20 seconds
+  late.
+
 ## v0.25.0 — 2026-12-19
 
 ### Added

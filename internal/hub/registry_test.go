@@ -634,3 +634,40 @@ func TestAWorkspacesSentinelSpeaksOnlyForItsWorkspaceAboutRepositories(t *testin
 		t.Fatalf("the machine's sentinel lost the owner: %+v", own)
 	}
 }
+
+type flushProbe struct {
+	*httptest.ResponseRecorder
+	onFlush func()
+}
+
+func (f flushProbe) Flush() {
+	f.onFlush()
+	f.ResponseRecorder.Flush()
+}
+
+func TestASentinelsFirstBeatIsTakenOnceItLearnsItIsConnected(t *testing.T) {
+	r := NewRegistry(NewBroker())
+	ctx, cancel := context.WithCancel(context.Background())
+	took := make(chan bool, 1)
+	w := flushProbe{ResponseRecorder: httptest.NewRecorder(), onFlush: func() {
+		select {
+		case took <- func() bool {
+			_ = r.ReadBeat(strings.NewReader(`{"capabilities":["x"]}`), "server")
+			listed, has := r.Capable("server", "x")
+			return listed && has
+		}():
+		default:
+		}
+		cancel()
+	}}
+	req := httptest.NewRequest(http.MethodGet, "/stream", nil).WithContext(ctx)
+	r.ServeStream(w, req, "server")
+	select {
+	case ok := <-took:
+		if !ok {
+			t.Fatal("the beat sent as the stream opened found no link and was dropped")
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("the stream never told the sentinel it was connected")
+	}
+}
