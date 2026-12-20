@@ -47,8 +47,8 @@ type Verifier struct {
 	SeenFile string
 	Now      func() time.Time
 
-	once    sync.Once
-	replays *auth.ReplayGuard
+	once sync.Once
+	seen *seenChanges
 }
 
 // reads are answered on the hub's word: their commands are the sentinel's
@@ -102,14 +102,6 @@ func (v *Verifier) Check(req *hub.Request) error {
 	if d.Role != auth.Principal {
 		return fmt.Errorf("%w: %s is a %s, not a principal", ErrNeedsDevice, d.Name, d.Role)
 	}
-	v.once.Do(func() { v.replays = loadSeen(v.SeenFile, now()) })
-	seen := req.Origin.Key + " " + req.Origin.Nonce
-	if !v.replays.Fresh(seen, now()) {
-		return fmt.Errorf("%w: %v", ErrNeedsDevice, auth.ErrReplayed)
-	}
-	if err := keepSeen(v.SeenFile, seen, now()); err != nil {
-		return fmt.Errorf("%w: keeping it as run: %v", ErrNeedsDevice, err)
-	}
 	want, err := Expected(*req.Origin)
 	if err != nil {
 		return fmt.Errorf("%w: %v", ErrNeedsDevice, err)
@@ -120,6 +112,14 @@ func (v *Verifier) Check(req *hub.Request) error {
 	}
 	if req.Op != want.Op || !sameArgs(signedArgs(req), want.Args) {
 		return fmt.Errorf("%w: the request is not what the device signed", ErrNeedsDevice)
+	}
+	v.once.Do(func() { v.seen = loadSeen(v.SeenFile, now()) })
+	fresh, err := v.seen.fresh(req.Origin.Key+" "+req.Origin.Nonce, now())
+	if err != nil {
+		return fmt.Errorf("%w: %v", ErrNeedsDevice, err)
+	}
+	if !fresh {
+		return fmt.Errorf("%w: %v", ErrNeedsDevice, auth.ErrReplayed)
 	}
 	req.Workspace, req.User = want.Workspace, account
 	return nil

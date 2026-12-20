@@ -112,8 +112,9 @@ Everything is behind hidden flags, off unless the device that runs
   Without it, deploy and the sentinel both warn that the hub's own commands
   still run, as any account.
 - The sentinel notes each change it runs in its state directory before
-  running it, for as long as its signature can be in time, so a restart
-  cannot let a hub send one it already relayed.
+  running it, and keeps it ten minutes (twice the signature's allowed skew),
+  so a restart cannot let a hub send one it already relayed. While that file
+  cannot be read or written, it runs no change.
 - The hub sends typed operations, with the device's request as `origin`, to
   a sentinel that says it verifies: changes, the session list and screen,
   and stats. Every other sentinel gets what it got before.

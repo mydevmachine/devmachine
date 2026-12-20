@@ -262,3 +262,32 @@ func TestAChangeRunBeforeARestartIsNotRunAgain(t *testing.T) {
 		t.Fatal("a change long out of time is still kept")
 	}
 }
+
+func TestAChangeIsKeptForTwiceTheSkewAfterItArrived(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "seen-changes")
+	s := loadSeen(path, verifyAt)
+	if ok, err := s.fresh("k n", verifyAt); !ok || err != nil {
+		t.Fatal(ok, err)
+	}
+	if ok, _ := loadSeen(path, verifyAt.Add(2*auth.MaxSkew)).fresh("k n", verifyAt.Add(2*auth.MaxSkew)); ok {
+		t.Fatal("a change still in time ran again")
+	}
+	if ok, _ := loadSeen(path, verifyAt.Add(2*auth.MaxSkew+time.Second)).fresh("k n", verifyAt.Add(2*auth.MaxSkew+time.Second)); !ok {
+		t.Fatal("a change out of time was still kept")
+	}
+}
+
+func TestChangesAreRefusedWhileTheKeptOnesCannotBeRead(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "seen-changes")
+	if err := os.Mkdir(path, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	w := newVerifyWorld(t)
+	w.v.SeenFile = path
+	req := &hub.Request{Op: OpSessionsSend, Args: map[string]any{"name": "build", "text": "make", "submit": true},
+		Origin: signed(t, w.alice, "POST", "/v1/workspaces/web/sessions/build/input", `{"text":"make"}`)}
+	if err := w.v.Check(req); !errors.Is(err, ErrNeedsDevice) {
+		t.Fatalf("a change ran though the kept changes could not be read: %v", err)
+	}
+}
