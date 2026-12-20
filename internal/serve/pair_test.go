@@ -60,7 +60,7 @@ func TestADeviceJoinsWithATicketAndAPrincipalsApproval(t *testing.T) {
 	phone := newSigner(t)
 	line := strings.TrimSpace(string(ssh.MarshalAuthorizedKey(phone.PublicKey())))
 	code, body := call(t, h, "POST", PairPrefix+"requests", `{"ticket":"`+ticket+`","key":"`+line+`"}`, map[string]string{"Authorization": ""})
-	if code != http.StatusCreated || body["code"] != pair.Code(line) || body["name"] != "phone" {
+	if code != http.StatusCreated || body["code"] != nil || body["name"] != "phone" {
 		t.Fatalf("redeeming: %d %v", code, body)
 	}
 	id := body["id"].(string)

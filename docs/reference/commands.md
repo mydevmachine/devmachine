@@ -1560,7 +1560,9 @@ feature has been reviewed. `auth join` and `auth add` keep working.
 
 - `new` asks the hub (the first in `hub.yml` unless `--hub`) for a ticket and
   prints a `devmachine://pair?…` link and its QR code. The link carries the
-  hub's address, its key's fingerprint and the ticket. The hub keeps only the
+  hub's address, its key's fingerprint, the ticket, and a secret the code is
+  made from. The secret never goes to the hub, and only this device keeps
+  it, so approve here. The hub keeps only the
   ticket's hash, for `--ttl` (a day at most). A new ticket replaces your
   previous unused one. `--name` fixes the name the device is trusted under;
   without it the device's `--name` counts, else its computer's name.
@@ -1569,20 +1571,25 @@ feature has been reviewed. `auth join` and `auth add` keep working.
   signed by the hub key the link names, prints a code, and waits.
 - `new --machine <name>` enrolls a machine instead, with no SSH from you.
   It prints one line to run on the machine: it installs devmachine, then
-  runs `pair join` with sudo. That `join` says what the machine accepts
-  (anyone the hub trusts as a principal can run commands on it as root) and
-  asks first, unless `--yes`. It sends the sentinel's own key. Once you
+  runs `pair join` with sudo. That `join` sends the sentinel's own key with the ticket first, since the
+  link is in its arguments where other accounts can read it, then says what
+  the machine accepts (anyone the hub trusts as a principal can run commands
+  on it as root) and asks before showing the code, unless `--yes`. Once you
   approve, it installs the sentinel as a root service for that hub, the
   same one `sentinel install` writes, and `approve` trusts the key as that
   machine's sentinel. It never replaces a sentinel already trusted under
   that name. The machine must reach the hub. `setup` and `sync` still go
   over SSH. `sudo devmachine sentinel uninstall` on the machine takes the
   sentinel off it.
-- `pending` lists the devices waiting, each with its code.
-- `approve` checks that `--code` matches the waiting request, tells the
-  hub, then trusts the key the way `auth add` does (an entry in the
-  registry, or `auth.yml` committed and pushed). Both screens show a code
-  made from the key alone, so a swapped key shows a different code.
+- `pending` lists the devices waiting, each with its role and key
+  fingerprint. It never shows the code: the new device's screen is where
+  that comes from.
+- `approve` works out the code from the link's secret it kept and the key
+  the request carries, and checks it against `--code`. A wrong code is
+  refused without telling the right one. It also refuses a request whose
+  role or name is not the ticket's. Then it tells the hub, then trusts the
+  key the way `auth add` does (an entry in the registry, or `auth.yml`
+  committed and pushed). Only the device that ran `pair new` can approve.
 - `deny` refuses a waiting device.
 - `devices` lists the trusted devices with when the hub last saw each.
 - `revoke` removes a device's trust and has every hub refuse its key at once

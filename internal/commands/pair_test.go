@@ -3,7 +3,6 @@ package commands
 import (
 	"context"
 	"encoding/json"
-	"errors"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -102,10 +101,15 @@ func TestAMachineJoinsWithItsOneLineAndRunsItsSentinelOnceApproved(t *testing.T)
 		time.Sleep(20 * time.Millisecond)
 	}
 	line, _ := device.PublicKey(sentinelState)
-	if req.Name != "acme-01" || req.Role != auth.Sentinel || req.Code != pair.Code(line) {
+	if req.Name != "acme-01" || req.Role != auth.Sentinel || req.Key != line {
 		t.Fatalf("the request: %+v", req)
 	}
-	if out, err := execute(t, "pair", "approve", req.ID, "--code", req.Code); err != nil {
+	link, _ := pair.ParseLink(made.Link)
+	code := pair.Code(link.Secret, line, auth.Sentinel, "acme-01")
+	if out, err := execute(t, "pair", "approve", req.ID, "--code", "000 000"); err == nil || strings.Contains(out+err.Error(), code) {
+		t.Fatalf("a wrong code was taken, or told the right one: %v %s", err, out)
+	}
+	if out, err := execute(t, "pair", "approve", req.ID, "--code", code); err != nil {
 		t.Fatalf("%v: %s", err, out)
 	}
 	select {
@@ -115,6 +119,9 @@ func TestAMachineJoinsWithItsOneLineAndRunsItsSentinelOnceApproved(t *testing.T)
 		}
 	case <-time.After(5 * time.Second):
 		t.Fatal("join never finished")
+	}
+	if !strings.Contains(joinOut, "Code: "+code) {
+		t.Fatalf("the machine did not show its code: %s", joinOut)
 	}
 	h := <-installed
 	if h.URL != srv.URL || !strings.HasPrefix(h.Key, "ssh-ed25519 ") {
@@ -149,7 +156,7 @@ func TestAMachineJoinNeedsRootAndAYes(t *testing.T) {
 	old := joinConfirmInput
 	joinConfirmInput = func(*cobra.Command) (io.Reader, bool) { return strings.NewReader("n\n"), true }
 	t.Cleanup(func() { joinConfirmInput = old })
-	if _, err := execute(t, "pair", "join", made.Link); !errors.Is(err, errDeclined) {
+	if _, err := execute(t, "pair", "join", made.Link); err == nil || !strings.Contains(err.Error(), "not enrolled") {
 		t.Fatalf("a declined join: %v", err)
 	}
 }
@@ -219,5 +226,66 @@ func TestTheSentinelsStateIsNeverALinkOrAFile(t *testing.T) {
 	}
 	if info, _ := os.Stat(made); info.Mode().Perm() != 0o700 {
 		t.Fatalf("the state is %v", info.Mode().Perm())
+	}
+}
+
+func TestOnlyTheDeviceThatMadeTheTicketApprovesIt(t *testing.T) {
+	cfg, _ := pairingHub(t)
+	out, err := execute(t, "pair", "new", "--machine", "acme-03", "--format", "json")
+	if err != nil {
+		t.Fatalf("%v: %s", err, out)
+	}
+	var made struct{ Link string }
+	_ = json.Unmarshal([]byte(out), &made)
+	sentinelState := t.TempDir()
+	seams(t, func() int { return 0 }, sentinelState, func(context.Context, hubTarget) error { return nil })
+	ctx, cancel := context.WithCancel(context.Background())
+	done := make(chan struct{})
+	defer func() { cancel(); <-done }()
+	go func() {
+		defer close(done)
+		cmd := NewRootCmd()
+		cmd.SetOut(io.Discard)
+		cmd.SetErr(io.Discard)
+		cmd.SetArgs([]string{"pair", "join", "--yes", made.Link})
+		_ = cmd.ExecuteContext(ctx)
+	}()
+	var req pair.Request
+	deadline := time.Now().Add(5 * time.Second)
+	for {
+		reqs, err := pendingRequests(context.Background(), &options{configDir: cfg}, "")
+		if err == nil && len(reqs) == 1 {
+			req = reqs[0]
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("the machine never asked: %v", err)
+		}
+		time.Sleep(20 * time.Millisecond)
+	}
+	link, _ := pair.ParseLink(made.Link)
+	code := pair.Code(link.Secret, req.Key, req.Role, req.Name)
+	path, _ := pairTicketsPath()
+	if err := os.Remove(path); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := execute(t, "pair", "approve", req.ID, "--code", code); err == nil || !strings.Contains(err.Error(), "did not make the ticket") {
+		t.Fatalf("a device without the ticket's secret approved it: %v", err)
+	}
+}
+
+func TestRootOwnedParentsRefusesAFolderAnotherAccountOwns(t *testing.T) {
+	if os.Geteuid() == 0 {
+		t.Skip("root owns the temporary folder")
+	}
+	mine := filepath.Join(t.TempDir(), "libexec")
+	if err := os.Mkdir(mine, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := rootOwnedParents(filepath.Join(mine, "devmachine")); err == nil || !strings.Contains(err.Error(), "belongs to another account") {
+		t.Fatalf("a folder this account owns was taken as root's: %v", err)
+	}
+	if err := rootOwnedParents("/usr/bin/not-made/devmachine"); err != nil {
+		t.Fatalf("root's own folders, with one not made yet, were refused: %v", err)
 	}
 }

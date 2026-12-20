@@ -69,7 +69,8 @@ func newPairNewCmd(opts *options) *cobra.Command {
 		Short: "Make a ticket and print its link and QR code",
 		Long: "The hub keeps only the ticket's hash, for --ttl (15 minutes unless given, a day at most). A " +
 			"new ticket replaces your previous one of the same kind nobody used. --name is the name the " +
-			"device is trusted under unless it gives its own.\n\n" +
+			"device is trusted under unless it gives its own. The link also holds a secret the hub never " +
+			"sees, which both screens' code is made from: approve on this device, which keeps it.\n\n" +
 			"--machine makes a ticket that enrolls a machine instead: it prints the one line to run on it, " +
 			"which installs devmachine and runs `pair join` as root. Once approved, the machine runs the " +
 			"sentinel as a service, trusted for that machine.",
@@ -94,6 +95,10 @@ func newPairNewCmd(opts *options) *cobra.Command {
 			if err != nil {
 				return err
 			}
+			secret, err := pair.NewTicketValue()
+			if err != nil {
+				return err
+			}
 			var t pair.Ticket
 			err = signedJSON(cmd.Context(), h.Address, http.MethodPost, serve.PairPrefix+"tickets", map[string]any{
 				"hash": pair.Hash(ticket), "role": role, "name": name, "ttl_seconds": int(ttl / time.Second),
@@ -101,7 +106,10 @@ func newPairNewCmd(opts *options) *cobra.Command {
 			if err != nil {
 				return err
 			}
-			link := pair.Link{Hub: h.Address, HubKey: ssh.FingerprintSHA256(hubKey), Ticket: ticket, Machine: machine != ""}.String()
+			if err := keepPairTicket(pair.Hash(ticket), pairTicket{Secret: secret, Role: role, Name: name, Expires: t.Expires}); err != nil {
+				return err
+			}
+			link := pair.Link{Hub: h.Address, HubKey: ssh.FingerprintSHA256(hubKey), Ticket: ticket, Secret: secret, Machine: machine != ""}.String()
 			oneLine := ""
 			if machine != "" {
 				oneLine = "curl -fsSL " + installScriptURL + " | sh && sudo \"$(command -v devmachine)\" pair join '" + link + "'"
@@ -142,11 +150,12 @@ type pairAnswer struct {
 	ID          string    `json:"id"`
 	Name        string    `json:"name"`
 	Role        auth.Role `json:"role"`
-	Code        string    `json:"code"`
 	Fingerprint string    `json:"fingerprint"`
 	Expires     time.Time `json:"expires"`
 	HubKey      string    `json:"hub_key"`
 	Signature   string    `json:"signature"`
+	// Code is made here, from the link's secret and this device's key.
+	Code string `json:"-"`
 }
 
 // The seams of a machine's join, which needs root and a service manager.
@@ -226,6 +235,7 @@ func redeemLink(cmd *cobra.Command, link pair.Link, stateDir, name, own string, 
 	if a.Role != role {
 		return pairAnswer{}, fmt.Errorf("the hub took the ticket for a %s, not a %s: do not go on", a.Role, role)
 	}
+	a.Code = pair.Code(link.Secret, line, a.Role, a.Name)
 	return a, nil
 }
 
@@ -254,33 +264,37 @@ func joinMachine(cmd *cobra.Command, link pair.Link, yes bool) error {
 	if geteuid() != 0 {
 		return errors.New("a machine joins as root, to run its sentinel as a service: run it again with sudo")
 	}
-	cmd.Printf("This enrolls this machine in the devmachine network of the hub at %s.\n"+
-		"Once a principal approves it, this machine runs the devmachine sentinel as a root service.\n"+
-		"Anyone that hub trusts as a principal can then run commands on this machine as root.\n"+
-		"Undo it with `sudo devmachine sentinel uninstall`.\n\n", link.Hub)
-	if !yes {
-		in, tty := joinConfirmInput(cmd)
-		if !tty {
-			return errors.New("nobody can answer here: run it in a terminal, or pass --yes to accept")
-		}
-		ok, err := confirm(in, cmd.OutOrStdout(), "Enroll this machine?")
-		if err != nil {
-			return err
-		}
-		if !ok {
-			return errDeclined
-		}
+	if err := checkHubURL(link.Hub); err != nil {
+		return err
+	}
+	in, tty := joinConfirmInput(cmd)
+	if !yes && !tty {
+		return errors.New("nobody can answer here: run it in a terminal, or pass --yes to accept")
 	}
 	stateDir := machineStateDir()
 	if err := rootOnlyDir(stateDir); err != nil {
 		return err
 	}
+	// The ticket is spent before the question: the link sits in this
+	// process's arguments, where another account on this machine can read it.
 	a, err := redeemLink(cmd, link, stateDir, "", "", auth.Sentinel)
 	if err != nil {
 		return err
 	}
-	cmd.Printf("Asked %s to enroll this machine as %s.\n\n  Code: %s\n\n"+
-		"Check that the principal sees the same code, then wait here.\n", link.Hub, a.Name, a.Code)
+	cmd.Printf("This enrolls this machine in the devmachine network of the hub at %s, as %s.\n"+
+		"Once a principal approves it, this machine runs the devmachine sentinel as a root service.\n"+
+		"Anyone that hub trusts as a principal can then run commands on this machine as root.\n"+
+		"Undo it with `sudo devmachine sentinel uninstall`.\n\n", link.Hub, a.Name)
+	if !yes {
+		ok, err := confirm(in, cmd.OutOrStdout(), "Enroll this machine?")
+		if err != nil {
+			return err
+		}
+		if !ok {
+			return errors.New("not enrolled: the request is left unanswered, and expires")
+		}
+	}
+	cmd.Printf("\n  Code: %s\n\nCheck that the principal sees the same code, then wait here.\n", a.Code)
 	if err := waitApproved(cmd.Context(), stateDir, link.Hub, a); err != nil {
 		return err
 	}
@@ -315,6 +329,9 @@ func installMachineSentinel(ctx context.Context, hub hubTarget) error {
 		return err
 	}
 	dir, q := filepath.Dir(sentinelBinary), sentinelQuote
+	if err := rootOwnedParents(dir); err != nil {
+		return err
+	}
 	place := "set -e\n[ ! -L " + q(dir) + " ] || { echo " + q(dir+" is a link") + " >&2; exit 1; }\n" +
 		"install -d -o root -g 0 -m 0755 " + q(dir) + "\n" +
 		"if [ " + q(self) + " != " + q(sentinelBinary) + " ]; then install -o root -g 0 -m 0755 " +
@@ -326,14 +343,14 @@ func installMachineSentinel(ctx context.Context, hub hubTarget) error {
 }
 
 // checkPairAnswer makes sure the hub that answered holds the key the link
-// names, took this device's own key, and shows the code that key makes.
+// names, and took this device's own key for that ticket.
 func checkPairAnswer(link pair.Link, line string, a pairAnswer) error {
 	hubKey, _, _, _, err := ssh.ParseAuthorizedKey([]byte(a.HubKey))
 	if err != nil || ssh.FingerprintSHA256(hubKey) != link.HubKey {
 		return errors.New("the hub that answered does not hold the key the link names: do not go on")
 	}
 	mine := fingerprintOf(line)
-	if a.Fingerprint != mine || a.Code != pair.Code(line) {
+	if a.Fingerprint != mine {
 		return errors.New("the hub answered for another key: do not go on")
 	}
 	if err := auth.VerifyBytes(hubKey, pair.AnswerBytes(a.ID, mine, pair.Hash(link.Ticket), a.Role, a.Name), a.Signature); err != nil {
@@ -405,7 +422,7 @@ func newPairPendingCmd(opts *options) *cobra.Command {
 				return nil
 			}
 			for _, r := range reqs {
-				cmd.Printf("%s  %-24s %-10s code %s  %s\n", r.ID, r.Name, r.Role, r.Code, r.Fingerprint)
+				cmd.Printf("%s  %-24s %-10s %s\n", r.ID, r.Name, r.Role, r.Fingerprint)
 			}
 			return nil
 		},
@@ -436,9 +453,10 @@ func newPairApproveCmd(opts *options) *cobra.Command {
 	c := &cobra.Command{
 		Use:   "approve <id>",
 		Short: "Trust a waiting device, once its code matches",
-		Long: "--code is the code the new device shows. It must match the one this request carries, so " +
-			"nobody is approved without both screens agreeing. The trust is written here, as `auth add` " +
-			"writes it, and pushed; the hub only learns the request is answered.",
+		Long: "--code is the code the new device shows. This device makes the code it expects from the " +
+			"secret its `pair new` kept and the key the request carries, so nobody is approved without " +
+			"both screens agreeing, and only on the device that made the ticket. The hub records the " +
+			"approval first; then the trust is written here, as `auth add` writes it, and pushed.",
 		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			reqs, err := pendingRequests(cmd.Context(), opts, hubURL)
@@ -454,11 +472,21 @@ func newPairApproveCmd(opts *options) *cobra.Command {
 			if req == nil {
 				return fmt.Errorf("no waiting request %s: `devmachine pair pending` lists them", args[0])
 			}
-			if pair.Code(req.Key) != req.Code || fingerprintOf(req.Key) != req.Fingerprint {
+			if fingerprintOf(req.Key) != req.Fingerprint {
 				return errors.New("the hub's request does not match its own key: do not approve it")
 			}
-			if strings.ReplaceAll(code, " ", "") != strings.ReplaceAll(req.Code, " ", "") {
-				return fmt.Errorf("the code does not match: the new device must show %s", req.Code)
+			made, ok, err := pairTicketFor(req.Ticket)
+			if err != nil {
+				return err
+			}
+			if !ok {
+				return fmt.Errorf("this device did not make the ticket request %s came with: approve it on the device that ran `pair new`", req.ID)
+			}
+			if made.Role != req.Role || (made.Name != "" && made.Name != req.Name) {
+				return fmt.Errorf("the hub's request is for a %s named %s, not the ticket this device made: do not approve it", req.Role, req.Name)
+			}
+			if strings.ReplaceAll(code, " ", "") != strings.ReplaceAll(pair.Code(made.Secret, req.Key, req.Role, req.Name), " ", "") {
+				return errors.New("the code does not match what the new device's key makes: do not approve it, and make a new ticket")
 			}
 			if f, err := trustedDevices(cmd, opts); err != nil {
 				return err
@@ -476,7 +504,8 @@ func newPairApproveCmd(opts *options) *cobra.Command {
 			if err := trustPaired(cmd, opts, *req); err != nil {
 				return fmt.Errorf("the hub has the approval, but trusting the device failed, so it stays out: %w", err)
 			}
-			cmd.Printf("Approved %s. It is in once the hub has the change.\n", req.Name)
+			forgetPairTicket(req.Ticket)
+			cmd.Printf("Approved %s as a %s. It is in once the hub has the change.\n", req.Name, req.Role)
 			return nil
 		},
 	}
@@ -552,6 +581,40 @@ func rootOnlyDir(dir string) error {
 		return fmt.Errorf("%s belongs to another account: remove it, or give it to root", dir)
 	}
 	return os.Chmod(dir, 0o700)
+}
+
+// rootOwnedParents refuses dir, or a folder above it, that another account
+// owns or can write: that account could put its own binary where the root
+// service runs it. Folders not made yet are checked from the first that is,
+// with links followed.
+func rootOwnedParents(dir string) error {
+	p := filepath.Clean(dir)
+	for {
+		if _, err := os.Lstat(p); err == nil || p == filepath.Dir(p) {
+			break
+		}
+		p = filepath.Dir(p)
+	}
+	p, err := filepath.EvalSymlinks(p)
+	if err != nil {
+		return fmt.Errorf("checking %s: %w", dir, err)
+	}
+	for ; ; p = filepath.Dir(p) {
+		info, err := os.Lstat(p)
+		if err != nil {
+			return fmt.Errorf("checking %s: %w", p, err)
+		}
+		st, ok := info.Sys().(*syscall.Stat_t)
+		if ok && st.Uid != 0 {
+			return fmt.Errorf("%s belongs to another account, which could replace the binary root runs: give it to root first", p)
+		}
+		if info.Mode().Perm()&0o022 != 0 && info.Mode()&os.ModeSticky == 0 {
+			return fmt.Errorf("%s can be written by other accounts, which could replace the binary root runs: chmod go-w it first", p)
+		}
+		if p == filepath.Dir(p) {
+			return nil
+		}
+	}
 }
 
 // pushConfig pushes the configuration when it has a remote, so the hubs
@@ -835,4 +898,98 @@ func decodeAnswer(resp *http.Response, out any) error {
 		return fmt.Errorf("reading the hub's answer: %w", err)
 	}
 	return nil
+}
+
+// pairTicket is what a principal keeps of a ticket it made: the link's
+// secret, which never reaches the hub, and what the ticket was for.
+type pairTicket struct {
+	Secret  string    `json:"secret"`
+	Role    auth.Role `json:"role"`
+	Name    string    `json:"name,omitempty"`
+	Expires time.Time `json:"expires"`
+}
+
+func pairTicketsPath() (string, error) {
+	dir, err := device.Dir()
+	if err != nil {
+		return "", err
+	}
+	return filepath.Join(dir, "pair-tickets.json"), nil
+}
+
+func readPairTickets() (map[string]pairTicket, string, error) {
+	path, err := pairTicketsPath()
+	if err != nil {
+		return nil, "", err
+	}
+	out := map[string]pairTicket{}
+	body, err := os.ReadFile(path)
+	switch {
+	case errors.Is(err, os.ErrNotExist):
+	case err != nil:
+		return nil, "", fmt.Errorf("reading the tickets this device made: %w", err)
+	default:
+		if err := json.Unmarshal(body, &out); err != nil {
+			return nil, "", fmt.Errorf("reading %s: %w", path, err)
+		}
+	}
+	for k, t := range out {
+		if now().After(t.Expires.Add(time.Hour)) {
+			delete(out, k)
+		}
+	}
+	return out, path, nil
+}
+
+func writePairTickets(path string, all map[string]pairTicket) error {
+	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
+		return err
+	}
+	body, err := json.MarshalIndent(all, "", "  ")
+	if err != nil {
+		return err
+	}
+	tmp, err := os.CreateTemp(filepath.Dir(path), ".pair-tickets-*")
+	if err != nil {
+		return err
+	}
+	defer os.Remove(tmp.Name())
+	if _, err := tmp.Write(append(body, '\n')); err != nil {
+		tmp.Close()
+		return err
+	}
+	if err := tmp.Close(); err != nil {
+		return err
+	}
+	return os.Rename(tmp.Name(), path)
+}
+
+func keepPairTicket(hash string, t pairTicket) error {
+	all, path, err := readPairTickets()
+	if err != nil {
+		return err
+	}
+	all[hash] = t
+	if err := writePairTickets(path, all); err != nil {
+		return fmt.Errorf("keeping the ticket's secret: %w", err)
+	}
+	return nil
+}
+
+func pairTicketFor(hash string) (pairTicket, bool, error) {
+	all, _, err := readPairTickets()
+	if err != nil {
+		return pairTicket{}, false, err
+	}
+	t, ok := all[hash]
+	return t, ok, nil
+}
+
+func forgetPairTicket(hash string) {
+	all, path, err := readPairTickets()
+	if err != nil {
+		return
+	}
+	delete(all, hash)
+	_ = writePairTickets(path, all)
 }

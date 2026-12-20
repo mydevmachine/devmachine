@@ -79,14 +79,14 @@ type Request struct {
 	Role        auth.Role `json:"role"`
 	Key         string    `json:"key"`
 	Fingerprint string    `json:"fingerprint"`
-	Code        string    `json:"code"`
 	Created     time.Time `json:"created"`
 	Expires     time.Time `json:"expires"`
 	State       string    `json:"state"`
 	By          string    `json:"by,omitempty"`
 	// Ticket is the hash of the ticket it came with, which the hub signs
-	// back so the device knows the hub it reached holds that ticket.
-	Ticket string `json:"-"`
+	// back so the device knows the hub it reached holds that ticket, and
+	// which the principal that made it finds its own record of it by.
+	Ticket string `json:"ticket"`
 }
 
 // Store is one hub's tickets, requests and revoked keys. Tickets and
@@ -97,7 +97,7 @@ type Store struct {
 	mu       sync.Mutex
 	tickets  map[string]*Ticket
 	requests map[string]*Request
-	revoked  map[string]time.Time
+	revoked  map[string]revocation
 	seen     map[string]time.Time
 	conns    map[string]map[*conn]struct{}
 	path     string
@@ -106,11 +106,32 @@ type Store struct {
 
 type conn struct{ cancel func() }
 
+// revocation is when a key was revoked here, and when the trust it had then
+// was signed: only a trust signed again, with another time, lets it back.
+type revocation struct {
+	At    time.Time `json:"at"`
+	Added time.Time `json:"added,omitempty"`
+}
+
+// UnmarshalJSON also reads a bare time, as the first version kept it.
+func (r *revocation) UnmarshalJSON(b []byte) error {
+	var at time.Time
+	if err := json.Unmarshal(b, &at); err == nil {
+		*r = revocation{At: at}
+		return nil
+	}
+	type plain revocation
+	return json.Unmarshal(b, (*plain)(r))
+}
+
+// clockSkew is how far ahead of this hub's clock a trust's time may be.
+const clockSkew = 5 * time.Minute
+
 // Open reads the revoked keys from stateDir.
 func Open(stateDir string) (*Store, error) {
 	s := &Store{
 		tickets: map[string]*Ticket{}, requests: map[string]*Request{},
-		revoked: map[string]time.Time{}, seen: map[string]time.Time{}, conns: map[string]map[*conn]struct{}{},
+		revoked: map[string]revocation{}, seen: map[string]time.Time{}, conns: map[string]map[*conn]struct{}{},
 		path: filepath.Join(stateDir, "pair-revoked.json"), Now: time.Now,
 	}
 	body, err := os.ReadFile(s.path)
@@ -213,7 +234,7 @@ func (s *Store) Redeem(ticket, name, deviceName, key string, taken func(name, fi
 	}
 	r := &Request{
 		ID: id, Name: name, Role: found.Role, Key: line, Fingerprint: ssh.FingerprintSHA256(pub),
-		Code: Code(line), Created: now, Expires: expires, State: Pending, Ticket: hash,
+		Created: now, Expires: expires, State: Pending, Ticket: hash,
 	}
 	s.requests[id] = r
 	return *r, nil
@@ -291,11 +312,12 @@ func (s *Store) prune() {
 	}
 }
 
-// Revoke refuses the key from now on and ends what it has open.
-func (s *Store) Revoke(fingerprint string) error {
+// Revoke refuses the key from now on and ends what it has open. added is
+// when the key's trust was signed, as this hub knows it, or zero.
+func (s *Store) Revoke(fingerprint string, added time.Time) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	s.revoked[fingerprint] = s.Now().UTC()
+	s.revoked[fingerprint] = revocation{At: s.Now().UTC(), Added: added.UTC()}
 	for c := range s.conns[fingerprint] {
 		c.cancel()
 	}
@@ -314,12 +336,14 @@ func (s *Store) Revoked(fingerprint string) bool {
 // and when the key was last used. The returned func forgets it. It reports
 // false for a key revoked after it was trusted (added), under the same lock
 // as Revoke, so no request slips between the two. A key trusted again after
-// its revocation, on any hub's say, is let back in.
+// its revocation, on any hub's say, is let back in. When the hub knew the
+// trust's time at the revocation, only another time counts as trusted again,
+// so no writer's clock decides it.
 func (s *Store) Track(fingerprint string, added time.Time, cancel func()) (func(), bool) {
 	c := &conn{cancel: cancel}
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if at, revoked := s.revoked[fingerprint]; revoked && !added.After(at) {
+	if rec, revoked := s.revoked[fingerprint]; revoked && !trustedAgain(rec, added, s.Now()) {
 		return nil, false
 	}
 	s.seen[fingerprint] = s.Now().UTC()
@@ -335,6 +359,17 @@ func (s *Store) Track(fingerprint string, added time.Time, cancel func()) (func(
 			delete(s.conns, fingerprint)
 		}
 	}, true
+}
+
+func trustedAgain(rec revocation, added, now time.Time) bool {
+	switch {
+	case added.IsZero():
+		return false
+	case !rec.Added.IsZero():
+		return !added.Equal(rec.Added)
+	default:
+		return added.After(rec.At) && !added.After(now.Add(clockSkew))
+	}
 }
 
 // LastSeen is when each key last made a request to this hub since it
@@ -361,7 +396,8 @@ func (s *Store) saveRevoked() error {
 	return os.Rename(tmp, s.path)
 }
 
-// NewTicketValue is a fresh ticket: 32 random bytes, URL-safe.
+// NewTicketValue is a fresh ticket, or a link's code secret: 32 random
+// bytes, URL-safe.
 func NewTicketValue() (string, error) {
 	b := make([]byte, 32)
 	if _, err := rand.Read(b); err != nil {
@@ -376,14 +412,16 @@ func Hash(ticket string) string {
 	return hex.EncodeToString(sum[:])
 }
 
-// Code is the short code both screens show, read from the key alone: a key
-// swapped on the way shows another code.
-func Code(keyLine string) string {
+// Code is the short code both screens show, read from the link's secret, the
+// key, and the role and name it is trusted as. The secret never reaches the
+// hub, so neither the hub nor anyone on the way can make a key, or a name, of
+// their own that shows the same code.
+func Code(secret, keyLine string, role auth.Role, name string) string {
 	keyLine = strings.TrimSpace(keyLine)
 	if key, _, _, _, err := ssh.ParseAuthorizedKey([]byte(keyLine)); err == nil {
 		keyLine = strings.TrimSpace(string(ssh.MarshalAuthorizedKey(key)))
 	}
-	sum := sha256.Sum256([]byte("devmachine-pair-code\n" + keyLine))
+	sum := sha256.Sum256([]byte("devmachine-pair-code-v2\n" + secret + "\n" + keyLine + "\n" + string(role) + "\n" + name))
 	return fmt.Sprintf("%03d %03d", binary.BigEndian.Uint32(sum[:4])%1000, binary.BigEndian.Uint32(sum[4:8])%1000)
 }
 
@@ -408,6 +446,9 @@ type Link struct {
 	Hub    string
 	HubKey string
 	Ticket string
+	// Secret goes only from the principal to the new device, never to the
+	// hub: both screens' code is made from it.
+	Secret string
 	// Machine says the link enrolls a machine, whose sentinel joins, rather
 	// than a device a person uses.
 	Machine bool
@@ -415,9 +456,9 @@ type Link struct {
 
 const linkScheme = "devmachine"
 
-// String is the link: devmachine://pair?hub=…&key=…&t=…
+// String is the link: devmachine://pair?hub=…&key=…&t=…&c=…
 func (l Link) String() string {
-	q := url.Values{"hub": {l.Hub}, "key": {l.HubKey}, "t": {l.Ticket}}
+	q := url.Values{"hub": {l.Hub}, "key": {l.HubKey}, "t": {l.Ticket}, "c": {l.Secret}}
 	if l.Machine {
 		q.Set("as", "machine")
 	}
@@ -431,7 +472,7 @@ func ParseLink(s string) (Link, error) {
 		return Link{}, errors.New("not a pairing link: it starts with devmachine://pair?")
 	}
 	q := u.Query()
-	l := Link{Hub: q.Get("hub"), HubKey: q.Get("key"), Ticket: q.Get("t"), Machine: q.Get("as") == "machine"}
+	l := Link{Hub: q.Get("hub"), HubKey: q.Get("key"), Ticket: q.Get("t"), Secret: q.Get("c"), Machine: q.Get("as") == "machine"}
 	if as := q.Get("as"); as != "" && as != "machine" {
 		return Link{}, fmt.Errorf("the link joins as %q, which this version does not know: update devmachine", as)
 	}
@@ -441,6 +482,9 @@ func ParseLink(s string) (Link, error) {
 	}
 	if !strings.HasPrefix(l.HubKey, "SHA256:") || l.Ticket == "" {
 		return Link{}, errors.New("the link is missing the hub's key or the ticket")
+	}
+	if l.Secret == "" {
+		return Link{}, errors.New("the link has no code secret: make a new one with an up-to-date devmachine")
 	}
 	return l, nil
 }

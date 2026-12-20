@@ -52,8 +52,9 @@ func pairing(o Options, next http.Handler) http.Handler {
 }
 
 // redeem takes a ticket and a new device's public key, and answers what the
-// device shows and checks: the code, and the hub's signature over the
-// request, the key and the ticket.
+// device checks: the hub's signature over the request, the key and the
+// ticket. The code both screens show is made from a secret the hub never
+// sees.
 func redeem(o Options, w http.ResponseWriter, r *http.Request) {
 	var body struct {
 		Ticket string `json:"ticket"`
@@ -73,11 +74,10 @@ func redeem(o Options, w http.ResponseWriter, r *http.Request) {
 		if err != nil {
 			return err
 		}
-		if _, ok := f.Named(name); ok {
-			return fmt.Errorf("a device named %s is %w: ask for another name", name, pair.ErrTaken)
-		}
-		if d, ok := f.Find(fp); ok {
-			return fmt.Errorf("this key is %w as %s", pair.ErrTaken, d.Name)
+		_, named := f.Named(name)
+		_, known := f.Find(fp)
+		if named || known {
+			return fmt.Errorf("the name or the key is %w: ask for another name, or use another key", pair.ErrTaken)
 		}
 		return nil
 	})
@@ -99,7 +99,7 @@ func redeem(o Options, w http.ResponseWriter, r *http.Request) {
 	}
 	note(r, "pairing request "+req.ID+" for "+req.Name)
 	write(w, http.StatusCreated, map[string]any{
-		"id": req.ID, "name": req.Name, "role": req.Role, "code": req.Code, "fingerprint": req.Fingerprint,
+		"id": req.ID, "name": req.Name, "role": req.Role, "fingerprint": req.Fingerprint,
 		"expires": req.Expires, "hub_key": strings.TrimSpace(string(ssh.MarshalAuthorizedKey(o.Pair.Signer.PublicKey()))),
 		"signature": sig,
 	})
@@ -209,7 +209,15 @@ func mountPair(mux *http.ServeMux, o Options) {
 			problem(w, http.StatusBadRequest, "bad-request", "a device cannot revoke its own key here")
 			return
 		}
-		answer(w, map[string]any{"ok": true}, store.Revoke(body.Fingerprint))
+		var added time.Time
+		if o.Devices != nil {
+			if f, err := o.Devices(); err == nil {
+				if d, ok := f.Find(body.Fingerprint); ok {
+					added = d.Added
+				}
+			}
+		}
+		answer(w, map[string]any{"ok": true}, store.Revoke(body.Fingerprint, added))
 	})
 	mux.HandleFunc("GET "+PairPrefix+"devices", func(w http.ResponseWriter, r *http.Request) {
 		if _, ok := principal(w, r); !ok {

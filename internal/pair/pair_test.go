@@ -4,6 +4,8 @@ import (
 	"crypto/ed25519"
 	"crypto/rand"
 	"errors"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -48,7 +50,7 @@ func TestATicketWorksOnceForTheKeyThatBringsIt(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if r.Name != "phone" || r.State != Pending || r.Code != Code(key) || r.Role != auth.Principal {
+	if r.Name != "phone" || r.State != Pending || r.Ticket != Hash(ticket) || r.Fingerprint == "" || r.Role != auth.Principal {
 		t.Fatalf("got %+v", r)
 	}
 	if _, err := s.Redeem(ticket, "", "", keyLine(t), nil); !errors.Is(err, ErrNoTicket) {
@@ -127,7 +129,7 @@ func TestARevokedKeyStaysRevokedAcrossARestartAndItsRequestsEnd(t *testing.T) {
 		t.Fatal("a key nobody revoked was refused")
 	}
 	defer forget()
-	if err := s.Revoke("SHA256:x"); err != nil {
+	if err := s.Revoke("SHA256:x", time.Time{}); err != nil {
 		t.Fatal(err)
 	}
 	if !ended {
@@ -143,22 +145,30 @@ func TestARevokedKeyStaysRevokedAcrossARestartAndItsRequestsEnd(t *testing.T) {
 }
 
 func TestALinkReadsBack(t *testing.T) {
-	l := Link{Hub: "http://203.0.113.7:7533", HubKey: "SHA256:abc", Ticket: "t-1"}
+	l := Link{Hub: "http://203.0.113.7:7533", HubKey: "SHA256:abc", Ticket: "t-1", Secret: "c-1"}
 	got, err := ParseLink(l.String())
 	if err != nil || got != l {
 		t.Fatalf("got %+v %v", got, err)
 	}
-	for _, bad := range []string{"https://example.com", "devmachine://pair?hub=ftp://x&key=SHA256:a&t=1", "devmachine://pair?hub=http://x&t=1"} {
+	for _, bad := range []string{"https://example.com", "devmachine://pair?hub=ftp://x&key=SHA256:a&t=1", "devmachine://pair?hub=http://x&t=1", "devmachine://pair?hub=http://x&key=SHA256:a&t=1"} {
 		if _, err := ParseLink(bad); err == nil {
 			t.Fatalf("%q read as a link", bad)
 		}
 	}
 }
 
-func TestTheCodeComesFromTheKeyAlone(t *testing.T) {
+func TestTheCodeComesFromTheLinksSecretAndTheKey(t *testing.T) {
 	a, b := keyLine(t), keyLine(t)
-	if Code(a) != Code(a+"\n") || Code(a) == Code(b) || len(Code(a)) != 7 {
-		t.Fatalf("codes %q %q", Code(a), Code(b))
+	code := func(secret, key string, role auth.Role, name string) string { return Code(secret, key, role, name) }
+	p := auth.Principal
+	if code("s1", a, p, "x") != code("s1", a+"\n", p, "x") || code("s1", a, p, "x") == code("s1", b, p, "x") || len(code("s1", a, p, "x")) != 7 {
+		t.Fatalf("codes %q %q", code("s1", a, p, "x"), code("s1", b, p, "x"))
+	}
+	if code("s1", a, p, "x") == code("s2", a, p, "x") {
+		t.Fatal("another secret made the same code")
+	}
+	if code("s1", a, p, "x") == code("s1", a, p, "y") || code("s1", a, p, "x") == code("s1", a, auth.Sentinel, "x") {
+		t.Fatal("another name or role made the same code")
 	}
 }
 
@@ -184,7 +194,7 @@ func TestTheNameIsTheTicketsElseAskedForElseTheDevicesOwn(t *testing.T) {
 func TestAKeyTrustedAgainAfterItsRevocationIsLetBackIn(t *testing.T) {
 	s, now := store(t)
 	added := now.Add(-time.Hour)
-	if err := s.Revoke("SHA256:x"); err != nil {
+	if err := s.Revoke("SHA256:x", time.Time{}); err != nil {
 		t.Fatal(err)
 	}
 	if _, ok := s.Track("SHA256:x", added, func() {}); ok {
@@ -195,6 +205,43 @@ func TestAKeyTrustedAgainAfterItsRevocationIsLetBackIn(t *testing.T) {
 		t.Fatal("a key trusted again after its revocation was refused")
 	}
 	forget()
+}
+
+func TestAKeyRevokedWithItsTrustsTimeComesBackOnlyWithAnotherTrust(t *testing.T) {
+	s, now := store(t)
+	added := now.Add(2 * time.Hour)
+	if err := s.Revoke("SHA256:x", added); err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := s.Track("SHA256:x", added, func() {}); ok {
+		t.Fatal("the trust that was revoked let the key in, because its time was ahead")
+	}
+	forget, ok := s.Track("SHA256:x", now.Add(time.Minute), func() {})
+	if !ok {
+		t.Fatal("a key trusted again was refused")
+	}
+	forget()
+}
+
+func TestAKeysTrustDatedAheadOfTheHubDoesNotOutrunItsRevocation(t *testing.T) {
+	s, now := store(t)
+	if err := s.Revoke("SHA256:x", time.Time{}); err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := s.Track("SHA256:x", now.Add(time.Hour), func() {}); ok {
+		t.Fatal("a trust dated an hour ahead was let in")
+	}
+}
+
+func TestARevocationTheFirstVersionKeptStillReads(t *testing.T) {
+	dir := t.TempDir()
+	if err := os.WriteFile(filepath.Join(dir, "pair-revoked.json"), []byte(`{"SHA256:x":"2026-01-02T03:04:05Z"}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	s, err := Open(dir)
+	if err != nil || !s.Revoked("SHA256:x") {
+		t.Fatalf("got %v", err)
+	}
 }
 
 func TestANameOrKeyAlreadyTrustedLeavesTheTicketUnspent(t *testing.T) {
@@ -233,7 +280,7 @@ func TestADevicesTicketAndAMachinesLiveSideBySide(t *testing.T) {
 }
 
 func TestAMachinesLinkSaysSo(t *testing.T) {
-	l := Link{Hub: "http://203.0.113.7:7533", HubKey: "SHA256:abc", Ticket: "t-1", Machine: true}
+	l := Link{Hub: "http://203.0.113.7:7533", HubKey: "SHA256:abc", Ticket: "t-1", Secret: "c-1", Machine: true}
 	got, err := ParseLink(l.String())
 	if err != nil || got != l {
 		t.Fatalf("got %+v %v", got, err)
