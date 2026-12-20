@@ -1,0 +1,27 @@
+docs/how-it-works/sentinels-verify-the-device.md
+  s_a03a01f733f843::t_bbd5e3de5c3798 62,68,112-115,133-134
+internal/commands/sentinel.go
+  s_a03a01f733f843::t_0b706ff3bb3f19 119-125,540-544
+internal/commands/sentinel_verify.go
+  s_a03a01f733f843::t_9d1aafaf74cbec 65
+internal/sentinel/verify.go
+  s_a03a01f733f843::t_727dea07c5a3b2 11,45-49,106-108
+internal/sentinel/verify_test.go
+  s_a03a01f733f843::t_046018a04c1660 241-255
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "fb039eb55fb6fbe36dd8a3a8b1c100367d0e3e21",
+  "prompts": {},
+  "sessions": {
+    "s_a03a01f733f843": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "21f065e4-fac2-461b-b284-ee518236ec8d",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Djalma Araujo <djalma@nossomos.cc>"
+    }
+  }
+}
