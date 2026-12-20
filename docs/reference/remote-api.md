@@ -453,8 +453,9 @@ anyone on the way can make a key of their own that shows the same code:
   `signature` (an SSH signature, base64) with it over
   `devmachine-pair-v1\n<id>\n<fingerprint>\n<hash>\n<role>\n<name>`, where `<hash>` is the
   hex SHA-256 of `devmachine-pair-ticket\n<ticket>`. Then show the code:
-  take the SHA-256 of `devmachine-pair-code-v2\n<c>\n<key>`, with the key as
-  one line without a comment; read bytes 0–3 and 4–7 as big-endian
+  take the SHA-256 of `devmachine-pair-code-v2\n<c>\n<key>\n<role>\n<name>`,
+  with the key as one line without a comment and `role` and `name` from the
+  answer; read bytes 0–3 and 4–7 as big-endian
   integers, and print each modulo 1000 as three digits, a space between.
 - `GET /v1/pair/requests/{id}/state`, signed with the new key (the usual
   signature headers), answers `{"state"}`: `pending`, `approved`, `denied`

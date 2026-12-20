@@ -412,15 +412,16 @@ func Hash(ticket string) string {
 	return hex.EncodeToString(sum[:])
 }
 
-// Code is the short code both screens show, read from the link's secret and
-// the key. The secret never reaches the hub, so neither the hub nor anyone on
-// the way can make a key of their own that shows the same code.
-func Code(secret, keyLine string) string {
+// Code is the short code both screens show, read from the link's secret, the
+// key, and the role and name it is trusted as. The secret never reaches the
+// hub, so neither the hub nor anyone on the way can make a key, or a name, of
+// their own that shows the same code.
+func Code(secret, keyLine string, role auth.Role, name string) string {
 	keyLine = strings.TrimSpace(keyLine)
 	if key, _, _, _, err := ssh.ParseAuthorizedKey([]byte(keyLine)); err == nil {
 		keyLine = strings.TrimSpace(string(ssh.MarshalAuthorizedKey(key)))
 	}
-	sum := sha256.Sum256([]byte("devmachine-pair-code-v2\n" + secret + "\n" + keyLine))
+	sum := sha256.Sum256([]byte("devmachine-pair-code-v2\n" + secret + "\n" + keyLine + "\n" + string(role) + "\n" + name))
 	return fmt.Sprintf("%03d %03d", binary.BigEndian.Uint32(sum[:4])%1000, binary.BigEndian.Uint32(sum[4:8])%1000)
 }
 

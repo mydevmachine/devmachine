@@ -159,11 +159,16 @@ func TestALinkReadsBack(t *testing.T) {
 
 func TestTheCodeComesFromTheLinksSecretAndTheKey(t *testing.T) {
 	a, b := keyLine(t), keyLine(t)
-	if Code("s1", a) != Code("s1", a+"\n") || Code("s1", a) == Code("s1", b) || len(Code("s1", a)) != 7 {
-		t.Fatalf("codes %q %q", Code("s1", a), Code("s1", b))
+	code := func(secret, key string, role auth.Role, name string) string { return Code(secret, key, role, name) }
+	p := auth.Principal
+	if code("s1", a, p, "x") != code("s1", a+"\n", p, "x") || code("s1", a, p, "x") == code("s1", b, p, "x") || len(code("s1", a, p, "x")) != 7 {
+		t.Fatalf("codes %q %q", code("s1", a, p, "x"), code("s1", b, p, "x"))
 	}
-	if Code("s1", a) == Code("s2", a) {
+	if code("s1", a, p, "x") == code("s2", a, p, "x") {
 		t.Fatal("another secret made the same code")
+	}
+	if code("s1", a, p, "x") == code("s1", a, p, "y") || code("s1", a, p, "x") == code("s1", a, auth.Sentinel, "x") {
+		t.Fatal("another name or role made the same code")
 	}
 }
 

@@ -105,7 +105,7 @@ func TestAMachineJoinsWithItsOneLineAndRunsItsSentinelOnceApproved(t *testing.T)
 		t.Fatalf("the request: %+v", req)
 	}
 	link, _ := pair.ParseLink(made.Link)
-	code := pair.Code(link.Secret, line)
+	code := pair.Code(link.Secret, line, auth.Sentinel, "acme-01")
 	if out, err := execute(t, "pair", "approve", req.ID, "--code", "000 000"); err == nil || strings.Contains(out+err.Error(), code) {
 		t.Fatalf("a wrong code was taken, or told the right one: %v %s", err, out)
 	}
@@ -264,7 +264,7 @@ func TestOnlyTheDeviceThatMadeTheTicketApprovesIt(t *testing.T) {
 		time.Sleep(20 * time.Millisecond)
 	}
 	link, _ := pair.ParseLink(made.Link)
-	code := pair.Code(link.Secret, req.Key)
+	code := pair.Code(link.Secret, req.Key, req.Role, req.Name)
 	path, _ := pairTicketsPath()
 	if err := os.Remove(path); err != nil {
 		t.Fatal(err)
@@ -278,10 +278,14 @@ func TestRootOwnedParentsRefusesAFolderAnotherAccountOwns(t *testing.T) {
 	if os.Geteuid() == 0 {
 		t.Skip("root owns the temporary folder")
 	}
-	if err := rootOwnedParents(filepath.Join(t.TempDir(), "libexec", "devmachine")); err == nil {
-		t.Fatal("a folder this account owns was taken as root's")
+	mine := filepath.Join(t.TempDir(), "libexec")
+	if err := os.Mkdir(mine, 0o755); err != nil {
+		t.Fatal(err)
 	}
-	if err := rootOwnedParents("/usr/bin/devmachine-none"); err != nil {
-		t.Fatalf("root's own folders were refused: %v", err)
+	if err := rootOwnedParents(filepath.Join(mine, "devmachine")); err == nil || !strings.Contains(err.Error(), "belongs to another account") {
+		t.Fatalf("a folder this account owns was taken as root's: %v", err)
+	}
+	if err := rootOwnedParents("/usr/bin/not-made/devmachine"); err != nil {
+		t.Fatalf("root's own folders, with one not made yet, were refused: %v", err)
 	}
 }

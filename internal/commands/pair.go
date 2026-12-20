@@ -235,7 +235,7 @@ func redeemLink(cmd *cobra.Command, link pair.Link, stateDir, name, own string, 
 	if a.Role != role {
 		return pairAnswer{}, fmt.Errorf("the hub took the ticket for a %s, not a %s: do not go on", a.Role, role)
 	}
-	a.Code = pair.Code(link.Secret, line)
+	a.Code = pair.Code(link.Secret, line, a.Role, a.Name)
 	return a, nil
 }
 
@@ -485,7 +485,7 @@ func newPairApproveCmd(opts *options) *cobra.Command {
 			if made.Role != req.Role || (made.Name != "" && made.Name != req.Name) {
 				return fmt.Errorf("the hub's request is for a %s named %s, not the ticket this device made: do not approve it", req.Role, req.Name)
 			}
-			if strings.ReplaceAll(code, " ", "") != strings.ReplaceAll(pair.Code(made.Secret, req.Key), " ", "") {
+			if strings.ReplaceAll(code, " ", "") != strings.ReplaceAll(pair.Code(made.Secret, req.Key, req.Role, req.Name), " ", "") {
 				return errors.New("the code does not match what the new device's key makes: do not approve it, and make a new ticket")
 			}
 			if f, err := trustedDevices(cmd, opts); err != nil {
@@ -583,11 +583,23 @@ func rootOnlyDir(dir string) error {
 	return os.Chmod(dir, 0o700)
 }
 
-// rootOwnedParents refuses a folder above dir that another account owns or
-// can write: that account could put its own binary where the root service
-// runs it.
+// rootOwnedParents refuses dir, or a folder above it, that another account
+// owns or can write: that account could put its own binary where the root
+// service runs it. Folders not made yet are checked from the first that is,
+// with links followed.
 func rootOwnedParents(dir string) error {
-	for p := filepath.Dir(filepath.Clean(dir)); ; p = filepath.Dir(p) {
+	p := filepath.Clean(dir)
+	for {
+		if _, err := os.Lstat(p); err == nil || p == filepath.Dir(p) {
+			break
+		}
+		p = filepath.Dir(p)
+	}
+	p, err := filepath.EvalSymlinks(p)
+	if err != nil {
+		return fmt.Errorf("checking %s: %w", dir, err)
+	}
+	for ; ; p = filepath.Dir(p) {
 		info, err := os.Lstat(p)
 		if err != nil {
 			return fmt.Errorf("checking %s: %w", p, err)
