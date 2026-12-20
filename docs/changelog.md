@@ -24,7 +24,8 @@ To get the latest version, see [Upgrade](upgrade.md).
   `events.git`.
 - **Pairing, off by default.** `devmachine pair new` prints a single-use
   link and QR code, `pair join <link>` on the new device sends only its
-  public key, both screens show the same code, and `pair approve` trusts it.
+  public key, both screens show the same code, and `pair approve`, on the device that
+  made the ticket, trusts it.
   `pair revoke` cuts a device off on every hub at once. The hub needs
   `hub serve --pairing`, which stays hidden until the feature is reviewed.
   `pair new --machine <name>` prints one line that enrolls a machine with no

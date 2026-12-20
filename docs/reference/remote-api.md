@@ -438,23 +438,24 @@ and reads a board's `problems` the way `widgets validate` reports them.
 A hub run with pairing on lists `pairing` on `/v1/health`. Pairing is off by
 default until it has been reviewed. These are the calls an app makes to join
 with a link a principal's `devmachine pair new` printed
-(`devmachine://pair?hub=…&key=SHA256:…&t=…`):
+(`devmachine://pair?hub=…&key=SHA256:…&t=…&c=…`). `c` is a secret for
+the code both screens show. It never goes to the hub, so neither the hub nor
+anyone on the way can make a key of their own that shows the same code:
 
 - `POST /v1/pair/requests`, unsigned, with `{"ticket", "key", "name"?,
   "device_name"?}`. The answer's `role` is `principal`, or `sentinel` for
   a machine's ticket (the link then carries `as=machine`). The ticket's name wins over `name`, and `name` over
   `device_name`. A name or key already trusted answers `409 taken` and
-  leaves the ticket unspent. `key` is the new device's public key, as one
-  authorized_keys line. It answers `201` with `{"id", "name", "code",
+  leaves the ticket unspent, without saying which. `key` is the new device's public key, as one
+  authorized_keys line. It answers `201` with `{"id", "name", "role",
   "fingerprint", "expires", "hub_key", "signature"}`, or `403 no-ticket`.
   Check that `hub_key`'s fingerprint is the link's `key`, then check
   `signature` (an SSH signature, base64) with it over
   `devmachine-pair-v1\n<id>\n<fingerprint>\n<hash>\n<role>\n<name>`, where `<hash>` is the
-  hex SHA-256 of `devmachine-pair-ticket\n<ticket>`. Show `code`, and compute
-  it yourself too: take the SHA-256 of `devmachine-pair-code\n<key>`, with
-  the key as one line without a comment; read bytes 0–3 and 4–7 as
-  big-endian integers, and print each modulo 1000 as three digits, a space
-  between.
+  hex SHA-256 of `devmachine-pair-ticket\n<ticket>`. Then show the code:
+  take the SHA-256 of `devmachine-pair-code-v2\n<c>\n<key>`, with the key as
+  one line without a comment; read bytes 0–3 and 4–7 as big-endian
+  integers, and print each modulo 1000 as three digits, a space between.
 - `GET /v1/pair/requests/{id}/state`, signed with the new key (the usual
   signature headers), answers `{"state"}`: `pending`, `approved`, `denied`
   or `expired`, and `signature`, the hub key's signature over
@@ -465,8 +466,10 @@ with a link a principal's `devmachine pair new` printed
 A principal's own key opens `POST /v1/pair/tickets`, `GET
 /v1/pair/requests`, `POST /v1/pair/requests/{id}/approve|deny`, `POST
 /v1/pair/revoke` and `GET /v1/pair/devices`; `devmachine pair` wraps them.
-Approving does not trust anybody: the principal writes the trust first, as
-`auth add` does. A revoked key is refused at once and its open streams end.
+A waiting request carries `ticket`, the ticket's hash, so the principal
+that made it finds the link's secret it kept and works out the code itself;
+the hub never has it. Approving does not trust anybody: once the hub has the
+approval, the principal writes the trust, as `auth add` does. A revoked key is refused at once and its open streams end.
 
 ## Errors
 
