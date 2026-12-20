@@ -160,7 +160,8 @@ func verifyFlags(c *cobra.Command, check *sentinelVerify) {
 	c.Flags().StringVar(&check.Anchor, "trust-anchor", "", "run a change only when a device in the trust registry with this anchor signed it")
 	c.Flags().StringArrayVar(&check.Accounts, "account", nil, "a workspace on this machine and its account, as workspace=account; repeat for each")
 	c.Flags().StringVar(&check.Until, "hub-commands-until", "", "when the hub's own commands stop being run, such as 2027-02-01T00:00:00Z (default: never)")
-	for _, f := range []string{"trust-anchor", "account", "hub-commands-until"} {
+	c.Flags().StringVar(&check.Head, "trust-head", "", "the registry entry the sentinel's copy must hold, as the number of entries up to it, a colon, and its hash")
+	for _, f := range []string{"trust-anchor", "account", "hub-commands-until", "trust-head"} {
 		_ = c.Flags().MarkHidden(f)
 	}
 }
@@ -772,7 +773,11 @@ func deployCheck(cfg config.Config, machine, until string) (sentinelVerify, erro
 	for _, w := range cfg.WorkspacesOn(machine) {
 		accounts[w.Name] = w.LinuxUser()
 	}
-	check := sentinelVerify{Anchor: anchor, Accounts: accountsOn(accounts), Until: until}
+	head, err := registryHead(stateDir, anchor)
+	if err != nil {
+		return sentinelVerify{}, err
+	}
+	check := sentinelVerify{Anchor: anchor, Accounts: accountsOn(accounts), Until: until, Head: head}
 	if _, err := check.parse(); err != nil {
 		return sentinelVerify{}, err
 	}

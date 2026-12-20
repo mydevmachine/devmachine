@@ -30,6 +30,16 @@ type Store struct {
 	log     []Entry
 	state   State
 	orphans []Entry
+	pin     Head
+}
+
+// Pin makes the store take only a log that holds h: a branch that forked
+// before it is refused, and a copy of its own that does not hold it gives
+// way to one that does.
+func (s *Store) Pin(h Head) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.pin = h
 }
 
 // Open reads the log in dir, if any, and verifies it from anchor.
@@ -79,12 +89,16 @@ func (s *Store) Log() []Entry {
 	return append([]Entry(nil), s.log...)
 }
 
-// State is the replayed log; ErrNoLog before the genesis entry arrives.
+// State is the replayed log; ErrNoLog before the genesis entry arrives,
+// and ErrNotPinned while the log does not hold the pinned head.
 func (s *Store) State() (State, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if len(s.log) == 0 {
 		return State{}, ErrNoLog
+	}
+	if !s.pin.holds(s.log) {
+		return State{}, ErrNotPinned
 	}
 	return s.state, nil
 }
@@ -103,6 +117,9 @@ func (s *Store) Append(e Entry) error {
 	defer s.mu.Unlock()
 	var next State
 	var err error
+	if !s.pin.holds(append(append([]Entry(nil), s.log...), e)) {
+		return ErrNotPinned
+	}
 	if len(s.log) == 0 {
 		next, err = Replay(s.anchor, []Entry{e})
 	} else {
@@ -128,7 +145,10 @@ func (s *Store) Adopt(theirs []Entry) (bool, error) {
 	if len(theirs) == 0 {
 		return false, nil
 	}
-	if len(s.log) == 0 {
+	if !s.pin.holds(theirs) {
+		return false, ErrNotPinned
+	}
+	if len(s.log) == 0 || !s.pin.holds(s.log) {
 		state, err := Replay(s.anchor, theirs)
 		if err != nil {
 			return false, err
@@ -146,6 +166,9 @@ func (s *Store) Adopt(theirs []Entry) (bool, error) {
 	merged, orphans, err := Merge(s.anchor, s.log, theirs)
 	if err != nil {
 		return false, err
+	}
+	if !s.pin.holds(merged) {
+		return false, ErrNotPinned
 	}
 	same, err := Extends(merged, s.log)
 	if err != nil {
@@ -196,10 +219,11 @@ func keepOrphans(log, kept, more []Entry) []Entry {
 }
 
 // AuthFile is the trusted devices in the form request checks already read.
-// Before the genesis entry it trusts nobody.
+// Before the genesis entry, and while the log does not hold the pinned head,
+// it trusts nobody.
 func (s *Store) AuthFile() (auth.File, error) {
 	state, err := s.State()
-	if errors.Is(err, ErrNoLog) {
+	if errors.Is(err, ErrNoLog) || errors.Is(err, ErrNotPinned) {
 		return auth.File{Format: 1}, nil
 	}
 	if err != nil {

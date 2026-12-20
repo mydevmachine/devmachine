@@ -16,6 +16,7 @@ import (
 	"github.com/mydevmachine/devmachine/internal/device"
 	"github.com/mydevmachine/devmachine/internal/remote"
 	"github.com/mydevmachine/devmachine/internal/repo"
+	"github.com/mydevmachine/devmachine/internal/trust"
 	"github.com/spf13/cobra"
 )
 
@@ -44,6 +45,9 @@ type hubPlace struct {
 	// Anchor, when this device pinned one, makes the hub trust the
 	// registry instead of auth.yml.
 	Anchor string
+	// Head is the registry's last entry as this device verified it: the
+	// hub's log takes no branch without it.
+	Head string
 }
 
 func (p hubPlace) config() string { return p.State + "/config" }
@@ -67,6 +71,12 @@ func hubServiceScript(p hubPlace) (string, error) {
 			return "", fmt.Errorf("%q is not an anchor", p.Anchor)
 		}
 		args = append(args, "--trust-anchor", p.Anchor)
+		if p.Head != "" {
+			if _, err := trust.ParseHead(p.Head); err != nil {
+				return "", err
+			}
+			args = append(args, "--trust-head", p.Head)
+		}
 	}
 	switch p.GOOS {
 	case "linux":
@@ -237,6 +247,11 @@ func deployHub(ctx context.Context, cmd *cobra.Command, raw, root remote.Client,
 	}
 	if p.Anchor, err = readAnchor(stateDir); err != nil {
 		return hubEntry{}, err
+	}
+	if p.Anchor != "" {
+		if p.Head, err = registryHead(stateDir, p.Anchor); err != nil {
+			return hubEntry{}, err
+		}
 	}
 	if strings.TrimSpace(kernel) == remote.KernelDarwin {
 		p.GOOS, p.State = "darwin", hubStateMac

@@ -252,13 +252,20 @@ func TestTheSentinelServiceCarriesTheCheckOnlyFromADeviceWithAnAnchor(t *testing
 	if _, err := deployCheck(cfg, "main", "2027-02-01T00:00:00Z"); err == nil {
 		t.Fatal("a cut-over date was taken without a registry")
 	}
-	anchor := strings.Repeat("ab", 32)
+	g, anchor := genesisFor(t)
 	writeCommandFile(t, filepath.Join(state, anchorFileName), anchor+"\n")
+	if _, err := deployCheck(cfg, "main", ""); err == nil || !strings.Contains(err.Error(), "holds none of its entries") {
+		t.Fatalf("a device with an anchor and no entries deployed: %v", err)
+	}
+	store, _ := trust.Open(state, anchor)
+	if err := store.Append(g); err != nil {
+		t.Fatal(err)
+	}
 	check, err = deployCheck(cfg, "main", "2027-02-01T00:00:00Z")
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := []string{"--trust-anchor", anchor, "--account", "api=svc", "--account", "web=web", "--hub-commands-until", "2027-02-01T00:00:00Z"}
+	want := []string{"--trust-anchor", anchor, "--account", "api=svc", "--account", "web=web", "--hub-commands-until", "2027-02-01T00:00:00Z", "--trust-head", "1:" + anchor}
 	if strings.Join(check.args(), " ") != strings.Join(want, " ") {
 		t.Fatalf("args %v", check.args())
 	}
@@ -271,6 +278,14 @@ func TestTheSentinelServiceCarriesTheCheckOnlyFromADeviceWithAnAnchor(t *testing
 	plist, err := installScript("darwin", targets, check.args())
 	if err != nil || !strings.Contains(plist, "<string>--account</string><string>web=web</string>") {
 		t.Fatalf("plist: %v\n%s", err, plist)
+	}
+	head := "2:" + strings.Repeat("cd", 32)
+	withHead := sentinelVerify{Anchor: anchor, Head: head}
+	if unit, err := installScript("linux", targets, withHead.args()); err != nil || !strings.Contains(unit, "--trust-head "+head) {
+		t.Fatalf("the unit does not carry the head: %v\n%s", err, unit)
+	}
+	if _, err := (sentinelVerify{Anchor: anchor, Head: "2:nope"}).parse(); err == nil {
+		t.Fatal("a head that is not seq:hash was taken")
 	}
 	if _, err := installScript("linux", targets, []string{"--account", "web=web; rm -rf /"}); err == nil {
 		t.Fatal("an argument with a space went into the unit")
@@ -333,4 +348,36 @@ func TestAWorkspaceSentinelsServiceRunsAsItsAccount(t *testing.T) {
 	if _, err := installScriptFor("linux", workspaceService("web", "alice", "/home/a lice"), targets, nil); err == nil {
 		t.Fatal("a home with a space went in the unit")
 	}
+}
+
+func TestASentinelDeployPinsTheRegistryHeadThisDeviceVerified(t *testing.T) {
+	state := t.TempDir()
+	t.Setenv(device.EnvVar, state)
+	g, anchor := genesisFor(t)
+	writeCommandFile(t, filepath.Join(state, anchorFileName), anchor+"\n")
+	store, _ := trust.Open(state, anchor)
+	if err := store.Append(g); err != nil {
+		t.Fatal(err)
+	}
+	check, err := deployCheck(config.Config{Machines: []config.Machine{{Name: "main"}}}, "main", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if check.Head != "1:"+anchor {
+		t.Fatalf("the sentinel is pinned to %q", check.Head)
+	}
+}
+
+func genesisFor(t *testing.T) (trust.Entry, string) {
+	t.Helper()
+	me := newSigner(t)
+	recovery, _, err := trust.NewRecovery()
+	if err != nil {
+		t.Fatal(err)
+	}
+	g, anchor, err := trust.Genesis(trust.Device{Name: "mac", Role: auth.Principal, Key: trust.PublicLine(me.PublicKey())}, me, recovery, time.Now())
+	if err != nil {
+		t.Fatal(err)
+	}
+	return g, anchor
 }

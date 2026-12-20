@@ -4,6 +4,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 )
 
@@ -113,5 +114,114 @@ func TestOrphansAreKeptOnceAndNotWhenBackInTheLog(t *testing.T) {
 	}
 	if got := keepOrphans(n.log, nil, many); len(got) != maxOrphans {
 		t.Fatalf("kept %d, want at most %d", len(got), maxOrphans)
+	}
+}
+
+// forkWithAnOldRecoveryKey is the honest log, where the recovery key was
+// rotated, and a branch from genesis that the old recovery key signs: it
+// adds mallory, then rotates the recovery key to one the attacker holds.
+func forkWithAnOldRecoveryKey(t *testing.T) (n *network, honest, fork []Entry) {
+	t.Helper()
+	n = newNetwork(t)
+	genesis := append([]Entry(nil), n.log...)
+	next, _, err := NewRecovery()
+	if err != nil {
+		t.Fatal(err)
+	}
+	e, err := n.state(t).Write(OpRotateRecovery, nil, PublicLine(next.PublicKey()), n.recovery, at)
+	if err != nil {
+		t.Fatal(err)
+	}
+	honest = append(append([]Entry(nil), genesis...), e)
+	n.log = genesis
+	n.write(t, OpAdd, principal("mallory", key(t)), n.recovery)
+	theirs, _, _ := NewRecovery()
+	e, err = n.state(t).Write(OpRotateRecovery, nil, PublicLine(theirs.PublicKey()), n.recovery, at)
+	if err != nil {
+		t.Fatal(err)
+	}
+	fork = append(n.log, e)
+	return n, honest, fork
+}
+
+func TestAPinnedStoreWithNoEntriesRefusesABranchThatForkedBeforeItsHead(t *testing.T) {
+	n, honest, fork := forkWithAnOldRecoveryKey(t)
+	head, err := HeadOf(honest)
+	if err != nil {
+		t.Fatal(err)
+	}
+	s, _ := Open(t.TempDir(), n.anchor)
+	s.Pin(head)
+	if _, err := s.Adopt(fork); !errors.Is(err, ErrNotPinned) {
+		t.Fatalf("the fork was adopted: %v", err)
+	}
+	if changed, err := s.Adopt(honest); err != nil || !changed {
+		t.Fatalf("the honest log was refused: %v", err)
+	}
+	f, _ := s.AuthFile()
+	if _, ok := f.Named("mallory"); ok {
+		t.Fatal("mallory is trusted")
+	}
+}
+
+func TestACopyThatHoldsABranchItWasNotDeployedWithGivesWayToOneThatDoes(t *testing.T) {
+	n, honest, fork := forkWithAnOldRecoveryKey(t)
+	dir := t.TempDir()
+	s, _ := Open(dir, n.anchor)
+	if _, err := s.Adopt(fork); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.Adopt(honest); !errors.Is(err, ErrFork) {
+		t.Fatalf("without a pin, both revoking branches should stay a fork: %v", err)
+	}
+	head, _ := HeadOf(honest)
+	s, _ = Open(dir, n.anchor)
+	s.Pin(head)
+	if changed, err := s.Adopt(honest); err != nil || !changed {
+		t.Fatalf("the pinned log did not replace the fork: %v", err)
+	}
+	f, _ := s.AuthFile()
+	if _, ok := f.Named("mallory"); ok {
+		t.Fatal("mallory is still trusted")
+	}
+}
+
+func TestAHeadReadsBack(t *testing.T) {
+	h := Head{Seq: 3, Hash: strings.Repeat("a", 64)}
+	got, err := ParseHead(h.String())
+	if err != nil || got != h {
+		t.Fatalf("got %+v %v", got, err)
+	}
+	for _, bad := range []string{"", "0:" + strings.Repeat("a", 64), "3:abc", "x:" + strings.Repeat("a", 64)} {
+		if _, err := ParseHead(bad); err == nil {
+			t.Fatalf("%q read as a head", bad)
+		}
+	}
+}
+
+func TestACopyThatDoesNotHoldThePinTrustsNobodyUntilItGivesWay(t *testing.T) {
+	n, honest, fork := forkWithAnOldRecoveryKey(t)
+	dir := t.TempDir()
+	s, _ := Open(dir, n.anchor)
+	if _, err := s.Adopt(fork); err != nil {
+		t.Fatal(err)
+	}
+	head, _ := HeadOf(honest)
+	s, _ = Open(dir, n.anchor)
+	s.Pin(head)
+	if f, err := s.AuthFile(); err != nil || len(f.Devices) != 0 {
+		t.Fatalf("a copy without the pinned head trusted %+v (%v)", f.Devices, err)
+	}
+	if _, err := s.State(); !errors.Is(err, ErrNotPinned) {
+		t.Fatalf("state: %v", err)
+	}
+}
+
+func TestAPinnedStoreRefusesAnEntryThatLeavesItWithoutTheHead(t *testing.T) {
+	n := newNetwork(t)
+	s, _ := Open(t.TempDir(), n.anchor)
+	s.Pin(Head{Seq: 2, Hash: strings.Repeat("a", 64)})
+	if err := s.Append(n.log[0]); !errors.Is(err, ErrNotPinned) {
+		t.Fatalf("the genesis entry was taken by a store pinned past it: %v", err)
 	}
 }

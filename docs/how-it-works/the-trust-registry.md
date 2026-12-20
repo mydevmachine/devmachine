@@ -103,6 +103,17 @@ The anchor is what every party pins, outside git:
 
 A log whose entry 0 does not hash to the pinned anchor is refused whole.
 
+The anchor alone does not say which branch to follow. A key that was trusted
+once, such as a recovery key since rotated, still signs valid entries on a
+branch that starts before it was revoked, and a hub or sentinel with no
+entries yet would take the first such branch it is handed. So a deploy also
+pins the **head**: the last entry the deploying device verified, as
+`--trust-head <count>:<hash>`, where count is how many entries the log has
+up to it. A hub or sentinel takes no log that does not hold that entry,
+trusts nobody while its own copy does not hold it, and lets that copy give
+way to one that does. A device that pinned an anchor but holds no entry yet
+refuses to deploy.
+
 ### The recovery key
 
 An Ed25519 key made when the registry is created. Its private half is shown
@@ -241,7 +252,10 @@ devices already use), SHA-256, and canonical JSON. No new cryptography.
 The questions this design most wants a second opinion on:
 
 1. The fork rule: revocations first, two revoking branches settled by
-   hand, otherwise the smaller hash; orphans re-signed by their writer.
+   hand, otherwise the smaller hash; orphans re-signed by their writer. A
+   node is pinned to the head its deployer verified, so a branch that forked
+   before it is never adopted; a device that joins with only the anchor is
+   not pinned yet.
 2. Removing a principal needs that principal or the recovery key. That
    makes a lost laptop a recovery-key event: is that the right trade?
 3. The anchor pinned at deploy over SSH: is SSH (with the pinned host key)
