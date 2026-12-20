@@ -48,12 +48,14 @@ func (r *Registry) ServeStream(w http.ResponseWriter, req *http.Request, machine
 // ServeSentinel is ServeStream for a sentinel known by its key.
 func (r *Registry) ServeSentinel(w http.ResponseWriter, req *http.Request, id Sentinel) {
 	rc := http.NewResponseController(w)
+	// The link is there before the sentinel learns it is connected, or its
+	// first beat, which lists what it can do, finds none and is dropped.
+	l := r.AttachSentinel(id)
+	defer r.Detach(l)
 	startStream(w, rc)
 	if err := rc.Flush(); err != nil {
 		return
 	}
-	l := r.AttachSentinel(id)
-	defer r.Detach(l)
 	ping := time.NewTicker(PingEvery)
 	defer ping.Stop()
 	for {
