@@ -9,6 +9,7 @@ import (
 	"regexp"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/mydevmachine/devmachine/internal/auth"
 	"github.com/mydevmachine/devmachine/internal/device"
@@ -427,5 +428,37 @@ func TestTheRecoveryKeyRemovesAStolenPrincipalAndIsReplaced(t *testing.T) {
 	}
 	if out, err := w.as("phone", next, "auth", "registry", "recover", "--anchor", anchor); err != nil || !w.health("phone", 0) {
 		t.Fatalf("the new recovery line does not work: %v\n%s", err, out)
+	}
+}
+
+func TestRegistryInitCarriesAWorkspaceSentinelsScope(t *testing.T) {
+	w := newRegistryWorld(t)
+	if _, err := w.as("operator", "", "auth", "join"); err != nil {
+		t.Fatal(err)
+	}
+	f, err := auth.Read(w.config)
+	if err != nil {
+		t.Fatal(err)
+	}
+	f.Devices = append(f.Devices, auth.Device{Name: "main.web", Role: auth.Sentinel, Machine: "main", Workspace: "web", Key: w.key("main.web"), Added: time.Now().UTC()})
+	if err := auth.Write(w.config, f); err != nil {
+		t.Fatal(err)
+	}
+	out, err := w.as("operator", "", "auth", "registry", "init", "--yes")
+	if err != nil {
+		t.Fatalf("init: %v\n%s", err, out)
+	}
+	anchor := anchorLine.FindStringSubmatch(out)[1]
+	store, err := trust.Open(w.states["operator"], anchor)
+	if err != nil {
+		t.Fatal(err)
+	}
+	st, err := store.State()
+	if err != nil {
+		t.Fatal(err)
+	}
+	d, ok := st.Named("main.web")
+	if !ok || d.Machine != "main" || d.Workspace != "web" {
+		t.Fatalf("main.web carried as %+v, %v", d, ok)
 	}
 }

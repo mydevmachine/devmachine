@@ -309,7 +309,7 @@ func newAuthRegistryInitCmd(opts *options) *cobra.Command {
 				}
 				td := trust.Device{Name: d.Name, Role: d.Role, Key: strings.TrimSpace(d.Key)}
 				if d.Role == auth.Sentinel {
-					td.Machine = d.Name
+					td.Machine, td.Workspace = d.MachineName(), d.Workspace
 				}
 				carried = append(carried, td)
 				cmd.Printf("  %-24s %-10s %s\n", d.Name, d.Role, fp)
@@ -725,7 +725,12 @@ func notInRegistry(dir string, r *registry) []string {
 		if err != nil {
 			continue
 		}
-		if t, ok := st.Find(fp); !ok || t.Name != d.Name {
+		t, ok := st.Find(fp)
+		if !ok || t.Name != d.Name || t.Role != d.Role {
+			missing = append(missing, d.Name)
+			continue
+		}
+		if d.Role == auth.Sentinel && (t.Machine != d.MachineName() || t.Workspace != d.Workspace) {
 			missing = append(missing, d.Name)
 		}
 	}
