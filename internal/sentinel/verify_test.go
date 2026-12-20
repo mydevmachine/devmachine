@@ -256,10 +256,7 @@ func TestAChangeRunBeforeARestartIsNotRunAgain(t *testing.T) {
 	if err := restarted.v.Check(req()); !errors.Is(err, ErrNeedsDevice) || !strings.Contains(err.Error(), "already sent once") {
 		t.Fatalf("a change relayed again after a restart ran: %v", err)
 	}
-	later := newVerifyWorld(t)
-	later.v.Devices, later.v.SeenFile = w.v.Devices, w.v.SeenFile
-	later.v.Now = func() time.Time { return verifyAt.Add(time.Hour) }
-	_ = later.v.Check(req())
+	loadSeen(w.v.SeenFile, verifyAt.Add(time.Hour))
 	body, _ := os.ReadFile(w.v.SeenFile)
 	if strings.Contains(string(body), origin.Nonce) {
 		t.Fatal("a change long out of time is still kept")
