@@ -40,6 +40,7 @@ func newHubServeCmd(opts *options) *cobra.Command {
 		logins    []string
 		gitSync   time.Duration
 		anchor    string
+		head      string
 		pairing   bool
 	)
 	c := &cobra.Command{
@@ -93,6 +94,13 @@ func newHubServeCmd(opts *options) *cobra.Command {
 				if err != nil {
 					return err
 				}
+				if head != "" {
+					h, err := trust.ParseHead(head)
+					if err != nil {
+						return err
+					}
+					store.Pin(h)
+				}
 				devices = store.AuthFile
 				trustOpts = &serve.TrustOptions{Store: store, Readers: hubReaders(dir, signer.PublicKey())}
 				go exchangeTrust(ctx, store, dir, signer, trustExchangeEvery, cmd.ErrOrStderr())
@@ -126,6 +134,8 @@ func newHubServeCmd(opts *options) *cobra.Command {
 	c.Flags().DurationVar(&gitSync, "git-sync", 0, "pull and push the configuration's repository this often (0: never)")
 	c.Flags().StringVar(&anchor, "trust-anchor", "", "")
 	_ = c.Flags().MarkHidden("trust-anchor")
+	c.Flags().StringVar(&head, "trust-head", "", "")
+	_ = c.Flags().MarkHidden("trust-head")
 	c.Flags().BoolVar(&pairing, "pairing", false, "")
 	_ = c.Flags().MarkHidden("pairing")
 	return c

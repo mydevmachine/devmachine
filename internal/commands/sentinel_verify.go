@@ -23,6 +23,9 @@ type sentinelVerify struct {
 	Anchor   string
 	Accounts []string
 	Until    string
+	// Head is the registry's last entry as the deploying device verified
+	// it: the sentinel's copy takes no log without it.
+	Head string
 }
 
 func (s sentinelVerify) on() bool { return s.Anchor != "" }
@@ -38,6 +41,9 @@ func (s sentinelVerify) args() []string {
 	}
 	if s.Until != "" {
 		out = append(out, "--hub-commands-until", s.Until)
+	}
+	if s.Head != "" {
+		out = append(out, "--trust-head", s.Head)
 	}
 	return out
 }
@@ -57,6 +63,11 @@ func (s sentinelVerify) parse() (*sentinel.Verifier, error) {
 		accounts[ws] = account
 	}
 	v := &sentinel.Verifier{Accounts: accounts}
+	if s.Head != "" {
+		if _, err := trust.ParseHead(s.Head); err != nil {
+			return nil, err
+		}
+	}
 	if s.Until != "" {
 		t, err := time.Parse(time.RFC3339, s.Until)
 		if err != nil {
@@ -77,8 +88,26 @@ func (s sentinelVerify) verifier(dir string) (*sentinel.Verifier, *trust.Store, 
 	if err != nil {
 		return nil, nil, err
 	}
+	if s.Head != "" {
+		h, _ := trust.ParseHead(s.Head)
+		store.Pin(h)
+	}
 	v.Devices = store.AuthFile
 	return v, store, nil
+}
+
+// registryHead is the last entry of this device's copy of the registry, as
+// a deploy pins it; empty while the copy has none.
+func registryHead(stateDir, anchor string) (string, error) {
+	store, err := trust.Open(stateDir, anchor)
+	if err != nil {
+		return "", err
+	}
+	h, err := trust.HeadOf(store.Log())
+	if err != nil || h.Seq == 0 {
+		return "", err
+	}
+	return h.String(), nil
 }
 
 // accountsOn lists each workspace on a machine with its account, as `sentinel

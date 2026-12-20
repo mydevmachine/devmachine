@@ -198,6 +198,14 @@ func TestAHubDeployedFromADeviceWithAnAnchorTrustsTheRegistry(t *testing.T) {
 	if !strings.Contains(script, "--trust-anchor "+anchor) {
 		t.Fatalf("the unit does not carry the anchor:\n%s", script)
 	}
+	head := "2:" + strings.Repeat("cd", 32)
+	script, err = hubServiceScript(hubPlace{GOOS: "linux", State: hubStateLinux, User: "root", Port: 7533, Anchor: anchor, Head: head})
+	if err != nil || !strings.Contains(script, "--trust-anchor "+anchor+" --trust-head "+head) {
+		t.Fatalf("the unit does not carry the head: %v\n%s", err, script)
+	}
+	if _, err := hubServiceScript(hubPlace{GOOS: "linux", State: hubStateLinux, User: "root", Port: 7533, Anchor: anchor, Head: "1:x; rm"}); err == nil {
+		t.Fatal("a head that is not seq:hash went into the unit")
+	}
 	script, _ = hubServiceScript(hubPlace{GOOS: "linux", State: hubStateLinux, User: "root", Port: 7533})
 	if strings.Contains(script, "trust-anchor") {
 		t.Fatal("a hub deployed without an anchor got one")

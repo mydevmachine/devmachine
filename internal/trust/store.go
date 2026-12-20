@@ -30,6 +30,16 @@ type Store struct {
 	log     []Entry
 	state   State
 	orphans []Entry
+	pin     Head
+}
+
+// Pin makes the store take only a log that holds h: a branch that forked
+// before it is refused, and a copy of its own that does not hold it gives
+// way to one that does.
+func (s *Store) Pin(h Head) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.pin = h
 }
 
 // Open reads the log in dir, if any, and verifies it from anchor.
@@ -103,6 +113,9 @@ func (s *Store) Append(e Entry) error {
 	defer s.mu.Unlock()
 	var next State
 	var err error
+	if !s.pin.holds(append(append([]Entry(nil), s.log...), e)) {
+		return ErrNotPinned
+	}
 	if len(s.log) == 0 {
 		next, err = Replay(s.anchor, []Entry{e})
 	} else {
@@ -128,7 +141,10 @@ func (s *Store) Adopt(theirs []Entry) (bool, error) {
 	if len(theirs) == 0 {
 		return false, nil
 	}
-	if len(s.log) == 0 {
+	if !s.pin.holds(theirs) {
+		return false, ErrNotPinned
+	}
+	if len(s.log) == 0 || !s.pin.holds(s.log) {
 		state, err := Replay(s.anchor, theirs)
 		if err != nil {
 			return false, err
@@ -146,6 +162,9 @@ func (s *Store) Adopt(theirs []Entry) (bool, error) {
 	merged, orphans, err := Merge(s.anchor, s.log, theirs)
 	if err != nil {
 		return false, err
+	}
+	if !s.pin.holds(merged) {
+		return false, ErrNotPinned
 	}
 	same, err := Extends(merged, s.log)
 	if err != nil {
