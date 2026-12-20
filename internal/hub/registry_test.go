@@ -662,7 +662,12 @@ func TestASentinelsFirstBeatIsTakenOnceItLearnsItIsConnected(t *testing.T) {
 	}}
 	req := httptest.NewRequest(http.MethodGet, "/stream", nil).WithContext(ctx)
 	r.ServeStream(w, req, "server")
-	if !<-took {
-		t.Fatal("the beat sent as the stream opened found no link and was dropped")
+	select {
+	case ok := <-took:
+		if !ok {
+			t.Fatal("the beat sent as the stream opened found no link and was dropped")
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("the stream never told the sentinel it was connected")
 	}
 }
