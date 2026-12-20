@@ -195,6 +195,12 @@ forgets it. A computer not yet trusted cannot read the log, so it reads
 where the log stands from `GET /v1/trust/head`, which answers the anchor,
 the next position and the head's hash, and no key.
 
+The same command removes a device with `--remove <name>`, which is how a lost
+or stolen principal goes, since one principal cannot remove another. With
+`--rotate` it replaces the recovery key: it makes a new one, signs the
+rotation with the old, shows the new line once, and the old line stops
+working. Neither needs `--anchor` on a device that pinned one.
+
 ### Phase 2: passkeys
 
 A passkey would let a new computer be admitted with nothing but the owner's
@@ -257,7 +263,8 @@ The questions this design most wants a second opinion on:
    before it is never adopted; a device that joins with only the anchor is
    not pinned yet.
 2. Removing a principal needs that principal or the recovery key. That
-   makes a lost laptop a recovery-key event: is that the right trade?
+   makes a lost laptop a recovery-key event (`auth registry recover
+   --remove`): is that the right trade?
 3. The anchor pinned at deploy over SSH: is SSH (with the pinned host key)
    the right channel, given that the same SSH access can already replace
    the hub binary?

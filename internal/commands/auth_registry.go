@@ -470,22 +470,40 @@ func newAuthRegistryStatusCmd(opts *options) *cobra.Command {
 }
 
 func newAuthRegistryRecoverCmd(opts *options) *cobra.Command {
-	var anchor string
+	var (
+		anchor string
+		remove string
+		rotate bool
+	)
 	c := &cobra.Command{
 		Use:   "recover",
-		Short: "Trust this device as a principal with the recovery key, when no principal is at hand",
-		Long: "It reads the recovery key line from the terminal (or stdin), signs one entry adding this " +
-			"device, sends it to the hubs and forgets the key. Every hub and device shows the entry.",
+		Short: "Use the recovery key: trust this device, remove a lost one, or replace the key",
+		Long: "It reads the recovery key line from the terminal (or stdin), signs one entry, sends it to " +
+			"the hubs and forgets the key. Every hub and device shows the entry.\n\n" +
+			"Without flags the entry trusts this device as a principal, for when no principal is at hand. " +
+			"--remove <name> removes a device, a principal included: a lost or stolen laptop is removed " +
+			"this way, since one principal cannot remove another. --rotate replaces the recovery key with " +
+			"a new one, printed once: the old line stops working.",
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, args []string) error {
+			if remove != "" && rotate {
+				return errors.New("give --remove or --rotate, not both")
+			}
+			stateDir, state, err := deviceState()
+			if err != nil {
+				return err
+			}
+			pinned, err := readAnchor(stateDir)
+			if err != nil {
+				return err
+			}
+			if anchor == "" {
+				anchor = pinned
+			}
 			if !validAnchor.MatchString(anchor) {
 				return fmt.Errorf("give the registry's anchor with --anchor: 64 hexadecimal characters")
 			}
-			if stateDir, err := device.Dir(); err != nil {
-				return err
-			} else if pinned, err := readAnchor(stateDir); err != nil {
-				return err
-			} else if pinned != "" && pinned != anchor {
+			if pinned != "" && pinned != anchor {
 				return fmt.Errorf("this device already trusts the registry anchored at %s", pinned)
 			}
 			line, err := readRecoveryLine(cmd)
@@ -493,10 +511,6 @@ func newAuthRegistryRecoverCmd(opts *options) *cobra.Command {
 				return err
 			}
 			recovery, err := trust.ParseRecovery(line)
-			if err != nil {
-				return err
-			}
-			stateDir, state, err := deviceState()
 			if err != nil {
 				return err
 			}
@@ -512,37 +526,49 @@ func newAuthRegistryRecoverCmd(opts *options) *cobra.Command {
 			if err != nil {
 				return err
 			}
-			me := &trust.Device{Name: deviceName(state), Role: auth.Principal, Key: trust.PublicLine(signer.PublicKey())}
-			var entry *trust.Entry
-			for _, h := range f.Hubs {
-				head, err := fetchHead(cmd.Context(), h.Address)
-				if err != nil || head.Anchor != anchor || head.Next == 0 {
-					continue
-				}
-				e := trust.Entry{Seq: head.Next, Prev: head.Head, Time: now().UTC(), Op: trust.OpAdd, Device: me}
-				if err := e.Sign(recovery); err != nil {
+			entry := trust.Entry{Op: trust.OpAdd, Device: &trust.Device{Name: deviceName(state), Role: auth.Principal, Key: trust.PublicLine(signer.PublicKey())}}
+			var newLine string
+			switch {
+			case remove != "":
+				entry = trust.Entry{Op: trust.OpRemove, Device: &trust.Device{Name: remove}}
+			case rotate:
+				next, l, err := trust.NewRecovery()
+				if err != nil {
 					return err
 				}
-				if err := postEntry(cmd.Context(), h.Address, e); err != nil {
-					cmd.PrintErrf("%s: %v\n", h.Name, err)
-					continue
-				}
-				entry = &e
-				break
+				entry = trust.Entry{Op: trust.OpRotateRecovery, Recovery: trust.PublicLine(next.PublicKey())}
+				newLine = l
+				cmd.Printf("The new recovery key, shown only now. Write it down, away from every device; it "+
+					"replaces the old one once a hub takes it:\n\n  %s\n\n", newLine)
 			}
-			if entry == nil {
-				return errors.New("no hub with this anchor took the entry")
+			took, err := sendRecoveryEntry(cmd, f.Hubs, anchor, recovery, entry)
+			if err != nil && rotate {
+				return fmt.Errorf("%w: the line above is not in use, keep the old one", err)
 			}
-			theirs, err := fetchLogFrom(cmd.Context(), f.Hubs, signer, anchor)
 			if err != nil {
 				return err
+			}
+			theirs, err := fetchLogFrom(cmd.Context(), []hubEntry{took}, signer, anchor)
+			if err != nil {
+				return fmt.Errorf("%s took the entry, but its log could not be read back: %w", took.Name, err)
 			}
 			st, err := trust.Replay(anchor, theirs)
 			if err != nil {
 				return err
 			}
-			if _, ok := st.Find(ssh.FingerprintSHA256(signer.PublicKey())); !ok {
-				return errors.New("the hubs' log does not trust this device")
+			switch {
+			case remove != "":
+				if _, ok := st.Named(remove); ok {
+					return fmt.Errorf("the hubs' log still trusts %s", remove)
+				}
+			case rotate:
+				if st.Recovery != entry.Recovery {
+					return fmt.Errorf("%s took the rotation, but its log does not hold the new recovery key: check `auth registry status` before using either line", took.Name)
+				}
+			default:
+				if _, ok := st.Find(ssh.FingerprintSHA256(signer.PublicKey())); !ok {
+					return errors.New("the hubs' log does not trust this device")
+				}
 			}
 			store, err := trust.Open(stateDir, anchor)
 			if err != nil {
@@ -556,12 +582,52 @@ func newAuthRegistryRecoverCmd(opts *options) *cobra.Command {
 			}
 			r := &registry{anchor: anchor, store: store, signer: signer, hubs: f.Hubs, out: cmd.ErrOrStderr()}
 			r.push(cmd.Context())
-			cmd.Printf("%s is trusted as a principal, by the recovery key. Every device will show it.\n", me.Name)
+			switch {
+			case remove != "":
+				cmd.Printf("%s is no longer trusted, by the recovery key. Every device will show it.\n", remove)
+			case rotate:
+				cmd.Println("The recovery key is replaced: the line above works, the old one no longer does.")
+			default:
+				cmd.Printf("%s is trusted as a principal, by the recovery key. Every device will show it.\n", entry.Device.Name)
+			}
 			return nil
 		},
 	}
-	c.Flags().StringVar(&anchor, "anchor", "", "the registry's anchor, as `auth registry status` prints it on another device or as init printed it")
+	c.Flags().StringVar(&anchor, "anchor", "", "the registry's anchor, as `auth registry status` prints it on another device or as init printed it; defaults to the anchor this device pinned")
+	c.Flags().StringVar(&remove, "remove", "", "remove this device instead, a principal included")
+	c.Flags().BoolVar(&rotate, "rotate", false, "replace the recovery key with a new one instead")
 	return c
+}
+
+// sendRecoveryEntry signs entry with the recovery key once, on the head of
+// the first hub with this anchor, and sends that same entry until a hub
+// takes it. Signing again for another hub could put two entries at one
+// position when a hub took the first without answering.
+func sendRecoveryEntry(cmd *cobra.Command, hubs []hubEntry, anchor string, recovery ssh.Signer, entry trust.Entry) (hubEntry, error) {
+	var signed *trust.Entry
+	for _, h := range hubs {
+		head, err := fetchHead(cmd.Context(), h.Address)
+		if err != nil || head.Anchor != anchor || head.Next == 0 {
+			continue
+		}
+		if signed == nil {
+			e := entry
+			e.Seq, e.Prev, e.Time = head.Next, head.Head, now().UTC()
+			if err := e.Sign(recovery); err != nil {
+				return hubEntry{}, err
+			}
+			signed = &e
+		}
+		if head.Next != signed.Seq || head.Head != signed.Prev {
+			continue
+		}
+		if err := postEntry(cmd.Context(), h.Address, *signed); err != nil {
+			cmd.PrintErrf("%s: %v\n", h.Name, err)
+			continue
+		}
+		return h, nil
+	}
+	return hubEntry{}, errors.New("no hub with this anchor took the entry")
 }
 
 func fetchLogFrom(ctx context.Context, hubs []hubEntry, signer ssh.Signer, anchor string) ([]trust.Entry, error) {
