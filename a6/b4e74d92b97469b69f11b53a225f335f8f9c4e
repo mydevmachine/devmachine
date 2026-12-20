@@ -1,0 +1,27 @@
+docs/reference/remote-api.md
+  s_a03a01f733f843::t_fb20716820ddc3 456-458
+internal/commands/pair.go
+  s_a03a01f733f843::t_4e0f43a8edd291 238,488,586-589,591-602
+internal/commands/pair_test.go
+  s_a03a01f733f843::t_0e8066a541a9f3 108,267,281-286,288-289
+internal/pair/pair.go
+  s_a03a01f733f843::t_4826508991098a 415-419,424
+internal/pair/pair_test.go
+  s_a03a01f733f843::t_9ce5cdc7df542d 162-165,167,170-172
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "a6b4e74d92b97469b69f11b53a225f335f8f9c4e",
+  "prompts": {},
+  "sessions": {
+    "s_a03a01f733f843": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "21f065e4-fac2-461b-b284-ee518236ec8d",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Djalma Araujo <djalma@nossomos.cc>"
+    }
+  }
+}
