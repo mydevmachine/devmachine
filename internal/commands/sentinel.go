@@ -10,7 +10,9 @@ import (
 	"encoding/xml"
 	"errors"
 	"fmt"
+	"net"
 	"net/http"
+	"net/netip"
 	"net/url"
 	"os"
 	"os/user"
@@ -269,6 +271,49 @@ func checkHubURL(hubURL string) error {
 	return nil
 }
 
+// checkPlainHTTP refuses a hub reached over plain http at a public address,
+// when a service or hub.yml is about to be set up for it. A sentinel already
+// running for one keeps running.
+func checkPlainHTTP(hubURL string) error {
+	u, err := url.Parse(hubURL)
+	if err != nil {
+		return fmt.Errorf("%q is not a URL: %w", hubURL, err)
+	}
+	if u.Scheme != "http" {
+		return nil
+	}
+	host := u.Hostname()
+	if numericHost.MatchString(host) {
+		addr, err := netip.ParseAddr(host)
+		if err != nil {
+			return fmt.Errorf("%s writes its address in a form only some systems read: write it as four numbers, such as 100.64.0.1", hubURL)
+		}
+		host = addr.String()
+	}
+	addr, err := netip.ParseAddr(host)
+	if err != nil {
+		return nil
+	}
+	if !privateAddress(net.IP(addr.WithZone("").Unmap().AsSlice())) {
+		return fmt.Errorf("%s is a public address over plain http: anyone on the way could read and change what the "+
+			"hub sends this machine. Use the hub's tailnet address, or https", hubURL)
+	}
+	return nil
+}
+
+// numericHost is a host made only of numbers, in any base a resolver might
+// read as an address, such as 3405803783 or 0xcb.0.0x71.7.
+var numericHost = regexp.MustCompile(`(?i)^(0x[0-9a-f]+|[0-9]+)(\.(0x[0-9a-f]+|[0-9]+)){0,3}$`)
+
+// tailnetRange is the shared address space Tailscale gives its machines.
+var tailnetRange = &net.IPNet{IP: net.IPv4(100, 64, 0, 0), Mask: net.CIDRMask(10, 32)}
+
+// privateAddress is an address no stranger on the internet sits in front of:
+// this machine, a private network, or the tailnet.
+func privateAddress(ip net.IP) bool {
+	return ip.IsLoopback() || ip.IsPrivate() || ip.IsLinkLocalUnicast() || tailnetRange.Contains(ip)
+}
+
 // parseHubKey reads the hub's key and gives it back in one canonical line,
 // which is all an install script ever writes.
 func parseHubKey(line string) (ssh.PublicKey, error) {
@@ -353,6 +398,11 @@ func installScriptFor(goos string, svc sentinelService, targets []hubTarget, ext
 	keys := make([]string, len(targets))
 	for i, t := range targets {
 		urls[i], keys[i] = t.URL, t.Key
+	}
+	for _, u := range urls {
+		if err := checkPlainHTTP(u); err != nil {
+			return "", err
+		}
 	}
 	hubs, err := pairHubs(urls, keys)
 	if err != nil {
@@ -490,6 +540,11 @@ func newSentinelDeployCmd(opts *options) *cobra.Command {
 			hubs, err := pairHubs(hubURLs, hubKeys)
 			if err != nil {
 				return err
+			}
+			for _, h := range hubs {
+				if err := checkPlainHTTP(h.URL); err != nil {
+					return err
+				}
 			}
 			ctx, cancel := context.WithTimeout(cmd.Context(), 5*time.Minute)
 			defer cancel()

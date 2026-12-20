@@ -381,3 +381,26 @@ func genesisFor(t *testing.T) (trust.Entry, string) {
 	}
 	return g, anchor
 }
+
+func TestASentinelIsNotInstalledForAPublicAddressOverPlainHTTP(t *testing.T) {
+	for _, ok := range []string{"http://127.0.0.1:7533", "http://100.64.0.1:7533", "http://10.0.0.2:7533", "http://hub.example.com:7533", "https://203.0.113.7:7533"} {
+		if err := checkPlainHTTP(ok); err != nil {
+			t.Fatalf("%s was refused: %v", ok, err)
+		}
+	}
+	if err := checkPlainHTTP("http://203.0.113.7:7533"); err == nil || !strings.Contains(err.Error(), "public address") {
+		t.Fatalf("a public address over http was taken: %v", err)
+	}
+	for _, bad := range []string{"http://3405803783:7533", "http://0xcb.0.0x71.7:7533", "http://[2001:db8::1%25eth0]:7533", "http://[::ffff:203.0.113.7]:7533"} {
+		if err := checkPlainHTTP(bad); err == nil {
+			t.Fatalf("%s was taken", bad)
+		}
+	}
+	key := trust.PublicLine(newSigner(t).PublicKey())
+	if _, err := installScript("linux", []hubTarget{{URL: "http://203.0.113.7:7533", Key: key}}, nil); err == nil {
+		t.Fatal("a service was written for a public address over http")
+	}
+	if _, err := pairHubs([]string{"http://203.0.113.7:7533"}, []string{key}); err != nil {
+		t.Fatalf("a sentinel already running for one would stop: %v", err)
+	}
+}

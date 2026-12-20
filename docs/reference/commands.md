@@ -1694,6 +1694,11 @@ each hub it was given, and answers every one of them.
   `/var/lib/devmachine-sentinel` or
   `/Library/Application Support/devmachine-sentinel`. `uninstall` removes
   the service, the key and the lock, and leaves the binary.
+- `install`, `deploy` and `pair join` refuse a hub at a public IP address
+  over plain `http`: use `https`, or an address on this machine, a private
+  network or the tailnet's 100.64.0.0/10. A host name is taken as given, so
+  over `http` it should name the hub on the tailnet. A sentinel already
+  running keeps running.
 - The sentinel runs a workspace's commands in that account's own shell, as an
   SSH login would, so the account's `PATH` (MacPorts, Homebrew, mise) holds.
 
