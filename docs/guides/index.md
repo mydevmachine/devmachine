@@ -133,6 +133,8 @@ session. Only a reboot stops it.
 
 ## Security
 
+- [Pair a device](pair-a-device.md) — add a laptop or a server with a
+  single-use link, compare one code, and cut a device off everywhere.
 - [Log in with your 1Password SSH key](log-in-with-1password.md) — keep the
   key in your vault, and approve each use with Touch ID.
 - [Logins and secrets](logins-and-secrets.md) — see what is missing, sign in,
