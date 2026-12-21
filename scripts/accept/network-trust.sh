@@ -532,4 +532,4 @@ fi
 
 on_vm "systemctl stop devmachine-hub2" >/dev/null 2>&1 || true
 
-scenario_done 70 "network-trust"
+scenario_done 71 "network-trust"
