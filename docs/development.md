@@ -115,7 +115,10 @@ runs there on a loopback port with pairing on; the machine enrolls itself with
 revoked, then `auth registry init` takes over: the hub restarts with the
 anchor, the sentinel is deployed again with the registry's head and a cut-over
 in the past, a write the device signed runs while a token client's is refused,
-and the recovery key removes a device and replaces itself.
+and the recovery key removes a device and replaces itself. Last, a second hub
+that exchanges with nobody starts on the VM and two principals each add a
+device on a different hub, so the logs fork: both follow the merged log, and
+the one whose entry lost is told the command that signs it again.
 `scripts/accept/hubcall` sends the signed writes the app sends, which no CLI
 command sends through a hub. It is not in the default list while the features
 it covers stay hidden:

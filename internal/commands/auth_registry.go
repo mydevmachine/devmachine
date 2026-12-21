@@ -118,9 +118,14 @@ func openRegistryIn(dir string, out io.Writer) (*registry, error) {
 	return &registry{anchor: anchor, store: store, signer: signer, name: deviceName(state), hubs: f.Hubs, out: out}, nil
 }
 
-// refresh reads every hub's log into this device's copy. A hub whose log
-// does not keep what this device already verified is named and ignored.
+// refresh reads every hub's log into this device's copy. A log that parted
+// from this device's copy is merged by the fork rule every hub applies, so a
+// device whose own entry lost a fork follows the network instead of
+// refusing every hub; a log that is not valid from the anchor, or a fork
+// both of whose branches remove a device, is named and ignored. Entries of
+// this device's own that a merge dropped are signed again on the new head.
 func (r *registry) refresh(ctx context.Context) {
+	defer r.reportOrphans()
 	for _, h := range r.hubs {
 		theirs, err := fetchLog(ctx, h.Address, r.signer)
 		if err != nil {
@@ -135,11 +140,9 @@ func (r *registry) refresh(ctx context.Context) {
 			if behind, _ := trust.Extends(theirs.Entries, r.store.Log()); behind {
 				continue
 			}
-			fmt.Fprintf(r.out, "%s: its log does not keep the history this device verified; ignored\n", h.Name)
-			continue
 		}
 		if _, err := r.store.Adopt(theirs.Entries); err != nil {
-			fmt.Fprintf(r.out, "%s: %v; ignored\n", h.Name, err)
+			fmt.Fprintf(r.out, "%s: its log cannot be merged with this device's (%v); ignored\n", h.Name, err)
 		}
 	}
 }
@@ -173,6 +176,56 @@ func (r *registry) push(ctx context.Context) (reached int) {
 		}
 	}
 	return reached
+}
+
+// reportOrphans names each entry of this device's own that a merge dropped
+// and says what to run to sign it again on the new head. It never signs by
+// itself: the winning branch may have removed that device on purpose.
+func (r *registry) reportOrphans() {
+	mine := ssh.FingerprintSHA256(r.signer.PublicKey())
+	state, err := r.store.State()
+	if err != nil {
+		return
+	}
+	for _, e := range r.store.Orphans() {
+		if e.By != mine || e.Device == nil || (e.Op != trust.OpAdd && e.Op != trust.OpRemove) {
+			continue
+		}
+		d, in := state.Named(e.Device.Name)
+		if (e.Op == trust.OpAdd && in && d.Key == e.Device.Key) || (e.Op == trust.OpRemove && !in) {
+			continue
+		}
+		if e.Op == trust.OpRemove && d.Since >= e.Seq {
+			// The device was added again after the dropped removal, perhaps
+			// under a new key: removing it now is a new decision.
+			fmt.Fprintf(r.out, "Your entry %d (remove %s) lost a fork; %s was added again since, so check it before removing it.\n", e.Seq, e.Device.Name, e.Device.Name)
+			continue
+		}
+		if e.Op == trust.OpAdd && removedSince(r.store.Log(), e.Device.Name, e.Seq) {
+			// The winning branch removed that name on purpose: not suggested back.
+			fmt.Fprintf(r.out, "Your entry %d (add %s) lost a fork to a branch that removed %s.\n", e.Seq, e.Device.Name, e.Device.Name)
+			continue
+		}
+		again := "devmachine auth rm " + e.Device.Name
+		if e.Op == trust.OpAdd {
+			again = "devmachine auth add " + e.Device.Name + " --key '" + e.Device.Key + "'"
+			if e.Device.Role != auth.Principal {
+				again = "devmachine sentinel deploy " + e.Device.Machine
+			}
+		}
+		fmt.Fprintf(r.out, "Your entry %d (%s %s) lost a fork to another principal's and is not in the registry. If you still want it, run: %s\n",
+			e.Seq, e.Op, e.Device.Name, again)
+	}
+}
+
+// removedSince says whether log removes the device name at or after seq.
+func removedSince(log []trust.Entry, name string, seq int) bool {
+	for _, e := range log {
+		if e.Seq >= seq && e.Op == trust.OpRemove && e.Device != nil && e.Device.Name == name {
+			return true
+		}
+	}
+	return false
 }
 
 // write signs one entry on the newest log the hubs give, keeps it and sends

@@ -412,4 +412,71 @@ refused "sentinel deploy refuses a public hub over plain http" "public address o
   "$DM" sentinel deploy "$VM" --binary "$DM_LINUX" --hub http://203.0.113.7:7533 --hub-key "$HUB_KEY"
 check "the sentinel still runs after the refused deploy" sentinel_online
 
-scenario_done 50 "network-trust"
+# ---- a fork between two hubs ------------------------------------------------
+
+# A second hub that exchanges with nobody, and a second principal. Each
+# principal signs an entry at the same position on a different hub, so the
+# logs part; a device that reads both follows the fork rule, and the one whose
+# entry lost is told how to sign it again.
+while :; do
+  HUB2_PORT=$((20000 + RANDOM % 20000))
+  [ "$HUB2_PORT" != "$HUB_PORT" ] || continue
+  curl -s -o /dev/null --max-time 1 "http://127.0.0.1:$HUB2_PORT/" || break
+done
+HUB2="http://127.0.0.1:$HUB2_PORT"
+HUB2_STATE=/var/lib/devmachine-hub2
+HUB2_KEY=$(on_vm "set -e; mkdir -p $HUB2_STATE/config; chmod 700 $HUB2_STATE; cp -a $HUB_STATE/config/. $HUB2_STATE/config/; \
+  printf 'format: 1\nhubs: []\n' > $HUB2_STATE/config/hub.yml; \
+  DEVMACHINE_STATE=$HUB2_STATE /usr/local/libexec/devmachine/devmachine device name $VM-hub2 >/dev/null && \
+  DEVMACHINE_STATE=$HUB2_STATE /usr/local/libexec/devmachine/devmachine --format json device show" \
+  | python3 -c 'import json,sys; print(json.load(sys.stdin)["public_key"])') || die "could not make the second hub's key"
+on_vm "systemd-run --unit devmachine-hub2 -p Environment=DEVMACHINE_STATE=$HUB2_STATE -p Environment=DEVMACHINE_CONFIG=$HUB2_STATE/config \
+  /usr/local/libexec/devmachine/devmachine hub serve --listen 127.0.0.1:$HUB2_PORT --trust-anchor $ANCHOR" \
+  >>"$SCENARIO_LOG_DIR/hub-service.log" || die "could not start the second hub"
+wait_for "the second hub to answer" curl -fsS "$HUB2/v1/trust/head"
+
+hub_entry() {
+  printf '  - name: %s\n    address: %s\n    key: %s\n    since: 2026-12-18T00:00:00Z\n' "$1" "$2" "$3"
+}
+ONLY1="$SCENARIO_DIR/config-hub1"; ONLY2="$SCENARIO_DIR/config-hub2"
+for c in "$ONLY1" "$ONLY2"; do rm -rf "$c"; cp -R "$DEVMACHINE_CONFIG" "$c"; done
+{ printf 'format: 1\nhubs:\n'; hub_entry "$VM-hub" "$HUB" "$HUB_KEY"; } >"$ONLY1/hub.yml"
+{ printf 'format: 1\nhubs:\n'; hub_entry "$VM-hub2" "$HUB2" "$HUB2_KEY"; } >"$ONLY2/hub.yml"
+hub_entry "$VM-hub2" "$HUB2" "$HUB2_KEY" >>"$DEVMACHINE_CONFIG/hub.yml"
+check "auth registry push sends the log to the second hub" "$DM" auth registry push
+
+PEER_STATE="$SCENARIO_DIR/peer"
+mkdir -p "$PEER_STATE"
+as_device "$PEER_STATE" device name peer >/dev/null 2>&1
+PEER_KEY=$(as_device "$PEER_STATE" --format json device show | python3 -c 'import json,sys; print(json.load(sys.stdin)["public_key"])')
+check "auth add trusts a second principal on both hubs" "$DM" auth add peer --key "$PEER_KEY"
+check "the second principal takes the registry" as_device "$PEER_STATE" auth join --anchor "$ANCHOR"
+for n in fork-a fork-b; do
+  mkdir -p "$SCENARIO_DIR/$n"
+  as_device "$SCENARIO_DIR/$n" device name "$n" >/dev/null 2>&1
+done
+KEY_A=$(as_device "$SCENARIO_DIR/fork-a" --format json device show | python3 -c 'import json,sys; print(json.load(sys.stdin)["public_key"])')
+KEY_B=$(as_device "$SCENARIO_DIR/fork-b" --format json device show | python3 -c 'import json,sys; print(json.load(sys.stdin)["public_key"])')
+check "the operator adds fork-a on the first hub only" env DEVMACHINE_CONFIG="$ONLY1" "$DM" auth add fork-a --key "$KEY_A"
+check "the second principal adds fork-b on the second hub only" env DEVMACHINE_CONFIG="$ONLY2" DEVMACHINE_STATE="$PEER_STATE" "$DM" auth add fork-b --key "$KEY_B"
+
+MINE=$("$DM" auth list 2>&1)
+THEIRS=$(as_device "$PEER_STATE" auth list 2>&1)
+printf '%s\n---\n%s\n' "$MINE" "$THEIRS" >"$SCENARIO_LOG_DIR/fork.log"
+case "$MINE$THEIRS" in
+  *"cannot be merged"*|*"does not keep the history"*) fail "both principals follow the merged log" ;;
+  *) pass "both principals follow the merged log" ;;
+esac
+LOST=$(printf '%s\n%s\n' "$MINE" "$THEIRS" | grep -c "lost a fork" || true)
+if [ "$LOST" -eq 1 ]; then pass "the principal whose entry lost is told, once"; else fail "the principal whose entry lost is told, once"; fi
+contains "$MINE$THEIRS" "If you still want it, run: devmachine auth add fork-" "the losing principal is given the command to sign it again" || true
+WINNER=$(printf '%s\n' "$MINE" | grep -Eo '^fork-[ab]' | head -1)
+if [ -n "$WINNER" ] && [ "$(printf '%s\n' "$THEIRS" | grep -Eo '^fork-[ab]' | head -1)" = "$WINNER" ] \
+  && [ "$(printf '%s\n' "$MINE" | grep -Ec '^fork-')" -eq 1 ]; then
+  pass "both principals hold the same winning entry, and only it"
+else
+  fail "both principals hold the same winning entry, and only it"
+fi
+on_vm "systemctl stop devmachine-hub2" >/dev/null 2>&1 || true
+
+scenario_done 59 "network-trust"

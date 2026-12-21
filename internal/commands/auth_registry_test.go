@@ -462,3 +462,159 @@ func TestRegistryInitCarriesAWorkspaceSentinelsScope(t *testing.T) {
 		t.Fatalf("main.web carried as %+v, %v", d, ok)
 	}
 }
+
+func TestADeviceWhoseEntryLostAForkFollowsTheNetworkAndSignsItAgain(t *testing.T) {
+	w := newRegistryWorld(t)
+	if _, err := w.as("operator", "", "auth", "join"); err != nil {
+		t.Fatal(err)
+	}
+	out, err := w.as("operator", "", "auth", "registry", "init", "--yes")
+	if err != nil {
+		t.Fatalf("init: %v\n%s", err, out)
+	}
+	anchor := anchorLine.FindStringSubmatch(out)[1]
+	w.startHubs(anchor)
+	if _, err := w.as("operator", "", "auth", "registry", "push"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := w.as("laptop", "", "auth", "join", "--anchor", anchor); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := w.as("operator", "", "auth", "add", "laptop", "--key", w.key("laptop")); err != nil {
+		t.Fatal(err)
+	}
+	xKey, yKey := w.key("x"), w.key("y")
+
+	// Each principal signs an add at the same position, on a different hub,
+	// and the operator's is the one the fork rule drops.
+	mine, err := trust.Open(w.states["operator"], anchor)
+	if err != nil {
+		t.Fatal(err)
+	}
+	state, err := mine.State()
+	if err != nil {
+		t.Fatal(err)
+	}
+	opKey, _ := device.Key(w.states["operator"])
+	lapKey, _ := device.Key(w.states["laptop"])
+	var ours, theirs trust.Entry
+	for at := time.Now(); ; at = at.Add(time.Second) {
+		ours, _ = state.Write(trust.OpAdd, &trust.Device{Name: "x", Role: auth.Principal, Key: xKey}, "", opKey, at)
+		theirs, _ = state.Write(trust.OpAdd, &trust.Device{Name: "y", Role: auth.Principal, Key: yKey}, "", lapKey, at)
+		a, _ := ours.Hash()
+		b, _ := theirs.Hash()
+		if a > b {
+			break
+		}
+	}
+	ctx := context.Background()
+	if err := postEntry(ctx, w.hubs[0].URL, ours); err != nil {
+		t.Fatal(err)
+	}
+	if err := postEntry(ctx, w.hubs[1].URL, theirs); err != nil {
+		t.Fatal(err)
+	}
+	if err := mine.Append(ours); err != nil {
+		t.Fatal(err)
+	}
+
+	listed, err := w.as("operator", "", "auth", "list")
+	if err != nil {
+		t.Fatalf("%v\n%s", err, listed)
+	}
+	if strings.Contains(listed, "cannot be merged") || !strings.Contains(listed, "lost a fork") ||
+		!strings.Contains(listed, "devmachine auth add x --key") {
+		t.Fatalf("the operator did not follow the merge and name its dropped entry:\n%s", listed)
+	}
+	if !strings.Contains(listed, "y ") || regexp.MustCompile(`(?m)^x `).MatchString(listed) {
+		t.Fatalf("the list is not the winning branch's:\n%s", listed)
+	}
+	got, err := w.as("operator", "", "hub", "get", "--hub", w.hubs[1].URL, "/v1/trust")
+	if err != nil || strings.Contains(got, `"name":"x"`) {
+		t.Fatalf("the dropped entry was signed again without being asked: %v\n%s", err, got)
+	}
+
+	// The operator signs it again; it is then in the registry and no longer named.
+	if out, err := w.as("operator", "", "auth", "add", "x", "--key", xKey); err != nil {
+		t.Fatalf("%v\n%s", err, out)
+	}
+	listed, err = w.as("operator", "", "auth", "list")
+	if err != nil || !regexp.MustCompile(`(?m)^x `).MatchString(listed) || strings.Contains(listed, "lost a fork") {
+		t.Fatalf("after signing it again: %v\n%s", err, listed)
+	}
+}
+
+func TestADroppedAddIsNotSuggestedBackOverARemoval(t *testing.T) {
+	x, _ := device.Key(t.TempDir())
+	line := trust.PublicLine(x.PublicKey())
+	log := []trust.Entry{
+		{Seq: 3, Op: trust.OpAdd, Device: &trust.Device{Name: "x", Key: line}},
+		{Seq: 4, Op: trust.OpRemove, Device: &trust.Device{Name: "x"}},
+	}
+	if !removedSince(log, "x", 3) || removedSince(log, "x", 5) || removedSince(log, "y", 0) {
+		t.Fatal("removedSince does not find the removal after the dropped entry")
+	}
+}
+
+func TestARemovalWinsTheForkAndTheDroppedAddIsNamed(t *testing.T) {
+	w := newRegistryWorld(t)
+	if _, err := w.as("operator", "", "auth", "join"); err != nil {
+		t.Fatal(err)
+	}
+	out, err := w.as("operator", "", "auth", "registry", "init", "--yes")
+	if err != nil {
+		t.Fatalf("init: %v\n%s", err, out)
+	}
+	anchor := anchorLine.FindStringSubmatch(out)[1]
+	w.startHubs(anchor)
+	if _, err := w.as("operator", "", "auth", "registry", "push"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := w.as("laptop", "", "auth", "join", "--anchor", anchor); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := w.as("operator", "", "auth", "add", "laptop", "--key", w.key("laptop")); err != nil {
+		t.Fatal(err)
+	}
+	xKey := w.key("x")
+	if _, err := w.as("operator", "", "auth", "add", "x", "--key", xKey, "--role", "principal"); err != nil {
+		t.Fatal(err)
+	}
+	mine, err := trust.Open(w.states["operator"], anchor)
+	if err != nil {
+		t.Fatal(err)
+	}
+	state, _ := mine.State()
+	opKey, _ := device.Key(w.states["operator"])
+	newKey := w.key("z")
+	at := time.Now()
+	// While the operator adds z on one hub, x removes itself on another. The
+	// removal wins the fork whatever the hashes, so the operator's add of z is
+	// dropped and named, and x, gone, is never suggested back.
+	xSigner, _ := device.Key(w.states["x"])
+	readd, err := state.Write(trust.OpRemove, &trust.Device{Name: "x"}, "", xSigner, at)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx := context.Background()
+	if err := postEntry(ctx, w.hubs[1].URL, readd); err != nil {
+		t.Fatal(err)
+	}
+	add, err := state.Write(trust.OpAdd, &trust.Device{Name: "z", Role: auth.Principal, Key: newKey}, "", opKey, at)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := postEntry(ctx, w.hubs[0].URL, add); err != nil {
+		t.Fatal(err)
+	}
+	if err := mine.Append(add); err != nil {
+		t.Fatal(err)
+	}
+	listed, err := w.as("operator", "", "auth", "list")
+	if err != nil {
+		t.Fatalf("%v\n%s", err, listed)
+	}
+	if !strings.Contains(listed, "devmachine auth add z") || strings.Contains(listed, "auth add x") || regexp.MustCompile(`(?m)^x `).MatchString(listed) {
+		t.Fatalf("after a removal won the fork:\n%s", listed)
+	}
+}
