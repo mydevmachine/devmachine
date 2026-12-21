@@ -1,0 +1,23 @@
+docs/changelog.md
+  s_a03a01f733f843::t_db7492223d2919 11-19
+internal/commands/private_settings.go
+  s_a03a01f733f843::t_71ec704bd02d54 22,28-41,94
+internal/commands/private_settings_test.go
+  s_a03a01f733f843::t_52de38ca3cfcf6 4,150-163
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "ea326e9de7aa2429057f2ef15a8da4ba4ef74e30",
+  "prompts": {},
+  "sessions": {
+    "s_a03a01f733f843": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "21f065e4-fac2-461b-b284-ee518236ec8d",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Djalma Araujo <djalma@nossomos.cc>"
+    }
+  }
+}
