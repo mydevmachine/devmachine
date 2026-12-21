@@ -195,6 +195,12 @@ func (r *registry) reportOrphans() {
 		if (e.Op == trust.OpAdd && in && d.Key == e.Device.Key) || (e.Op == trust.OpRemove && !in) {
 			continue
 		}
+		if e.Op == trust.OpRemove && d.Since >= e.Seq {
+			// The device was added again after the dropped removal, perhaps
+			// under a new key: removing it now is a new decision.
+			fmt.Fprintf(r.out, "Your entry %d (remove %s) lost a fork; %s was added again since, so check it before removing it.\n", e.Seq, e.Device.Name, e.Device.Name)
+			continue
+		}
 		if e.Op == trust.OpAdd && removedSince(r.store.Log(), e.Device.Name, e.Seq) {
 			// The winning branch removed that name on purpose: not suggested back.
 			fmt.Fprintf(r.out, "Your entry %d (add %s) lost a fork to a branch that removed %s.\n", e.Seq, e.Device.Name, e.Device.Name)
