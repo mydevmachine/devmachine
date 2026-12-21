@@ -127,11 +127,18 @@ unnoticed.
 ### The hubs
 
 A hub stores the log in its state directory (`trust.jsonl`, verified again
-from the anchor every time it starts) and serves it:
+from the anchor every time it starts, and replaced whole through a synced
+temporary file, so a crash leaves the old log or the new one) and serves it:
 
-- `GET /v1/trust` returns the whole log (signed request, any trusted device);
+- `GET /v1/trust` returns the whole log (a request signed by a trusted
+  device's key or a hub's);
 - `POST /v1/trust` appends one entry (signed request; the entry itself is
   what is checked, not who sent it).
+
+These paths are answered outside `hub serve --allow-login`: a sentinel or a
+peer hub reads the log under a tailnet identity that is not the owner's, an
+entry is checked by its own signatures whoever sends it, and the head names
+no key.
 
 A hub has no key that makes an entry valid: it verifies and stores. On a
 `POST` it accepts the entry only if it is valid at the next position of its

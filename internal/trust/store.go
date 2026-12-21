@@ -9,6 +9,7 @@ import (
 	"os"
 	"path/filepath"
 	"sync"
+	"time"
 
 	"github.com/mydevmachine/devmachine/internal/auth"
 )
@@ -45,6 +46,7 @@ func (s *Store) Pin(h Head) {
 // Open reads the log in dir, if any, and verifies it from anchor.
 func Open(dir, anchor string) (*Store, error) {
 	s := &Store{path: filepath.Join(dir, LogFileName), anchor: anchor}
+	sweepTemporary(s.path, time.Now())
 	body, err := os.ReadFile(s.path)
 	if errors.Is(err, os.ErrNotExist) {
 		return s, nil
@@ -254,12 +256,58 @@ func (s *Store) write(log []Entry) error {
 	if err := os.MkdirAll(filepath.Dir(s.path), 0o700); err != nil {
 		return err
 	}
-	tmp := s.path + ".tmp"
-	if err := os.WriteFile(tmp, buf.Bytes(), 0o600); err != nil {
-		return fmt.Errorf("writing %s: %w", tmp, err)
-	}
-	if err := os.Rename(tmp, s.path); err != nil {
+	if err := writeSynced(s.path, buf.Bytes()); err != nil {
 		return fmt.Errorf("writing %s: %w", s.path, err)
 	}
 	return nil
+}
+
+// writeSynced replaces path with body so that a crash leaves either the old
+// log or the new one: a temporary file of its own in the same folder, synced,
+// renamed over path, and the folder synced so the rename lasts. Two writers
+// never share the temporary file.
+func writeSynced(path string, body []byte) error {
+	dir := filepath.Dir(path)
+	f, err := os.CreateTemp(dir, "."+filepath.Base(path)+".*")
+	if err != nil {
+		return err
+	}
+	tmp := f.Name()
+	defer os.Remove(tmp)
+	if err := f.Chmod(0o600); err != nil {
+		f.Close()
+		return err
+	}
+	if _, err := f.Write(body); err != nil {
+		f.Close()
+		return err
+	}
+	if err := f.Sync(); err != nil {
+		f.Close()
+		return err
+	}
+	if err := f.Close(); err != nil {
+		return err
+	}
+	if err := os.Rename(tmp, path); err != nil {
+		return err
+	}
+	d, err := os.Open(dir)
+	if err != nil {
+		return err
+	}
+	defer d.Close()
+	return d.Sync()
+}
+
+// sweepTemporary removes what writeSynced left of path when a crash stopped
+// it before the rename. A file younger than a minute may be another
+// process's write in progress, so it stays.
+func sweepTemporary(path string, now time.Time) {
+	left, _ := filepath.Glob(filepath.Join(filepath.Dir(path), "."+filepath.Base(path)+".*"))
+	for _, f := range left {
+		if info, err := os.Stat(f); err == nil && now.Sub(info.ModTime()) > time.Minute {
+			_ = os.Remove(f)
+		}
+	}
 }

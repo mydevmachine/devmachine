@@ -6,6 +6,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 )
 
 func TestAStoreKeepsItsLogAcrossARestartAndVerifiesItAgain(t *testing.T) {
@@ -223,5 +224,60 @@ func TestAPinnedStoreRefusesAnEntryThatLeavesItWithoutTheHead(t *testing.T) {
 	s.Pin(Head{Seq: 2, Hash: strings.Repeat("a", 64)})
 	if err := s.Append(n.log[0]); !errors.Is(err, ErrNotPinned) {
 		t.Fatalf("the genesis entry was taken by a store pinned past it: %v", err)
+	}
+}
+
+func TestTheLogIsWrittenWholeAndLeavesNoTemporaryFile(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "trust.jsonl")
+	if err := writeSynced(path, []byte("one\n")); err != nil {
+		t.Fatal(err)
+	}
+	if err := writeSynced(path, []byte("one\ntwo\n")); err != nil {
+		t.Fatal(err)
+	}
+	if got, _ := os.ReadFile(path); string(got) != "one\ntwo\n" {
+		t.Fatalf("got %q", got)
+	}
+	if info, _ := os.Stat(path); info.Mode().Perm() != 0o600 {
+		t.Fatalf("mode %v", info.Mode().Perm())
+	}
+	entries, _ := os.ReadDir(dir)
+	if len(entries) != 1 {
+		t.Fatalf("left behind: %v", entries)
+	}
+}
+
+func TestAFailedWriteLeavesNoTemporaryFileAndAnOldOneIsSwept(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "trust.jsonl")
+	if err := os.Mkdir(path, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := writeSynced(path, []byte("one\n")); err == nil {
+		t.Fatal("renamed over a folder")
+	}
+	if left, _ := filepath.Glob(filepath.Join(dir, ".trust.jsonl.*")); len(left) != 0 {
+		t.Fatalf("a failed write left %v", left)
+	}
+	if err := os.Remove(path); err != nil {
+		t.Fatal(err)
+	}
+	old, fresh := filepath.Join(dir, ".trust.jsonl.111"), filepath.Join(dir, ".trust.jsonl.222")
+	for _, f := range []string{old, fresh} {
+		if err := os.WriteFile(f, []byte("half"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	hour := time.Now().Add(-time.Hour)
+	if err := os.Chtimes(old, hour, hour); err != nil {
+		t.Fatal(err)
+	}
+	sweepTemporary(path, time.Now())
+	if _, err := os.Stat(old); !os.IsNotExist(err) {
+		t.Fatal("a crash's leftover stayed")
+	}
+	if _, err := os.Stat(fresh); err != nil {
+		t.Fatal("a write that may still be running was removed")
 	}
 }
