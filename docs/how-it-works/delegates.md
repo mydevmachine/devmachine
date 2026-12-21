@@ -93,5 +93,10 @@ started keeps running: end it yourself if you do not want it.
 
 Removing or destroying a workspace takes it out of the list, on both sides.
 
+If two computers change the list while each reaches a different hub, the list
+keeps only the access that both versions gave. Until a computer of yours runs
+`devmachine workspaces delegate` with both hubs up, a hub may still follow the
+other version, so run it after removing a delegate while a hub was down.
+
 After a hub joins or leaves, run the `delegate` command again, so the workspace
 learns the new address.
