@@ -1,0 +1,27 @@
+docs/changelog.md
+  s_a03a01f733f843::t_42b8568e80a9b0 15-19
+internal/commands/sessions.go
+  s_a03a01f733f843::t_81e4d08ab08c18 39-41,46
+internal/commands/update_network.go
+  s_a03a01f733f843::t_45ab1636801aa5 549,555-557
+internal/commands/update_network_test.go
+  s_a03a01f733f843::t_4bf64c7ed5ac01 20,38-39,147-152,227-254
+scripts/accept/network-upgrade.sh
+  s_a03a01f733f843::t_380e907a394dd1 124,204-209,237-238,293
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "407717906d9c2435cda316e01a3409723b995eb3",
+  "prompts": {},
+  "sessions": {
+    "s_a03a01f733f843": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "21f065e4-fac2-461b-b284-ee518236ec8d",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Djalma Araujo <djalma@nossomos.cc>"
+    }
+  }
+}
