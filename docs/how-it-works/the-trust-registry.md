@@ -165,16 +165,21 @@ log diverge from its own at some `seq`:
   times, so a hash rule alone would let a stolen key always outrun the entry
   that revokes it;
 - when both branches hold one, a branch that carries every revocation of
-  the other wins: nothing the other removed is trusted at its end, and it
-  ends on the same recovery key. Two branches that do not are not merged:
+  the other wins: nothing the other removed is trusted at its end or signed
+  any of its entries, and it ends on the same recovery key. When both carry
+  each other's, the hash rule below picks, and the other branch's adds come
+  back as orphans like any. Two branches that do not are not merged:
   each hub reports the fork in its log, `auth registry status` shows the
   hub as forked and `devmachine doctor` fails, until a principal runs
   `devmachine auth registry resolve`. That command keeps one branch (the
   device's copy, or the one `--keep <hub>` names) and signs on top of it
   each revocation of the other branch it lacks, asking for the recovery key
-  when one of them removes another principal or rotates the key. A stolen
-  principal cannot use this to come back: its branch wins only once its own
-  removal is in it;
+  when one of them removes another principal or rotates the key. It signs
+  and checks every entry, and that the result settles every hub's log,
+  before it sends any; rotating to the other branch's recovery key also
+  needs `--yes`, after it names that key's fingerprint. A stolen principal
+  cannot use this to come back, or to keep a device it added: a branch with
+  entries it signed never carries the revocation of it;
 - otherwise the branch whose entry at that position has the smaller hash
   wins, so every hub that sees both picks the same one.
 

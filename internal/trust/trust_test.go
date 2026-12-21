@@ -605,3 +605,46 @@ func TestAStolenPrincipalsBranchNeverOutrunsTheRecoveryKeysRemovalOfIt(t *testin
 		t.Fatal("the stolen principal or its device is trusted after the fork settled")
 	}
 }
+
+func TestAStolenPrincipalThatRemovesItselfNeverKeepsTheDeviceItAdded(t *testing.T) {
+	n := newNetwork(t)
+	mallory := key(t)
+	n.write(t, OpAdd, principal("mallory", mallory), n.alice)
+	base := n.state(t)
+	removal, _ := base.Write(OpRemove, &Device{Name: "mallory"}, "", n.recovery, at)
+	honest := append(append([]Entry(nil), n.log...), removal)
+	removalHash, _ := removal.Hash()
+	// Mallory adds a device of her own, grinding its time until her branch
+	// has the smaller hash, then removes herself so both branches remove
+	// exactly her.
+	var theirs []Entry
+	for i := 0; ; i++ {
+		st := base
+		add, err := st.Write(OpAdd, principal("evil", key(t)), "", mallory, at.Add(time.Duration(i)*time.Second))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if h, _ := add.Hash(); h >= removalHash {
+			continue
+		}
+		if err := st.Apply(add); err != nil {
+			t.Fatal(err)
+		}
+		self, err := st.Write(OpRemove, &Device{Name: "mallory"}, "", mallory, at)
+		if err != nil {
+			t.Fatal(err)
+		}
+		theirs = append(append(append([]Entry(nil), n.log...), add), self)
+		break
+	}
+	for _, order := range [][2][]Entry{{theirs, honest}, {honest, theirs}} {
+		merged, _, err := Merge(n.anchor, order[0], order[1])
+		if err != nil {
+			t.Fatal(err)
+		}
+		end, _ := Replay(n.anchor, merged)
+		if _, ok := end.Named("evil"); ok {
+			t.Fatal("the stolen principal's device outlived the recovery key's removal of it")
+		}
+	}
+}

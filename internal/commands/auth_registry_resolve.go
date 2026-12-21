@@ -22,7 +22,10 @@ type resolveStep struct {
 }
 
 func newAuthRegistryResolveCmd(opts *options) *cobra.Command {
-	var keep string
+	var (
+		keep string
+		yes  bool
+	)
 	c := &cobra.Command{
 		Use:   "resolve",
 		Short: "Settle a fork whose two branches both revoke, by carrying one's revocations onto the other",
@@ -88,6 +91,20 @@ func newAuthRegistryResolveCmd(opts *options) *cobra.Command {
 			if err != nil {
 				return err
 			}
+			for _, s := range steps {
+				if s.op != trust.OpRotateRecovery {
+					continue
+				}
+				fp := s.recovery
+				if pub, _, _, _, err := ssh.ParseAuthorizedKey([]byte(s.recovery)); err == nil {
+					fp = ssh.FingerprintSHA256(pub)
+				}
+				if !yes {
+					return fmt.Errorf("the other branch rotated the recovery key to %s, and keeping its revocations means rotating to it here too. "+
+						"Only whoever holds that key's line can recover from then on: check it is yours, then run this again with --yes", fp)
+				}
+				cmd.Printf("Rotating the recovery key to the other branch's, %s.\n", fp)
+			}
 			var recovery ssh.Signer
 			for _, s := range steps {
 				if s.byRecovery && recovery == nil {
@@ -104,16 +121,33 @@ func newAuthRegistryResolveCmd(opts *options) *cobra.Command {
 			if len(holders) == 0 {
 				return errors.New("no hub holds the kept branch as it is: give --keep the hub that does")
 			}
+			// Every entry is signed and checked first, and the result must
+			// settle every hub's log, before any of them is sent.
+			planned := end
 			log := append([]trust.Entry(nil), base...)
+			var entries []trust.Entry
 			for _, s := range steps {
 				signer := r.signer
 				if s.byRecovery {
 					signer = recovery
 				}
-				e, err := end.Write(s.op, s.device, s.recovery, signer, now())
+				e, err := planned.Write(s.op, s.device, s.recovery, signer, now())
 				if err != nil {
-					return fmt.Errorf("signing %s: %w", describeStep(s), err)
+					return fmt.Errorf("nothing was sent: signing %s: %w", describeStep(s), err)
 				}
+				if err := planned.Apply(e); err != nil {
+					return fmt.Errorf("nothing was sent: %w", err)
+				}
+				log = append(log, e)
+				entries = append(entries, e)
+			}
+			for name, theirs := range logs {
+				if _, _, err := trust.Merge(r.anchor, log, theirs); err != nil {
+					return fmt.Errorf("nothing was sent: the kept branch would still not settle %s: %w", name, err)
+				}
+			}
+			for i, e := range entries {
+				s := steps[i]
 				taken := 0
 				for _, h := range holders {
 					if err := postEntry(ctx, h.Address, e); err != nil {
@@ -123,27 +157,19 @@ func newAuthRegistryResolveCmd(opts *options) *cobra.Command {
 					taken++
 				}
 				if taken == 0 {
-					return fmt.Errorf("no hub took %s; nothing after it was signed", describeStep(s))
+					return fmt.Errorf("no hub took entry %d (%s); the entries before it were taken, and running resolve again carries on", e.Seq, describeStep(s))
 				}
-				if err := end.Apply(e); err != nil {
-					return err
-				}
-				log = append(log, e)
 				cmd.Printf("Signed entry %d: %s.\n", e.Seq, describeStep(s))
 			}
 			if _, err := r.store.Adopt(log); err != nil {
 				return fmt.Errorf("the hubs took the entries, but this device's copy did not: %w", err)
-			}
-			for _, other := range others {
-				if _, _, err := trust.Merge(r.anchor, log, other); err != nil {
-					return fmt.Errorf("the kept branch still does not settle the fork: %w", err)
-				}
 			}
 			cmd.Println("The fork is settled: every other hub takes the kept branch at its next exchange, within a minute.")
 			return nil
 		},
 	}
 	c.Flags().StringVar(&keep, "keep", "", "keep the branch this hub holds instead of this device's copy")
+	c.Flags().BoolVar(&yes, "yes", false, "rotate the recovery key to the other branch's when that is needed")
 	return c
 }
 

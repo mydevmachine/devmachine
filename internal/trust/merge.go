@@ -109,8 +109,8 @@ func revokes(branch []Entry) bool {
 
 // Covers says whether the branch of log keeps every revocation the branch
 // of other makes from entry from on: no device other removes is trusted at
-// the end of log, by key, and if other rotates the recovery key, log ends
-// on the key other ends on. Both logs must be valid from the anchor.
+// the end of log, by key, or signed any of log's entries from entry from on,
+// and if other rotates the recovery key, log ends on the key other ends on. Both logs must be valid from the anchor.
 func Covers(anchor string, log, other []Entry, from int) (bool, error) {
 	revoked, rotated, otherEnd, err := Revocations(anchor, other, from)
 	if err != nil {
@@ -123,6 +123,14 @@ func Covers(anchor string, log, other []Entry, from int) (bool, error) {
 	for _, d := range revoked {
 		if _, ok := end.Find(d.Fingerprint); ok {
 			return false, nil
+		}
+		// An entry signed by a device the other branch revoked never
+		// counts: a stolen key that removes itself after adding a device
+		// of its own must not tie with the removal of it.
+		for _, e := range log {
+			if e.Seq >= from && e.By == d.Fingerprint {
+				return false, nil
+			}
 		}
 	}
 	if rotated && end.Recovery != otherEnd.Recovery {
