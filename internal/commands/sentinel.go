@@ -122,8 +122,8 @@ func newSentinelRunCmd() *cobra.Command {
 					cmd.PrintErrf("Typed changes run only with the signature of a device in the trust registry %s, "+
 						"but the hub's own commands still run, as any account: deploy with --hub-commands-until to stop them.\n", check.Anchor)
 				} else {
-					cmd.PrintErrf("Changes run only with the signature of a device in the trust registry %s; "+
-						"the hub's own commands run until %s.\n", check.Anchor, check.Until)
+					cmd.PrintErrf("Changes run only with the signature of a device in the trust registry %s; %s.\n",
+						check.Anchor, cutOverNote(check.Until, now()))
 				}
 			}
 			watch := &sentinel.Watch{Git: true}
@@ -1101,4 +1101,12 @@ func watchRepositories(ctx context.Context, w *gitwatch.Watcher, watch *sentinel
 		case <-tick.C:
 		}
 	}
+}
+
+// cutOverNote says where the hub's own commands stand against the cut-over.
+func cutOverNote(until string, at time.Time) string {
+	if t, err := time.Parse(time.RFC3339, until); err == nil && !at.Before(t) {
+		return "the hub's own commands stopped running at " + until
+	}
+	return "the hub's own commands run until " + until
 }
