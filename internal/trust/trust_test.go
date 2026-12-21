@@ -529,6 +529,9 @@ func TestEveryRecoveryKeyEntryIsRecordedAndAStoreTellsOfNewOnes(t *testing.T) {
 	}
 	if !reflect.DeepEqual(heard, want) {
 		t.Fatalf("an adopted log told %+v", heard)
+	}
+}
+
 func TestABranchThatCarriesTheOthersRevocationsSettlesAForkWhereBothRevoke(t *testing.T) {
 	n := newNetwork(t)
 	for _, name := range []string{"one", "two"} {
