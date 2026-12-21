@@ -1,0 +1,23 @@
+internal/commands/auth_registry.go
+  s_a03a01f733f843::t_cb422d390b6107 310-311
+internal/commands/auth_registry_resolve.go
+  s_a03a01f733f843::t_6da9c47f518c70 1-230
+internal/trust/merge.go
+  s_a03a01f733f843::t_315ebd324251bf 30-34,72-87,109-163
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "7d331628fd57854a2cf76d387416510b884d98a3",
+  "prompts": {},
+  "sessions": {
+    "s_a03a01f733f843": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "21f065e4-fac2-461b-b284-ee518236ec8d",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Djalma Araujo <djalma@nossomos.cc>"
+    }
+  }
+}
