@@ -1,0 +1,29 @@
+docs/how-it-works/sentinels-verify-the-device.md
+  s_a03a01f733f843::t_878e8cdf8db56b 66-75,78-79,111-112,142-148,155-157
+internal/commands/remote_serve.go
+  s_a03a01f733f843::t_41f4a4ad52b368 226-234,299,479
+internal/commands/sentinel_verify_test.go
+  s_a03a01f733f843::t_84c9457533180b 453-480
+internal/sentinel/seen.go
+  s_a03a01f733f843::t_110947c2748601 100-110
+internal/sentinel/verify.go
+  s_a03a01f733f843::t_d331440db49120 11,65-69,80,82-83,95,101-104,130-134,214-225,258-260,262-268,273
+internal/sentinel/verify_test.go
+  s_a03a01f733f843::t_33910c2543a0ac 294-355
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "428739342790df635282495ec510e11eee16e9b8",
+  "prompts": {},
+  "sessions": {
+    "s_a03a01f733f843": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "21f065e4-fac2-461b-b284-ee518236ec8d",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Djalma Araujo <djalma@nossomos.cc>"
+    }
+  }
+}
