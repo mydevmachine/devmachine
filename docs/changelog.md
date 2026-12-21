@@ -8,10 +8,15 @@ page](https://github.com/mydevmachine/devmachine/releases).
 
 To get the latest version, see [Upgrade](upgrade.md).
 
-## Unreleased
+## v0.27.1 — 2026-12-21
 
 ### Fixed
 
+- **`devmachine update` upgrades a machine when a workspace has no tmux.**
+  The new version was put in and answered, but the check that proves it could
+  not read a workspace's error, so the previous version went back with
+  `cannot unmarshal object`. A workspace that cannot be reached still stops
+  the upgrade, and the message now says why.
 - **The command reference names every flag.** `hub events --machine-stats`,
   `--ports` and `--git`, `machine setup --yes`, `packages new --kind`, and
   `update --check`, `--binary` and `--rollback` were missing from it, and

@@ -121,7 +121,7 @@ printf '%s\n' "$VM" "127.0.0.1" "root" "$PORT" "example.com" "y" "1" "devmachine
   || die "$FROM could not set up $VM"
 mkdir -p "$DEVMACHINE_CONFIG/packages"
 cp -R "$PACKAGES/packages/workspace" "$DEVMACHINE_CONFIG/packages/"
-for ws in alice bob; do
+for ws in alice bob carol; do
   "$OLD" workspaces new "$ws" --packages workspace --yes >"$SCENARIO_LOG_DIR/ws-$ws.log" 2>&1 \
     || die "$FROM could not add $ws"
 done
@@ -201,6 +201,12 @@ for ws in alice bob; do
     || die "$FROM could not start a session in $ws"
 done
 
+# carol has no tmux, as a workspace that only runs a service may not: her
+# answer names that, and an upgrade must not read it as a sentinel that failed.
+on_vm "set -e; groupadd tmux-users; usermod -aG tmux-users alice; usermod -aG tmux-users bob; \
+  chgrp tmux-users /usr/bin/tmux; chmod 0750 /usr/bin/tmux" >"$SCENARIO_LOG_DIR/no-tmux.log" \
+  || die "could not take tmux away from carol"
+
 sentinel_is() {
   "$1" hub get /v1/machines 2>/dev/null | python3 -c '
 import json, sys
@@ -227,6 +233,8 @@ check_network() {
 
 wait_for "the $FROM sentinel to come online" sentinel_is "$OLD" "$FROM_V"
 check_network "built with $FROM" "$OLD" "$FROM_V"
+
+contains "$("$OLD" hub get "/v1/sessions?workspace=carol" 2>&1)" "tmux-missing" "carol's workspace answers that it has no tmux" || true
 
 # ---- a new CLI against the network the last release built --------------
 
@@ -282,4 +290,4 @@ printf '%s\n' "$ROLLED" >"$SCENARIO_LOG_DIR/rollback.log"
 contains "$ROLLED" "$VM runs $FROM_V again." "update --rollback puts $FROM back" || true
 check_network "after update --rollback" "$OLD" "$FROM_V"
 
-scenario_done 31 "network-upgrade"
+scenario_done 32 "network-upgrade"

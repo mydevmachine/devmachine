@@ -17,6 +17,7 @@ import (
 	"github.com/mydevmachine/devmachine/internal/device"
 	"github.com/mydevmachine/devmachine/internal/provision"
 	"github.com/mydevmachine/devmachine/internal/remote"
+	"github.com/mydevmachine/devmachine/internal/sessions"
 )
 
 // networkMachine plays one machine for the network step: the binary the hub
@@ -34,6 +35,8 @@ type networkMachine struct {
 	staged string
 	// sentinelStuck keeps the sentinel on what it ran before a restart.
 	sentinelStuck bool
+	// sessionsError is what the hub answers for the workspace bob.
+	sessionsError *sessionsError
 	ran           []string
 }
 
@@ -141,7 +144,12 @@ func newNetworkWorld(t *testing.T, m *networkMachine) networkWorld {
 		case "/v1/machines":
 			_ = json.NewEncoder(w).Encode(map[string]any{"machines": []map[string]any{{"name": "main", "online": m.sentRuns != "", "sentinel_version": m.sentRuns}}})
 		case "/v1/sessions":
-			_ = json.NewEncoder(w).Encode(map[string]any{"workspaces": []map[string]any{{"name": r.URL.Query().Get("workspace"), "sessions": []any{}}}})
+			// The type the real hub answers with, so the two cannot drift.
+			ws := sessionsWorkspace{Name: r.URL.Query().Get("workspace"), Machine: "main", Sessions: []sessions.Session{}}
+			if ws.Name == "bob" {
+				ws.Error = m.sessionsError
+			}
+			_ = json.NewEncoder(w).Encode(map[string]any{"workspaces": []sessionsWorkspace{ws}})
 		default:
 			http.NotFound(w, r)
 		}
@@ -213,6 +221,34 @@ func TestUpdatePutsThePreviousVersionBackWhenTheSentinelDoesNotAnswer(t *testing
 	}
 	if !strings.Contains(out, "kept the previous version") || !strings.Contains(out, "did not answer as 0.7.18") {
 		t.Fatalf("the failure is not explained:\n%s", out)
+	}
+}
+
+func TestUpdateUpgradesAMachineWithAWorkspaceWithoutTmux(t *testing.T) {
+	m := &networkMachine{binary: "0.7.17", hub: true, sentinel: true, hubRuns: "0.7.17", sentRuns: "0.7.17", staged: "0.7.18",
+		sessionsError: &sessionsError{Kind: kindTmuxMissing, Message: "tmux is not installed on this machine"}}
+	w := newNetworkWorld(t, m)
+
+	out, err := execute(t, "--config", w.dir, "update", "--skip-cli", "--yes", "--binary", w.binary)
+	if err != nil {
+		t.Fatalf("%v\n%s", err, out)
+	}
+	if m.binary != "0.7.18" || m.sentRuns != "0.7.18" {
+		t.Fatalf("machine state %+v", m)
+	}
+}
+
+func TestUpdatePutsThePreviousVersionBackWhenAWorkspaceCannotBeReached(t *testing.T) {
+	m := &networkMachine{binary: "0.7.17", hub: true, sentinel: true, hubRuns: "0.7.17", sentRuns: "0.7.17", staged: "0.7.18",
+		sessionsError: &sessionsError{Kind: "other", Message: "the account did not answer"}}
+	w := newNetworkWorld(t, m)
+
+	out, err := execute(t, "--config", w.dir, "update", "--skip-cli", "--yes", "--binary", w.binary)
+	if err == nil || !strings.Contains(out, "listing the sessions of bob: the account did not answer") {
+		t.Fatalf("want the workspace's error; got %v\n%s", err, out)
+	}
+	if m.binary != "0.7.17" {
+		t.Fatalf("the machine did not keep the version it had: %+v", m)
 	}
 }
 
