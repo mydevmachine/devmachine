@@ -8,6 +8,16 @@ page](https://github.com/mydevmachine/devmachine/releases).
 
 To get the latest version, see [Upgrade](upgrade.md).
 
+## Unreleased
+
+### Fixed
+
+- **A machine on your computer keeps its key after a restart.** A VM made
+  by `machines create-local` deleted root's SSH key and turned password
+  login back on at every boot, so the next `sync` was refused. It now does
+  that on its first boot only. A VM made by an earlier CLI keeps the old
+  behavior: create it again.
+
 ## v0.26.0 — 2026-12-21
 
 ### Added
