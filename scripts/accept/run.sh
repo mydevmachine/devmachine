@@ -45,7 +45,7 @@ fi
 export DEVMACHINE_ACCEPT_BIN
 
 if [ "$#" -eq 0 ]; then
-  set -- host-key-pinning setup-git v05-packages-credentials-dns v06-expose-tunnel expose-via workspace-secrets upload download update network-upgrade network-package essentials
+  set -- host-key-pinning setup-git v05-packages-credentials-dns v06-expose-tunnel expose-via workspace-secrets upload download update network-upgrade network-package private-layer essentials
 fi
 
 for scenario in "$@"; do

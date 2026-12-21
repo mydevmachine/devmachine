@@ -27,6 +27,7 @@ devmachine config path
 devmachine config set
 devmachine config show
 devmachine config split
+devmachine config sync
 devmachine config unset
 devmachine credentials
 devmachine credentials list

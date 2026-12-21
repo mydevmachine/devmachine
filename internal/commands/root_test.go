@@ -517,7 +517,7 @@ func TestConfigShowJSONDefaultsAreNeverNull(t *testing.T) {
 	}
 }
 
-func TestConfigSplitShowsFirstAndRefusesWhileHubsReadTheRepository(t *testing.T) {
+func TestConfigSplitShowsFirstAndRefusesWhileAHubIsDown(t *testing.T) {
 	dir := writeConfigDir(t, "machines:\n  - name: main\n    hosts: [203.0.113.10]\ndomain: example.com\n")
 	out, err := execute(t, "--config", dir, "config", "split")
 	if err != nil || !strings.Contains(out, "machines.main.hosts") || !strings.Contains(out, "Nothing moved") {
@@ -538,8 +538,8 @@ func TestConfigSplitShowsFirstAndRefusesWhileHubsReadTheRepository(t *testing.T)
 	}
 
 	withHub := writeConfigDir(t, "machines:\n  - name: main\n    hosts: [203.0.113.10]\n")
-	writeCommandFile(t, filepath.Join(withHub, hubFileName), "format: 1\nhubs:\n  - name: h\n    address: http://100.64.0.1:7533\n    key: ssh-ed25519 AAAA\n    since: 2026-12-19T00:00:00Z\n")
-	if _, err := execute(t, "--config", withHub, "config", "split", "--yes"); err == nil || !strings.Contains(err.Error(), "hubs") {
+	writeCommandFile(t, filepath.Join(withHub, hubFileName), "format: 1\nhubs:\n  - name: h\n    address: http://127.0.0.1:1\n    key: ssh-ed25519 AAAA\n    since: 2026-12-19T00:00:00Z\n")
+	if _, err := execute(t, "--config", withHub, "config", "split", "--yes"); err == nil || !strings.Contains(err.Error(), "every hub must be up") {
 		t.Fatalf("split with hubs: %v", err)
 	}
 }

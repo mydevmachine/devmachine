@@ -10,6 +10,15 @@ To get the latest version, see [Upgrade](upgrade.md).
 
 ## Unreleased
 
+### Added
+
+- **The hubs hold the private layer.** `devmachine config split` now works
+  with hubs: addresses, logins, workspace placement, routes and domains leave
+  the repository, and the hubs hold them, signed by the computer that changed
+  them last. `devmachine config sync` brings them to another computer, and
+  changes made on two computers are joined field by field. Every hub must run
+  this release before the split.
+
 ### Fixed
 
 - **A machine on your computer keeps its key after a restart.** A VM made

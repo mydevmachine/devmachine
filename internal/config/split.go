@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"reflect"
 	"slices"
 	"strings"
 
@@ -34,7 +35,8 @@ var (
 
 // ErrNoPrivateLayer means config.yml is split and its private layer is not
 // on this computer.
-var ErrNoPrivateLayer = errors.New("this configuration is split and its private layer (" + PrivateFileName + ") is not on this computer")
+var ErrNoPrivateLayer = errors.New("this configuration is split and its private layer (" + PrivateFileName + ") is not on this computer: " +
+	"`devmachine config sync` takes it from the hubs")
 
 // IsSplit says whether dir holds a split configuration.
 func IsSplit(dir string) bool {
@@ -403,7 +405,16 @@ func Join(dir string) error {
 			return err
 		} else if whole {
 			// An earlier join wrote config.yml whole and stopped before
-			// removing private.yml.
+			// removing private.yml, or git brought a whole config.yml. A
+			// change that is only in private.yml is not thrown away.
+			same, err := samePrivate(dir)
+			if err != nil {
+				return err
+			}
+			if !same {
+				return fmt.Errorf("%s holds the whole configuration, and %s here says something else: "+
+					"put what you want to keep in %s, then remove %s", FileName, PrivateFileName, FileName, PrivateFileName)
+			}
 			return os.Remove(privatePath)
 		}
 		document, err := readDocument(dir)
@@ -429,6 +440,31 @@ func joinComments(a, b string) string {
 	return a + "\n\n" + b
 }
 
+// samePrivate says whether private.yml holds what a whole config.yml does.
+func samePrivate(dir string) (bool, error) {
+	body, err := os.ReadFile(filepath.Join(dir, FileName))
+	if err != nil {
+		return false, err
+	}
+	var document yaml.Node
+	if err := yaml.Unmarshal(body, &document); err != nil {
+		return false, err
+	}
+	_, theirs := partition(document.Content[0])
+	ours, err := readPrivate(dir)
+	if err != nil {
+		return false, err
+	}
+	var a, b any
+	if err := theirs.Decode(&a); err != nil {
+		return false, err
+	}
+	if err := ours.Decode(&b); err != nil {
+		return false, err
+	}
+	return reflect.DeepEqual(a, b), nil
+}
+
 // joinedAlready says config.yml is whole again: no guard, and private
 // fields of its own.
 func joinedAlready(dir string) (bool, error) {
@@ -445,4 +481,98 @@ func joinedAlready(dir string) (bool, error) {
 	}
 	fields, err := PrivateFields(body)
 	return len(fields) > 0, err
+}
+
+// CheckPair says whether a config.yml and a private.yml that arrived apart,
+// one through git and one from a hub, make one whole configuration.
+func CheckPair(dir string, private []byte) error {
+	shared, err := os.ReadFile(filepath.Join(dir, FileName))
+	if err != nil {
+		return err
+	}
+	tmp, err := os.MkdirTemp("", "devmachine-pair-")
+	if err != nil {
+		return fmt.Errorf("checking the private layer: %w", err)
+	}
+	defer func() { _ = os.RemoveAll(tmp) }()
+	for name, body := range map[string][]byte{FileName: shared, PrivateFileName: private} {
+		if err := os.WriteFile(filepath.Join(tmp, name), body, 0o600); err != nil {
+			return fmt.Errorf("checking the private layer: %w", err)
+		}
+	}
+	c, err := Load(tmp)
+	if err != nil {
+		return err
+	}
+	return c.Validate()
+}
+
+// ReadPrivate is private.yml as it is on disk, and whether it is there.
+func ReadPrivate(dir string) ([]byte, bool, error) {
+	body, err := os.ReadFile(filepath.Join(dir, PrivateFileName))
+	if errors.Is(err, os.ErrNotExist) {
+		return nil, false, nil
+	}
+	if err != nil {
+		return nil, false, fmt.Errorf("reading %s: %w", PrivateFileName, err)
+	}
+	return body, true, nil
+}
+
+// ReplacePrivate writes a whole private.yml, when it still holds before (nil
+// for a file that is not there). It says whether it did: another command may
+// have changed the file in between.
+func ReplacePrivate(dir string, before, body []byte) (bool, error) {
+	wrote := false
+	err := locked(dir, func() error {
+		now, there, err := ReadPrivate(dir)
+		if err != nil {
+			return err
+		}
+		if there != (before != nil) || string(now) != string(before) {
+			return nil
+		}
+		if err := ignorePrivate(dir); err != nil {
+			return err
+		}
+		wrote = true
+		return replaceFile(filepath.Join(dir, PrivateFileName), body, 0o600)
+	})
+	return wrote, err
+}
+
+// DropPrivate removes a private.yml that still holds was, once config.yml is
+// whole again. It says whether it did.
+func DropPrivate(dir string, was []byte) (bool, error) {
+	dropped := false
+	err := locked(dir, func() error {
+		split, err := Guarded(dir)
+		if err != nil || split {
+			return err
+		}
+		body, there, err := ReadPrivate(dir)
+		if err != nil || !there || string(body) != string(was) {
+			return err
+		}
+		dropped = true
+		return os.Remove(filepath.Join(dir, PrivateFileName))
+	})
+	return dropped, err
+}
+
+// Guarded says whether config.yml is the shareable half of a split
+// configuration, private.yml here or not.
+func Guarded(dir string) (bool, error) {
+	body, err := os.ReadFile(filepath.Join(dir, FileName))
+	if err != nil {
+		return false, err
+	}
+	var document yaml.Node
+	if err := yaml.Unmarshal(body, &document); err != nil {
+		return false, fmt.Errorf("parsing %s: %w", FileName, err)
+	}
+	if len(document.Content) == 0 || document.Content[0].Kind != yaml.MappingNode {
+		return false, nil
+	}
+	return dropGuard(document.Content[0]), nil
 }

@@ -60,14 +60,53 @@ Some things the split does not do:
 
 - It does not rewrite history. What was committed before is still there, so
   start a fresh repository if other people will read it.
-- It refuses while `hub.yml` lists hubs, and `hub deploy` and `hub join`
-  refuse once a configuration is split. A hub reads the configuration from
-  its own clone, which would lose the private layer, and hubs do not hold it
-  yet.
-- `private.yml` lives only on this computer. Back it up.
+- `hub.yml` stays in the repository, and it holds each hub's address in your
+  private network.
+- Without a hub, `private.yml` lives only on this computer. Back it up.
+
+### With a hub
+
+The hubs hold the private layer, and each computer keeps a copy in
+`private.yml`.
+
+- **The split** needs every hub up and on a release that can hold it, and
+  refuses otherwise. The hubs get the private layer first. They keep using the
+  configuration they had until you push the repository with `devmachine hub
+  sync`.
+- **Another computer** runs `devmachine hub sync`, then `devmachine config
+  sync`, which takes the private layer from a hub. It must be a trusted
+  principal ([Devices and trust](devices-and-auth.md)).
+- **A change** made with the CLI goes to the hubs when the command ends. After
+  an edit by hand, run `devmachine config sync`. If no hub answers, the change
+  stays on this computer, the command says so, and the next one tries again.
+- **Two computers changing it at once** are joined field by field. When both
+  changed the same field, nothing is written and the error names the field.
+  Comments in `private.yml` are lost in a join.
+- **Two versions made apart**, by computers that reached different hubs, are
+  settled the same way everywhere: one stays, and the computer that finds out
+  keeps the other in a file and says where.
+
+Each version is signed by the computer that made it and names the version
+before it. A hub stores it and cannot write one: hubs and computers refuse a
+version no trusted principal signed, and a hub that lost the newer versions
+does not take a computer back. A hub's client token does not open it.
+
+Other hubs copy it with their own key, which `hub.yml` lists. So whoever can
+push to the repository can add a hub there and read the private layer: write
+access to the repository is still worth guarding.
+
+The hub reads the private layer to answer for your machines, so it is not
+hidden from the hub, or from the root account of the machine it runs on.
+
+When you remove a device with `devmachine auth rm`, the computer you run it on
+signs the private layer again in its own name. If that device had changed
+something this computer never took, `config sync` stops and says so, and
+`config sync --replace` puts this computer's version in its place. The removed
+device may still have the copy it took.
 
 `devmachine config join` puts the fields back into `config.yml` and removes
-`private.yml`.
+`private.yml`. With hubs, push it with `devmachine hub sync`, and they go back
+to reading everything from the repository.
 
 ## Why the remote must be private
 
