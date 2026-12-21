@@ -15,8 +15,8 @@ To get the latest version, see [Upgrade](upgrade.md).
 - **The command reference names every flag.** `hub events --machine-stats`,
   `--ports` and `--git`, `machine setup --yes`, `packages new --kind`, and
   `update --check`, `--binary` and `--rollback` were missing from it, and
-  `update` did not mention its network step. A test now compares the page
-  with the commands.
+  `update` did not mention its network step. A test now fails
+  when a command's section does not name one of its flags.
 
 ## v0.27.0 — 2026-12-21
 

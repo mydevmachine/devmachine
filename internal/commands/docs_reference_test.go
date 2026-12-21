@@ -11,7 +11,9 @@ import (
 )
 
 // Every command and flag a person can see is in its section of the command
-// reference, which the use-devmachine skill carries a copy of.
+// reference, which the use-devmachine skill carries a copy of. It looks for
+// the name anywhere in the section of the top-level command, so a flag two
+// subcommands share counts for both.
 func TestCommandReferenceNamesEveryCommandAndFlag(t *testing.T) {
 	page, err := os.ReadFile("../../docs/reference/commands.md")
 	if err != nil {

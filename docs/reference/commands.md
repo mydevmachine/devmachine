@@ -2841,7 +2841,7 @@ the network is upgraded](../how-it-works/updating.md).
 | `--yes` | answer yes to that question: it syncs and upgrades the network. This changes machines; use it only in automation you trust |
 | `--binary` | the devmachine binary built for the machines, for one that cannot download this CLI's release |
 | `--rollback <machine>` | put back the hub and sentinel version that machine ran before its last upgrade |
-| `--no-machines` | run steps 1 to 3 and stop: no doctor, no sync check, never a question. It takes `--skip-cli` and `--skip-packages`, and refuses `--yes`, `--cli-only` and `--machine` |
+| `--no-machines` | run steps 1 to 3 and stop: no doctor, no sync check, never a question. It takes `--skip-cli` and `--skip-packages`, and refuses `--yes`, `--check`, `--rollback`, `--binary`, `--cli-only` and `--machine` |
 | `--cli-only` | run step 1 alone and stop: no packages pin, skills, doctor or sync, and no configuration is read. It cannot be combined with the other flags or `--machine` |
 
 With `--cli-only`, a build from source (`devmachine version` says `dev`)
