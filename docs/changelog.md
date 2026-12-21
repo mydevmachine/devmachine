@@ -8,6 +8,16 @@ page](https://github.com/mydevmachine/devmachine/releases).
 
 To get the latest version, see [Upgrade](upgrade.md).
 
+## App v0.20.0 — 2026-12-21
+
+### Added
+
+- **The app runs on Intel Macs.** One download works on Apple Silicon and
+  Intel, on macOS 14 or later. Earlier versions opened only on Apple
+  Silicon.
+- **The app is open source under the MIT license**, like the CLI and the
+  packages. The licenses of the parts other people wrote are inside the app.
+
 ## v0.27.1 — 2026-12-21
 
 ### Fixed

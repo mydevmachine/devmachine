@@ -16,7 +16,7 @@ machine](how-it-works/your-computer-as-a-machine.md).
 
 | System | What runs there |
 | --- | --- |
-| macOS | The CLI and the [macOS app](https://mydevmachine.sh/app/) (macOS 14 or later). |
+| macOS | The CLI and the [macOS app](https://mydevmachine.sh/app/) (macOS 14 or later, on Apple Silicon or Intel). |
 | Linux | The CLI. |
 | Windows | The CLI, inside WSL 2 (tested with Ubuntu 24.04). Not in PowerShell or cmd. |
 
