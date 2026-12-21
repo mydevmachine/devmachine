@@ -450,6 +450,15 @@ hub's to read: a token never does.
   held, and answers `201` with its `version`. A version not made from the one
   held gets `409`, and the caller reads it again and joins the two.
 
+## Delegates
+
+On a hub that lists `delegates` on `/v1/health`, a
+[delegate](../how-it-works/delegates.md) signs its requests with its
+workspace's key. It opens `health`, `openapi.json`, and the workspace and
+session calls on this page, for the workspaces it was given and at its level;
+everything else answers `403`. `GET /v1/workspaces` lists those workspaces
+only, each with `name`, `machine` and `can`.
+
 ## Pairing
 
 A hub run with pairing on lists `pairing` on `/v1/health`. Pairing is off by

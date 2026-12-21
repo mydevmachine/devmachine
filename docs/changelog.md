@@ -18,6 +18,11 @@ To get the latest version, see [Upgrade](upgrade.md).
   them last. `devmachine config sync` brings them to another computer, and
   changes made on two computers are joined field by field. Every hub must run
   this release before the split.
+- **Delegates.** `devmachine workspaces delegate alice --to bob,carol --can
+  run` lets the workspace `alice` work in the workspaces you name, through the
+  hub, at one of three levels: `read`, `sessions` or `run`. An agent in `alice`
+  gets a skill for it and uses `devmachine delegate`. The hub refuses it
+  everywhere else, and `--remove` takes the access away at once.
 
 ### Fixed
 

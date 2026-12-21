@@ -171,9 +171,16 @@ type privateSync struct {
 // replace lets this computer's version take the place of one that a device no
 // longer trusted signed, and that this computer never took.
 func syncPrivate(ctx context.Context, dir string, hubs []hubEntry, replace bool) (privateSync, error) {
+	return syncPrivateWith(ctx, dir, hubs, replace, nil)
+}
+
+// syncPrivateWith is syncPrivate with a change of its own to the files the
+// hubs hold beside private.yml, made on their latest version. Those need no
+// split: a whole configuration leaves private.yml out of it.
+func syncPrivateWith(ctx context.Context, dir string, hubs []hubEntry, replace bool, edit func(map[string]string) error) (privateSync, error) {
 	saved, ours := "", false
 	for range 3 {
-		s, err := syncPrivateOnce(ctx, dir, hubs, replace)
+		s, err := syncPrivateOnce(ctx, dir, hubs, replace, edit)
 		if s.Saved != "" {
 			saved, ours = s.Saved, s.Ours
 		}
@@ -209,7 +216,7 @@ func askHubs(ctx context.Context, hubs []hubEntry, signer ssh.Signer) []hubAnswe
 	return out
 }
 
-func syncPrivateOnce(ctx context.Context, dir string, hubs []hubEntry, replace bool) (privateSync, error) {
+func syncPrivateOnce(ctx context.Context, dir string, hubs []hubEntry, replace bool, edit func(map[string]string) error) (privateSync, error) {
 	out := privateSync{Missed: map[string]error{}}
 	signer, devices, err := principalSigner(dir)
 	if err != nil {
@@ -248,9 +255,16 @@ func syncPrivateOnce(ctx context.Context, dir string, hubs []hubEntry, replace b
 		return out, errors.Join(errors.New("no hub gave its private layer"), missedError(out.Missed))
 	}
 
-	local, there, err := config.ReadPrivate(dir)
+	split, err := config.Guarded(dir)
 	if err != nil {
 		return out, err
+	}
+	var local []byte
+	there := false
+	if split {
+		if local, there, err = config.ReadPrivate(dir); err != nil {
+			return out, err
+		}
 	}
 	// parents are the versions the next one is made from, the one whose
 	// files count first.
@@ -274,10 +288,14 @@ func syncPrivateOnce(ctx context.Context, dir string, hubs []hubEntry, replace b
 		if layer.Newer(*head, *base) {
 			parents = []layer.Layer{*head, *base}
 			out.Ours = true
-			out.Saved, err = savePrivate(local)
+			mine := maps.Clone(base.Files)
+			if there {
+				mine[config.PrivateFileName] = string(local)
+			}
+			out.Saved, err = saveFiles(mine)
 		} else {
 			parents = []layer.Layer{*base, *head}
-			out.Saved, err = savePrivate([]byte(head.Files[config.PrivateFileName]))
+			out.Saved, err = saveFiles(head.Files)
 			head = base
 		}
 		if err != nil {
@@ -294,7 +312,7 @@ func syncPrivateOnce(ctx context.Context, dir string, hubs []hubEntry, replace b
 				"computer never took. Nothing was changed. To put this computer's in its place, run `devmachine config sync --replace`: "+
 				"it keeps the other one in a file", a.hub.Name, a.layer.Name())
 		}
-		if out.Saved, err = savePrivate([]byte(a.layer.Files[config.PrivateFileName])); err != nil {
+		if out.Saved, err = saveFiles(a.layer.Files); err != nil {
 			return out, err
 		}
 		parents = append(parents, *a.layer)
@@ -302,12 +320,16 @@ func syncPrivateOnce(ctx context.Context, dir string, hubs []hubEntry, replace b
 
 	files := map[string]string{}
 	switch {
+	case !split:
+		if head != nil {
+			files = maps.Clone(head.Files)
+		}
 	case head == nil && !there:
 		return out, fmt.Errorf("neither this computer nor a hub holds %s: run this on the computer that split the configuration", config.PrivateFileName)
 	case head == nil:
 		files[config.PrivateFileName] = string(local)
 	case !there, apart && out.Ours:
-		files = head.Files
+		files = maps.Clone(head.Files)
 	default:
 		var before map[string]string
 		if base != nil {
@@ -329,11 +351,22 @@ func syncPrivateOnce(ctx context.Context, dir string, hubs []hubEntry, replace b
 		}
 	}
 	body := []byte(files[config.PrivateFileName])
-	if err := config.CheckPair(dir, body); err != nil {
-		return out, fmt.Errorf("the private layer and the %s here do not go together, so nothing was changed; "+
-			"bring the repository in step first, with `devmachine hub sync`: %w", config.FileName, err)
+	// A whole config.yml has nothing to go together with.
+	if split {
+		if err := config.CheckPair(dir, body); err != nil {
+			return out, fmt.Errorf("the private layer and the %s here do not go together, so nothing was changed; "+
+				"bring the repository in step first, with `devmachine hub sync`: %w", config.FileName, err)
+		}
 	}
 
+	if edit != nil {
+		if files == nil {
+			files = map[string]string{}
+		}
+		if err := edit(files); err != nil {
+			return out, err
+		}
+	}
 	next := head
 	if head == nil || len(parents) > 1 || head.Verify(devices) != nil || !layer.SameFiles(files, head.Files) {
 		l, err := layer.Next(files, signer, now(), parents...)
@@ -369,7 +402,7 @@ func syncPrivateOnce(ctx context.Context, dir string, hubs []hubEntry, replace b
 	if there {
 		was = append([]byte{}, local...)
 	}
-	if !there || string(body) != string(local) {
+	if split && (!there || string(body) != string(local)) {
 		wrote, err := config.ReplacePrivate(dir, was, body)
 		if err != nil {
 			return out, err
@@ -396,15 +429,19 @@ func missedError(missed map[string]error) error {
 	return errors.Join(errs...)
 }
 
-// savePrivate keeps a private.yml that was not chosen, beside this device's
-// key.
-func savePrivate(body []byte) (string, error) {
+// saveFiles keeps a version of the layer that was not chosen, beside this
+// device's key: every file it had, one after the other.
+func saveFiles(files map[string]string) (string, error) {
 	stateDir, err := device.Dir()
 	if err != nil {
 		return "", err
 	}
-	path := filepath.Join(stateDir, config.PrivateFileName+"."+now().UTC().Format("20060102T150405Z"))
-	if err := os.WriteFile(path, body, 0o600); err != nil {
+	var body strings.Builder
+	for _, name := range slices.Sorted(maps.Keys(files)) {
+		fmt.Fprintf(&body, "# %s\n%s\n", name, files[name])
+	}
+	path := filepath.Join(stateDir, config.PrivateFileName+"."+now().UTC().Format("20060102T150405.000Z"))
+	if err := os.WriteFile(path, []byte(body.String()), 0o600); err != nil {
 		return "", fmt.Errorf("keeping a copy of %s: %w", config.PrivateFileName, err)
 	}
 	return path, nil
@@ -501,7 +538,10 @@ func reportMissed(out io.Writer, s privateSync) {
 // by this one afterwards.
 func takePrivateFirst(cmd *cobra.Command, opts *options) {
 	dir, _, err := config.Dir(opts.configDir)
-	if err != nil || !config.IsSplit(dir) {
+	if err != nil {
+		return
+	}
+	if base, err := layer.OpenBase(dir).Held(); err != nil || base == nil {
 		return
 	}
 	f, err := readHubs(dir)
@@ -523,7 +563,7 @@ const publishBudget = 8 * time.Second
 // It never fails that command: what was not sent is sent by the next one.
 func publishPrivate(cmd *cobra.Command, opts *options) {
 	dir, _, err := config.Dir(opts.configDir)
-	if err != nil || !config.IsSplit(dir) {
+	if err != nil {
 		return
 	}
 	base, err := layer.OpenBase(dir).Held()
@@ -538,7 +578,8 @@ func publishPrivate(cmd *cobra.Command, opts *options) {
 	if err != nil {
 		return
 	}
-	edited := string(local) != base.Files[config.PrivateFileName]
+	split := config.IsSplit(dir)
+	edited := split && string(local) != base.Files[config.PrivateFileName]
 	if !edited {
 		devices, err := trustedDevicesFor(dir)
 		if err != nil || !errors.Is(base.Verify(devices), layer.ErrNotPrincipal) {

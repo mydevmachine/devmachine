@@ -632,6 +632,7 @@ devmachine workspaces edit <name> [--machine m] [--user u] [--add p] [--rm p] [-
 devmachine workspaces defaults [--add p] [--rm p] [--check] [--yes]   no flag: print the list
 devmachine workspaces rm <name> [--yes]
 devmachine workspaces destroy <name> [--confirm <name>] [--check] [--keep-dns]
+devmachine workspaces delegate [<name> --to <a,b> [--can read|sessions|run] [--yes] | <name> --remove]
 ```
 
 A workspace is one account on one machine. See
@@ -1599,6 +1600,23 @@ device](../guides/pair-a-device.md) walks through it. `auth join` and `auth add`
   refusing it while it runs with pairing on, until the key is trusted again.
   A sentinel that checks signatures stops trusting the key when the change
   reaches it.
+
+## delegate
+
+```
+devmachine delegate list
+devmachine delegate sessions [workspace]
+devmachine delegate screen <workspace> <session> [--lines 300]
+devmachine delegate new <workspace> <session> [--directory path] [--command text]
+devmachine delegate send <workspace> <session> <text> [--no-submit]
+devmachine delegate keys <workspace> <session> <key>...
+devmachine delegate kill <workspace> <session>
+devmachine delegate run <workspace> <command> [--timeout 1m]
+```
+
+Run in a workspace that is a delegate, to work in the others it was given. See
+[Delegates](../how-it-works/delegates.md). On your own computer, `devmachine
+workspaces delegate` gives and takes the access.
 
 ## hub
 

@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# The private layer on the hubs, for real: two hubs on one disposable VM, each
+# The private layer and the delegates on the hubs, for real: two hubs on one disposable VM, each
 # with its own clone of a git repository that also lives there, a computer
 # that splits the configuration, and a second computer that joins. Nothing
 # here touches the configuration, device key or hubs of the computer running
@@ -119,7 +119,9 @@ printf '%s\n' "$VM" "127.0.0.1" "root" "$PORT" "example.com" "y" "1" "devmachine
   | "$DM" setup --no-essentials --no-aliases >"$SCENARIO_LOG_DIR/setup.log" 2>&1 || die "could not set up $VM"
 mkdir -p "$DEVMACHINE_CONFIG/packages"
 cp -R "$PACKAGES/packages/workspace" "$DEVMACHINE_CONFIG/packages/"
-"$DM" workspaces new alice --packages workspace --yes >"$SCENARIO_LOG_DIR/ws.log" 2>&1 || die "could not add alice"
+for ws in alice bob carol; do
+  "$DM" workspaces new "$ws" --packages workspace --yes >>"$SCENARIO_LOG_DIR/ws.log" 2>&1 || die "could not add $ws"
+done
 "$DM" sync --yes >"$SCENARIO_LOG_DIR/sync.log" 2>&1 || die "could not sync $VM"
 "$DM" device name operator >/dev/null 2>&1 && "$DM" auth join >"$SCENARIO_LOG_DIR/join.log" 2>&1 || die "could not trust this device"
 desktop device name desktop >/dev/null 2>&1 || die "could not name the second computer"
@@ -185,6 +187,38 @@ start_hub 1 new && start_hub 2 old || die "could not start the hubs"
 wait_for "hub1" answers "$P1"
 wait_for "hub2" answers "$P2"
 
+# ---- a delegate -------------------------------------------------------------
+
+in_alice() { on_vm "sudo -iu alice /usr/local/libexec/devmachine/devmachine delegate $1"; }
+"$DM" sentinel deploy "$VM" --binary "$SCENARIO_DIR/new-linux" >"$SCENARIO_LOG_DIR/sentinel.log" 2>&1 || die "could not deploy the sentinel"
+"$DM" hub sync >/dev/null 2>&1
+sentinel_online() { "$DM" hub get --hub "http://127.0.0.1:$P1" /v1/machines | grep -q '"online":true'; }
+wait_for "the sentinel" sentinel_online
+refused "a workspace that is no delegate is told so" "not a delegate" in_alice list
+DELEGATED=$("$DM" workspaces delegate alice --to bob --can sessions --yes 2>&1)
+printf '%s\n' "$DELEGATED" >"$SCENARIO_LOG_DIR/delegate.log"
+contains "$DELEGATED" "Left out: hub2: is too old for delegates" "a hub from before delegates is named and left out" || true
+contains "$DELEGATED" "alice works in bob now" "a workspace is made a delegate" || true
+OLD_HUB=$(on_vm "sudo -iu alice env DEVMACHINE_CONFIG=/tmp/none /usr/local/libexec/devmachine/devmachine hub get --hub http://127.0.0.1:$P2 /v1/workspaces")
+contains "$OLD_HUB" "401" "the old hub gives the delegate nothing" || true
+contains "$(in_alice list)" "bob" "the delegate lists the workspace it was given" || true
+refutes "$(in_alice list)" "carol" "and not the others" || true
+check "it starts a session there" in_alice "new bob work"
+check "it types into it" in_alice "send bob work 'echo sum-\$((40+2))'"
+shows_sum() { in_alice "screen bob work" | grep -q sum-42; }
+wait_for "the session to answer the delegate" shows_sum
+pass "it reads what the session shows"
+refused "a level below run runs no command" "may only sessions in bob" in_alice "run bob id"
+check "its level is raised" "$DM" workspaces delegate alice --to bob --can run --yes
+equals "$(in_alice "run bob 'whoami; exit 7'; echo code \$?")" "$(printf 'bob\ncode 7')" "it runs a command as the other account, and gets its exit code" || true
+refused "it reaches no workspace it was not given" "does not work in carol" in_alice "run carol id"
+for path in /v1/machines /v1/config /v1/private /v1/events; do
+  OUT=$(on_vm "sudo -iu alice /usr/local/libexec/devmachine/devmachine hub get --hub http://127.0.0.1:$P1 $path")
+  case "$OUT" in *"answered 401"* | *"answered 403"*) pass "$path stays closed to it" ;; *) fail "$path stays closed to it"; show_got "$OUT" ;; esac
+done
+check "the agent there finds the skill" on_vm "grep -q 'delegate list' /home/alice/.claude/skills/work-in-other-workspaces/SKILL.md"
+check "nothing about it is in the repository" sh -c "! grep -rq delegate '$DEVMACHINE_CONFIG' --include='*.yml' --exclude-dir=packages --exclude-dir=cache"
+
 hub_shows() { "$DM" hub get --hub "http://127.0.0.1:$1" /v1/machines | grep -q "$2"; }
 hub_misses() { ! hub_shows "$1" "$2"; }
 
@@ -195,6 +229,7 @@ check "the refused split changed nothing" sh -c "! test -e '$DEVMACHINE_CONFIG/p
 start_hub 2 new || die "could not update hub2"
 wait_for "hub2 updated" answers "$P2"
 check "the split sends the private layer to both hubs" "$DM" config split --yes
+contains "$(in_alice list 2>&1)" "bob" "the delegate outlives the split" || true
 check "hub1 still answers before the repository moves" hub_shows "$P1" '"port":'"$PORT"
 check "hub sync pushes the split" "$DM" hub sync
 split_on() { on_vm "test -e /var/lib/hub$1/config/private.yml && grep -q update-the-devmachine-cli /var/lib/hub$1/config/config.yml"; }
@@ -261,6 +296,13 @@ wait_for "hub1 to stop trusting it" removed
 refused "a removed computer no longer reads the private layer" "no hub gave" desktop config sync
 check "the operator still does" "$DM" config sync
 
+contains "$(in_alice list 2>&1)" "bob" "the delegate outlives a device that was removed" || true
+check "the delegate is removed" "$DM" workspaces delegate alice --remove
+refused "it is out at once" "not a delegate" in_alice list
+OUT=$(on_vm "sudo -iu alice /usr/local/libexec/devmachine/devmachine hub get --hub http://127.0.0.1:$P1 /v1/workspaces")
+contains "$OUT" "401" "its key opens nothing any more" || true
+check "its skill is gone" on_vm "! test -e /home/alice/.claude/skills/work-in-other-workspaces"
+
 # ---- and back ---------------------------------------------------------------
 
 check "config join puts it back" "$DM" config join
@@ -270,4 +312,4 @@ wait_for "hub1 to use the whole file" joined_on 1
 wait_for "hub2 to use the whole file" joined_on 2
 check "the hubs answer from the whole file again" hub_shows "$P2" '"port":'"$PORT"
 
-scenario_done 27 "private-layer"
+scenario_done 52 "private-layer"

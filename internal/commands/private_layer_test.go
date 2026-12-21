@@ -2,6 +2,7 @@ package commands
 
 import (
 	"bytes"
+	"encoding/json"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -13,6 +14,7 @@ import (
 
 	"github.com/mydevmachine/devmachine/internal/auth"
 	"github.com/mydevmachine/devmachine/internal/config"
+	"github.com/mydevmachine/devmachine/internal/delegate"
 	"github.com/mydevmachine/devmachine/internal/device"
 	"github.com/mydevmachine/devmachine/internal/layer"
 	"github.com/mydevmachine/devmachine/internal/serve"
@@ -400,9 +402,10 @@ func hubSwitch(h *layerHub) http.Handler {
 			Devices: func() (auth.File, error) { return auth.Read(h.dir) },
 		}
 		if !h.old {
+			o.Delegates = delegatesIn(h.store, o.Devices)
 			o.Private = &serve.PrivateOptions{Store: h.store, Readers: hubReaders(h.dir, h.key.PublicKey())}
 		}
-		serve.Handler(serveBackend{}, o).ServeHTTP(w, r)
+		serve.Handler(serveBackend{opts: &options{configDir: h.dir}}, o).ServeHTTP(w, r)
 	})
 }
 
@@ -464,5 +467,122 @@ func TestJoinDoesNotThrowAwayAChangeOnlyThisComputerHas(t *testing.T) {
 	body, err := os.ReadFile(filepath.Join(b.dir, config.PrivateFileName))
 	if err != nil || !strings.Contains(string(body), "203.0.113.95") {
 		t.Fatalf("the change is gone: %v", err)
+	}
+}
+
+// give makes a workspace a delegate as `workspaces delegate` does, without
+// the machine it runs on.
+func (n *layerNet) give(d layerDevice, name string, can delegate.Level, to ...string) layerDevice {
+	n.t.Helper()
+	ws := layerDevice{dir: n.t.TempDir(), state: n.t.TempDir()}
+	key, err := device.PublicKey(ws.state)
+	if err != nil {
+		n.t.Fatal(err)
+	}
+	n.t.Setenv(device.EnvVar, d.state)
+	f, err := readHubs(d.dir)
+	if err != nil {
+		n.t.Fatal(err)
+	}
+	if _, err := editDelegates(n.t.Context(), d.dir, f.Hubs, func(l *delegate.File) error {
+		return l.Set(delegate.Delegate{Name: name, Key: key, To: to, Can: can, Since: now()}, n.authYML)
+	}); err != nil {
+		n.t.Fatal(err)
+	}
+	hubs := delegateHubs{Format: 1}
+	for _, h := range f.Hubs {
+		hubs.Hubs = append(hubs.Hubs, delegateHub{Name: h.Name, Address: h.Address})
+	}
+	body, _ := json.Marshal(hubs)
+	writeText(n.t, filepath.Join(ws.state, delegateHubsFile), string(body))
+	return ws
+}
+
+const twoWorkspaces = wholeConfig + `  - name: bob
+    machine: main
+    packages: [workspace]
+`
+
+func TestADelegateNeedsNoSplitAndIsNeverInTheRepository(t *testing.T) {
+	n := newLayerNet(t, "main-hub", "office-hub")
+	a := n.device("laptop", twoWorkspaces)
+	n.git(a, n.hubs[0].dir, n.hubs[1].dir)
+	alice := n.give(a, "alice", delegate.Run, "bob")
+	if out := alice.must(t, "delegate", "list"); !strings.Contains(out, "bob") || strings.Contains(out, "alice") {
+		t.Fatal(out)
+	}
+	if _, err := alice.run(t, "delegate", "run", "alice", "id"); err == nil || !strings.Contains(err.Error(), "does not work in alice") {
+		t.Fatal(err)
+	}
+	if out := a.must(t, "workspaces", "delegate"); !strings.Contains(out, "alice") || !strings.Contains(out, "run") {
+		t.Fatal(out)
+	}
+	for _, dir := range []string{a.dir, n.hubs[0].dir} {
+		if config.IsSplit(dir) {
+			t.Fatal("a delegate split the configuration")
+		}
+		entries, _ := os.ReadDir(dir)
+		for _, e := range entries {
+			if body, _ := os.ReadFile(filepath.Join(dir, e.Name())); strings.Contains(string(body), "delegates") {
+				t.Fatalf("%s holds the delegates", e.Name())
+			}
+		}
+	}
+
+	// Splitting and joining later keep it.
+	a.must(t, "config", "split", "--yes")
+	alice.must(t, "delegate", "list")
+	setHost(t, a, "main", "203.0.113.99")
+	a.must(t, "config", "sync")
+	a.must(t, "config", "join")
+	if out := a.must(t, "workspaces", "delegate"); !strings.Contains(out, "bob") {
+		t.Fatal(out)
+	}
+
+	// Forgetting the workspace takes it out, on every hub.
+	a.must(t, "workspaces", "rm", "bob", "--yes")
+	if out := a.must(t, "workspaces", "delegate"); !strings.Contains(out, "No workspace is a delegate") {
+		t.Fatal(out)
+	}
+	if _, err := alice.run(t, "delegate", "list"); err == nil {
+		t.Fatal("alice still gets in")
+	}
+}
+
+func TestADelegateDoesNotOutliveThePrincipalThatMadeIt(t *testing.T) {
+	n := newLayerNet(t, "main-hub", "office-hub")
+	a, b := n.device("laptop", twoWorkspaces), n.device("desktop", twoWorkspaces)
+	n.share(a, b)
+	n.git(a, n.hubs[0].dir, n.hubs[1].dir)
+	alice := n.give(b, "alice", delegate.Read, "bob")
+	alice.must(t, "delegate", "list")
+	n.authYML.Remove("desktop")
+	n.share(a)
+	if _, err := alice.run(t, "delegate", "list"); err == nil {
+		t.Fatal("a removed principal's delegate still gets in")
+	}
+}
+
+func TestOnlyAHubThatKnowsDelegatesIsUsed(t *testing.T) {
+	n := newLayerNet(t, "main-hub", "office-hub")
+	a := n.device("laptop", twoWorkspaces)
+	n.hubs[0].old, n.hubs[1].old = true, true
+	if _, err := a.run(t, "workspaces", "delegate", "alice", "--to", "bob", "--yes"); err == nil || !strings.Contains(err.Error(), "too old for delegates") {
+		t.Fatal(err)
+	}
+	for want, args := range map[string][]string{
+		"--to names":       {"alice"},
+		"not both":         {"alice", "--to", "bob", "--remove"},
+		"name the work":    {"--to", "bob"},
+		"not a level":      {"alice", "--to", "bob", "--can", "all"},
+		"reaches itself":   {"alice", "--to", "alice"},
+		"no workspace nam": {"alice", "--to", "carol"},
+	} {
+		if _, err := a.run(t, append([]string{"workspaces", "delegate", "--yes"}, args...)...); err == nil || !strings.Contains(err.Error(), want) {
+			t.Errorf("%v: %v", args, err)
+		}
+	}
+	if _, err := a.run(t, "delegate", "list"); err == nil || !strings.Contains(err.Error(), "not a delegate") {
+		t.Fatal(err)
 	}
 }
