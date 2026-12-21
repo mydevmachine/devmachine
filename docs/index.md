@@ -128,6 +128,7 @@ list](guides/index.md).
 
 ### Security
 
+- [Pair a device](guides/pair-a-device.md)
 - [Log in with your 1Password SSH key](guides/log-in-with-1password.md)
 - [Logins and secrets](guides/logins-and-secrets.md)
 

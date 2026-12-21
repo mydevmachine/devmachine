@@ -1555,8 +1555,9 @@ devmachine pair revoke <name> [--hub url]
 ```
 
 Adds a device with a single-use ticket instead of `auth add --key`. The hub
-must run with pairing on, which is off by default and stays off until the
-feature has been reviewed. `auth join` and `auth add` keep working.
+must run with pairing on (the hidden `hub serve --pairing`), which is off by
+default until a later release turns it on. [Pair a
+device](../guides/pair-a-device.md) walks through it. `auth join` and `auth add` keep working.
 
 - `new` asks the hub (the first in `hub.yml` unless `--hub`) for a ticket and
   prints a `devmachine://pair?…` link and its QR code. The link carries the
