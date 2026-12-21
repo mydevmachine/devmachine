@@ -737,6 +737,9 @@ func runWorkspaceEdit(cmd *cobra.Command, opts *options, name string, e workspac
 		return err
 	}
 	for _, p := range e.add {
+		if err := refuseWrongScope(dir, cfg.Packages, workspacePackageTarget(name), p); err != nil {
+			return err
+		}
 		if err := refuseForeignAdd(dir, edited, workspacePackageTarget(name), p); err != nil {
 			return err
 		}

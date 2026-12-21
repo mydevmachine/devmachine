@@ -17,6 +17,10 @@ To get the latest version, see [Upgrade](upgrade.md).
   login back on at every boot, so the next `sync` was refused. It now does
   that on its first boot only. A VM made by an earlier CLI keeps the old
   behavior: create it again.
+- **`packages add` refuses a package on the wrong kind of target.** A
+  workspace package on a machine, or a machine package on a workspace, was
+  written to the configuration and only `sync` refused it. `packages add`
+  and `workspaces edit --add` now stop first and print the command to use.
 
 ## v0.26.0 — 2026-12-21
 
