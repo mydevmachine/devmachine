@@ -27,6 +27,10 @@ type State struct {
 	Next     int
 	Recovery string
 	Devices  []Trusted
+	// RecoveryUses are the entries after the genesis the recovery key
+	// signed, oldest first: its use is shown wherever trust is, so it cannot
+	// go unnoticed.
+	RecoveryUses []RecoveryUse
 
 	recoveryKey ssh.PublicKey
 }
@@ -141,6 +145,14 @@ func (s *State) Apply(e Entry) error {
 	return nil
 }
 
+// RecoveryUse is one entry the recovery key signed.
+type RecoveryUse struct {
+	Seq    int       `json:"seq"`
+	Time   time.Time `json:"time"`
+	Op     Op        `json:"op"`
+	Device string    `json:"device,omitempty"`
+}
+
 func (s State) next(e Entry) (State, error) {
 	if e.Seq != s.Next || e.Prev != s.Head {
 		return State{}, fmt.Errorf("%w: entry %d follows %s, the head is %d at %s", ErrConflict, e.Seq, short(e.Prev), s.Next-1, short(s.Head))
@@ -163,6 +175,13 @@ func (s State) next(e Entry) (State, error) {
 	}
 	n := s
 	n.Devices = append([]Trusted(nil), s.Devices...)
+	if byRecovery {
+		use := RecoveryUse{Seq: e.Seq, Time: e.Time, Op: e.Op}
+		if e.Device != nil {
+			use.Device = e.Device.Name
+		}
+		n.RecoveryUses = append(append([]RecoveryUse(nil), s.RecoveryUses...), use)
+	}
 	switch e.Op {
 	case OpAdd:
 		if e.Device == nil {

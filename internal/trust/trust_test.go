@@ -6,6 +6,7 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"errors"
+	"reflect"
 	"strings"
 	"testing"
 	"time"
@@ -464,5 +465,69 @@ func TestAnEntryCarriesOnlyTheFieldsItsOperationUses(t *testing.T) {
 		if err := n.state(t).Check(e); err == nil {
 			t.Fatalf("%s with fields it does not use was taken", c.op)
 		}
+	}
+}
+
+func TestEveryRecoveryKeyEntryIsRecordedAndAStoreTellsOfNewOnes(t *testing.T) {
+	alice := key(t)
+	recovery, _, err := NewRecovery()
+	if err != nil {
+		t.Fatal(err)
+	}
+	at := time.Date(2026, 12, 21, 10, 0, 0, 0, time.UTC)
+	g, anchor, err := Genesis(Device{Name: "alice", Role: auth.Principal, Key: PublicLine(alice.PublicKey())}, alice, recovery, at)
+	if err != nil {
+		t.Fatal(err)
+	}
+	store, err := Open(t.TempDir(), anchor)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var told []RecoveryUse
+	store.OnRecovery(func(u RecoveryUse) { told = append(told, u) })
+	if err := store.Append(g); err != nil {
+		t.Fatal(err)
+	}
+	st, _ := store.State()
+	bob := key(t)
+	byAlice, err := st.Write(OpAdd, &Device{Name: "bob", Role: auth.Principal, Key: PublicLine(bob.PublicKey())}, "", alice, at)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := store.Append(byAlice); err != nil {
+		t.Fatal(err)
+	}
+	st, _ = store.State()
+	byRecovery, err := st.Write(OpRemove, &Device{Name: "bob"}, "", recovery, at.Add(time.Minute))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := store.Append(byRecovery); err != nil {
+		t.Fatal(err)
+	}
+	st, _ = store.State()
+	want := []RecoveryUse{{Seq: 2, Time: at.Add(time.Minute), Op: OpRemove, Device: "bob"}}
+	if !reflect.DeepEqual(st.RecoveryUses, want) {
+		t.Fatalf("recorded %+v", st.RecoveryUses)
+	}
+	if !reflect.DeepEqual(told, want) {
+		t.Fatalf("told %+v; the genesis and alice's entry are not the recovery key's own use", told)
+	}
+
+	// Another copy that adopts the log hears of it once.
+	other, err := Open(t.TempDir(), anchor)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var heard []RecoveryUse
+	other.OnRecovery(func(u RecoveryUse) { heard = append(heard, u) })
+	if _, err := other.Adopt(store.Log()); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := other.Adopt(store.Log()); err != nil {
+		t.Fatal(err)
+	}
+	if !reflect.DeepEqual(heard, want) {
+		t.Fatalf("an adopted log told %+v", heard)
 	}
 }

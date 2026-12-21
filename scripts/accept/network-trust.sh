@@ -396,6 +396,10 @@ printf '%s\n' "$ROTATED" | redact >"$SCENARIO_LOG_DIR/rotate.log"
 contains "$ROTATED" "The recovery key is replaced" "the recovery key replaces itself" || true
 NEW_RECOVERY=$(printf '%s\n' "$ROTATED" | grep -Eo 'devmachine-recovery-[A-Za-z0-9_:-]+' | head -1)
 [ -n "$NEW_RECOVERY" ] && [ "$NEW_RECOVERY" != "$RECOVERY" ] || die "the rotation printed no new recovery key"
+LISTED=$("$DM" auth list 2>&1)
+contains "$LISTED" "Signed with the recovery key:" "auth list shows what the recovery key signed" || true
+contains "$LISTED" "rotate-recovery" "auth list shows the recovery key replaced itself" || true
+check "the hub announced the recovery key's use" on_vm "journalctl -u devmachine-hub --no-pager | grep -q 'The recovery key signed entry'"
 if printf '%s\n' "$RECOVERY" | "$DM" auth registry recover --remove spare2 >>"$SCENARIO_LOG_DIR/checks.log" 2>&1; then
   fail "the old recovery key no longer works"
 else
@@ -479,4 +483,4 @@ else
 fi
 on_vm "systemctl stop devmachine-hub2" >/dev/null 2>&1 || true
 
-scenario_done 59 "network-trust"
+scenario_done 62 "network-trust"

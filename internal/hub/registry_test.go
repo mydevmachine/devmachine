@@ -671,3 +671,33 @@ func TestASentinelsFirstBeatIsTakenOnceItLearnsItIsConnected(t *testing.T) {
 		t.Fatal("the stream never told the sentinel it was connected")
 	}
 }
+
+func TestARecoveryKeyUseReachesOnlyAClientThatAsksForIt(t *testing.T) {
+	r := testRegistry(t)
+	read := func(query string) string {
+		srv := httptest.NewServer(http.HandlerFunc(r.ServeEvents))
+		defer srv.Close()
+		ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+		defer cancel()
+		req, _ := http.NewRequestWithContext(ctx, "GET", srv.URL+query, nil)
+		resp, err := http.DefaultClient.Do(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer resp.Body.Close()
+		go func() {
+			time.Sleep(200 * time.Millisecond)
+			r.broker.Publish(Event{Type: EventRecovery, Data: map[string]any{"seq": 4, "op": "remove", "device": "laptop"}})
+			time.Sleep(200 * time.Millisecond)
+			cancel()
+		}()
+		body, _ := io.ReadAll(resp.Body)
+		return string(body)
+	}
+	if plain := read("/events"); strings.Contains(plain, "recovery") {
+		t.Fatalf("a client that did not ask got a recovery event: %s", plain)
+	}
+	if asked := read("/events?recovery=1"); !strings.Contains(asked, "event: recovery") || !strings.Contains(asked, `"device":"laptop"`) {
+		t.Fatalf("no recovery event: %s", asked)
+	}
+}

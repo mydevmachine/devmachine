@@ -431,6 +431,15 @@ func TestTheRecoveryKeyRemovesAStolenPrincipalAndIsReplaced(t *testing.T) {
 	if out, err := w.as("phone", next, "auth", "registry", "recover", "--anchor", anchor); err != nil || !w.health("phone", 0) {
 		t.Fatalf("the new recovery line does not work: %v\n%s", err, out)
 	}
+	listed, err := w.as("operator", "", "auth", "list")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{`Signed with the recovery key:`, `remove\s+laptop`, `rotate-recovery`, `add\s+phone`} {
+		if !regexp.MustCompile(want).MatchString(listed) {
+			t.Fatalf("auth list does not show %q:\n%s", want, listed)
+		}
+	}
 }
 
 func TestRegistryInitCarriesAWorkspaceSentinelsScope(t *testing.T) {

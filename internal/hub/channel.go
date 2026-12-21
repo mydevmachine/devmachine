@@ -95,6 +95,7 @@ func (r *Registry) ServeEvents(w http.ResponseWriter, req *http.Request) {
 	startStream(w, rc)
 	q := req.URL.Query()
 	wantStats, wantPorts, wantGit := q.Get(EventMachineStats) == "1", q.Get("ports") == "1", q.Get(EventGit) == "1"
+	wantRecovery := q.Get(EventRecovery) == "1"
 	for _, s := range r.Snapshot() {
 		if !writeEvent(w, rc, Event{Type: "machine", Data: map[string]any{
 			"name": s.Name, "online": s.Online, "last_seen": s.LastSeen,
@@ -143,7 +144,8 @@ func (r *Registry) ServeEvents(w http.ResponseWriter, req *http.Request) {
 			}
 			// Readings and ports reach only a client that asks for them, so a
 			// client from before them keeps the stream it knows.
-			if (e.Type == EventMachineStats && !wantStats) || (e.Type == EventPort && !wantPorts) || (e.Type == EventGit && !wantGit) {
+			if (e.Type == EventMachineStats && !wantStats) || (e.Type == EventPort && !wantPorts) || (e.Type == EventGit && !wantGit) ||
+				(e.Type == EventRecovery && !wantRecovery) {
 				continue
 			}
 			if !writeEvent(w, rc, e) {

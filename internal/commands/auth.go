@@ -47,7 +47,7 @@ func newAuthListCmd(opts *options) *cobra.Command {
 		Short: "The trusted devices",
 		Args:  cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, args []string) error {
-			f, err := trustedDevices(cmd, opts)
+			f, uses, err := trustedDevicesAndRecovery(cmd, opts)
 			if err != nil {
 				return err
 			}
@@ -60,7 +60,11 @@ func newAuthListCmd(opts *options) *cobra.Command {
 				rows = append(rows, authRow{d.Name, d.Role, fp, d.Added})
 			}
 			if opts.format == formatJSON {
-				return writeJSON(cmd.OutOrStdout(), map[string]any{"devices": rows})
+				out := map[string]any{"devices": rows}
+				if len(uses) > 0 {
+					out["recovery_uses"] = uses
+				}
+				return writeJSON(cmd.OutOrStdout(), out)
 			}
 			if len(rows) == 0 {
 				cmd.Println("No device is trusted yet. `devmachine auth join` adds this one.")
@@ -68,6 +72,12 @@ func newAuthListCmd(opts *options) *cobra.Command {
 			}
 			for _, r := range rows {
 				cmd.Printf("%-24s %-10s %s\n", r.Name, r.Role, r.Fingerprint)
+			}
+			if len(uses) > 0 {
+				cmd.Println("\nSigned with the recovery key:")
+				for _, u := range uses {
+					cmd.Printf("  %s  %-16s %s\n", u.Time.Local().Format("2006-01-02 15:04"), u.Op, u.Device)
+				}
 			}
 			return nil
 		},
@@ -210,27 +220,35 @@ func fingerprintOf(line string) string {
 // trustedDevices is the registry's devices when this device pinned an
 // anchor, auth.yml's otherwise.
 func trustedDevices(cmd *cobra.Command, opts *options) (auth.File, error) {
+	f, _, err := trustedDevicesAndRecovery(cmd, opts)
+	return f, err
+}
+
+// trustedDevicesAndRecovery is trustedDevices with, under the registry, the
+// entries the recovery key signed.
+func trustedDevicesAndRecovery(cmd *cobra.Command, opts *options) (auth.File, []trust.RecoveryUse, error) {
 	r, err := openRegistry(opts, cmd.ErrOrStderr())
 	if err != nil {
-		return auth.File{}, err
+		return auth.File{}, nil, err
 	}
 	if r != nil {
 		r.refresh(cmd.Context())
 		st, err := r.store.State()
 		if err != nil {
-			return auth.File{}, err
+			return auth.File{}, nil, err
 		}
 		f := st.AuthFile()
 		for i, d := range st.Devices {
 			f.Devices[i].Added = entryTime(r.store.Log(), d.Since)
 		}
-		return f, nil
+		return f, st.RecoveryUses, nil
 	}
 	dir, _, err := config.Dir(opts.configDir)
 	if err != nil {
-		return auth.File{}, err
+		return auth.File{}, nil, err
 	}
-	return auth.Read(dir)
+	f, err := auth.Read(dir)
+	return f, nil, err
 }
 
 func entryTime(log []trust.Entry, seq int) time.Time {

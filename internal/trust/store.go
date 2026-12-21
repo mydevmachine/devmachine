@@ -32,6 +32,9 @@ type Store struct {
 	state   State
 	orphans []Entry
 	pin     Head
+	// recovered, when set, hears each recovery-key entry this store takes
+	// that it did not hold before.
+	recovered func(RecoveryUse)
 }
 
 // Pin makes the store take only a log that holds h: a branch that forked
@@ -105,6 +108,31 @@ func (s *Store) State() (State, error) {
 	return s.state, nil
 }
 
+// OnRecovery calls f with each entry signed by the recovery key that the
+// store takes from now on, as an append or in an adopted log. It is called
+// with the store locked: f must not call back into the store.
+func (s *Store) OnRecovery(f func(RecoveryUse)) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.recovered = f
+}
+
+// tell calls recovered for the uses in after that before does not hold.
+func (s *Store) tell(before, after []RecoveryUse) {
+	if s.recovered == nil {
+		return
+	}
+	seen := map[RecoveryUse]bool{}
+	for _, u := range before {
+		seen[u] = true
+	}
+	for _, u := range after {
+		if !seen[u] {
+			s.recovered(u)
+		}
+	}
+}
+
 // Orphans are the entries a merge dropped, for their writers to sign again.
 func (s *Store) Orphans() []Entry {
 	s.mu.Lock()
@@ -135,6 +163,7 @@ func (s *Store) Append(e Entry) error {
 	if err := s.write(log); err != nil {
 		return err
 	}
+	s.tell(s.state.RecoveryUses, next.RecoveryUses)
 	s.log, s.state = log, next
 	return nil
 }
@@ -158,6 +187,7 @@ func (s *Store) Adopt(theirs []Entry) (bool, error) {
 		if err := s.write(theirs); err != nil {
 			return false, err
 		}
+		s.tell(s.state.RecoveryUses, state.RecoveryUses)
 		s.log, s.state = append([]Entry(nil), theirs...), state
 		return true, nil
 	}
@@ -186,6 +216,7 @@ func (s *Store) Adopt(theirs []Entry) (bool, error) {
 	if err := s.write(merged); err != nil {
 		return false, err
 	}
+	s.tell(s.state.RecoveryUses, state.RecoveryUses)
 	s.log, s.state = append([]Entry(nil), merged...), state
 	s.orphans = keepOrphans(s.log, s.orphans, orphans)
 	return true, nil
