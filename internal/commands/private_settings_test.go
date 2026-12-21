@@ -1,6 +1,7 @@
 package commands
 
 import (
+	"context"
 	"os"
 	"path/filepath"
 	"strings"
@@ -144,5 +145,19 @@ func TestDoctorNamesAPrivateSettingLeftInConfigYml(t *testing.T) {
 	a.must(t, "config", "split", "--yes")
 	if _, ok := privateSettingsCheck(opts, a.dir); ok {
 		t.Fatal("still warned after the split moved it")
+	}
+}
+
+func TestAReleasePinnedAMomentAgoIsFetchedToTellWhetherASettingIsPrivate(t *testing.T) {
+	dir, release := t.TempDir(), t.TempDir()
+	gatePackage(t, release)
+	fetched := false
+	t.Cleanup(swap(&openStore, func(_ context.Context, _, _ string) (*packages.Store, error) {
+		fetched = true
+		return packages.OpenCached(release, ""), nil
+	}))
+	keys, unknown := privateSettingKeysOrUnknown(context.Background(), dir, "v99", map[string]any{"gate.from": "100.64.0.9"})
+	if !fetched || len(unknown) != 0 || len(keys) != 1 || keys[0] != "gate.from" {
+		t.Fatalf("fetched %v, keys %v, unknown %v", fetched, keys, unknown)
 	}
 }

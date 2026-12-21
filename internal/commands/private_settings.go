@@ -19,14 +19,26 @@ var errHubTooOldForSettings = errors.New("is too old to hold package settings in
 // whose package says they are private: an address or a login typed into a
 // setting. It reads the packages already on this computer.
 func privateSettingKeys(dir, release string, all ...map[string]any) []string {
-	keys, _ := privateSettingKeysOrUnknown(dir, release, all...)
+	keys, _ := keysIn(packages.OpenCached(dir, release), all...)
 	return keys
 }
 
 // privateSettingKeysOrUnknown is privateSettingKeys, and the packages it
 // could not read, whose settings it cannot tell about.
-func privateSettingKeysOrUnknown(dir, release string, all ...map[string]any) (keys, unknown []string) {
-	store := packages.OpenCached(dir, release)
+// A release pinned a moment ago is not on this computer yet: it is fetched
+// then, rather than the edit refused.
+func privateSettingKeysOrUnknown(ctx context.Context, dir, release string, all ...map[string]any) (keys, unknown []string) {
+	keys, unknown = keysIn(packages.OpenCached(dir, release), all...)
+	if len(unknown) == 0 {
+		return keys, nil
+	}
+	if store, err := openStore(ctx, dir, release); err == nil {
+		return keysIn(store, all...)
+	}
+	return keys, unknown
+}
+
+func keysIn(store *packages.Store, all ...map[string]any) (keys, unknown []string) {
 	for _, settings := range all {
 		for key := range settings {
 			pkg, name, ok := strings.Cut(key, ".")
@@ -79,7 +91,7 @@ func keepSettingsPrivate(ctx context.Context, dir, release string, settings map[
 	if !config.IsSplit(dir) || len(settings) == 0 {
 		return nil
 	}
-	found, unknown := privateSettingKeysOrUnknown(dir, release, settings)
+	found, unknown := privateSettingKeysOrUnknown(ctx, dir, release, settings)
 	if len(unknown) > 0 {
 		// Without the package, a private setting would go to config.yml
 		// and the repository unnoticed.

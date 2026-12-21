@@ -8,6 +8,15 @@ page](https://github.com/mydevmachine/devmachine/releases).
 
 To get the latest version, see [Upgrade](upgrade.md).
 
+## v0.28.1 — 2026-12-21
+
+### Fixed
+
+- **Editing settings right after `packages pin` works.** In a split
+  configuration, `machines edit` and `workspaces edit` refused with "cannot
+  tell whether the settings of … are private" until the new release was
+  downloaded by something else. They now download it themselves.
+
 ## App v0.20.0 — 2026-12-21
 
 ### Added
