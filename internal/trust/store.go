@@ -9,6 +9,7 @@ import (
 	"os"
 	"path/filepath"
 	"sync"
+	"time"
 
 	"github.com/mydevmachine/devmachine/internal/auth"
 )
@@ -45,6 +46,7 @@ func (s *Store) Pin(h Head) {
 // Open reads the log in dir, if any, and verifies it from anchor.
 func Open(dir, anchor string) (*Store, error) {
 	s := &Store{path: filepath.Join(dir, LogFileName), anchor: anchor}
+	sweepTemporary(s.path, time.Now())
 	body, err := os.ReadFile(s.path)
 	if errors.Is(err, os.ErrNotExist) {
 		return s, nil
@@ -290,9 +292,22 @@ func writeSynced(path string, body []byte) error {
 	if err := os.Rename(tmp, path); err != nil {
 		return err
 	}
-	if d, err := os.Open(dir); err == nil {
-		_ = d.Sync()
-		d.Close()
+	d, err := os.Open(dir)
+	if err != nil {
+		return err
 	}
-	return nil
+	defer d.Close()
+	return d.Sync()
+}
+
+// sweepTemporary removes what writeSynced left of path when a crash stopped
+// it before the rename. A file younger than a minute may be another
+// process's write in progress, so it stays.
+func sweepTemporary(path string, now time.Time) {
+	left, _ := filepath.Glob(filepath.Join(filepath.Dir(path), "."+filepath.Base(path)+".*"))
+	for _, f := range left {
+		if info, err := os.Stat(f); err == nil && now.Sub(info.ModTime()) > time.Minute {
+			_ = os.Remove(f)
+		}
+	}
 }
