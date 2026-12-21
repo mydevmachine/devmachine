@@ -138,22 +138,46 @@ func verifies(store *trust.Store) func() bool {
 
 // syncRegistry keeps the sentinel's copy current from every hub it answers:
 // each hub's log is verified from the anchor and merged as hubs merge them.
+//
+// Until its copy verifies, it asks again sooner, from registryRetry doubling
+// up to a minute: right after a deploy the copy lacks the pinned head, and
+// with the cut-over past, the sentinel refuses every change until it has it.
+// A hub's error is logged when it changes, not on every pass.
 func syncRegistry(ctx context.Context, store *trust.Store, hubs []hubTarget, signer ssh.Signer, log io.Writer) {
-	tick := time.NewTicker(time.Minute)
-	defer tick.Stop()
+	last := map[string]string{}
+	wait := registryRetry
 	for {
 		for _, h := range hubs {
-			if err := adoptFrom(ctx, store, h.URL, signer); err != nil && ctx.Err() == nil {
+			err := adoptFrom(ctx, store, h.URL, signer)
+			if ctx.Err() != nil {
+				return
+			}
+			msg := ""
+			if err != nil {
+				msg = err.Error()
+			}
+			if msg != "" && msg != last[h.URL] {
 				fmt.Fprintf(log, "reading the trust registry from %s: %v\n", h.URL, err)
 			}
+			last[h.URL] = msg
+		}
+		if _, err := store.State(); err != nil {
+			wait = min(wait*2, time.Minute)
+		} else {
+			wait = time.Minute
 		}
 		select {
 		case <-ctx.Done():
 			return
-		case <-tick.C:
+		case <-time.After(wait):
 		}
 	}
 }
+
+// registryRetry is half how soon a sentinel whose copy does not verify yet
+// first asks its hubs for the registry again; each miss doubles the wait, up
+// to a minute.
+var registryRetry = time.Second
 
 func adoptFrom(ctx context.Context, store *trust.Store, address string, signer ssh.Signer) error {
 	a, err := fetchLog(ctx, address, signer)

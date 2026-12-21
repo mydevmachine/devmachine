@@ -76,7 +76,9 @@ read into a write.
 the sentinel the anchor and the list of workspace accounts on its machine.
 The sentinel reads the log from its hub (`GET /v1/trust`, signed with its own
 key, which the registry trusts as a sentinel), verifies it from the anchor,
-and keeps it in its state directory. It refreshes every minute and when it
+and keeps it in its state directory. It refreshes every minute, sooner while
+its copy does not verify yet (two seconds, doubling up to the minute: right
+after a deploy it lacks the head the deploy pinned), and when it
 meets a key it does not know. Like a device, it never adopts a log that
 drops history it already verified.
 

@@ -14,6 +14,7 @@ import (
 	"os/user"
 	"path/filepath"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -402,5 +403,50 @@ func TestASentinelIsNotInstalledForAPublicAddressOverPlainHTTP(t *testing.T) {
 	}
 	if _, err := pairHubs([]string{"http://203.0.113.7:7533"}, []string{key}); err != nil {
 		t.Fatalf("a sentinel already running for one would stop: %v", err)
+	}
+}
+
+func TestTheCutOverNoteSaysWhetherTheHubsCommandsStillRun(t *testing.T) {
+	at := time.Date(2026, 12, 21, 0, 0, 0, 0, time.UTC)
+	if got := cutOverNote("2026-01-01T00:00:00Z", at); got != "the hub's own commands stopped running at 2026-01-01T00:00:00Z" {
+		t.Fatalf("past: %q", got)
+	}
+	if got := cutOverNote("2027-01-01T00:00:00Z", at); got != "the hub's own commands run until 2027-01-01T00:00:00Z" {
+		t.Fatalf("future: %q", got)
+	}
+}
+
+func TestASentinelWhoseCopyDoesNotVerifyAsksAgainSoon(t *testing.T) {
+	alice := newSigner(t)
+	_, recovery, _ := ed25519.GenerateKey(rand.Reader)
+	recoverySigner, _ := ssh.NewSignerFromKey(recovery)
+	_, anchor, err := trust.Genesis(trust.Device{Name: "alice", Role: auth.Principal, Key: trust.PublicLine(alice.PublicKey())},
+		alice, recoverySigner, time.Now())
+	if err != nil {
+		t.Fatal(err)
+	}
+	store, err := trust.Open(t.TempDir(), anchor)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var calls atomic.Int32
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		calls.Add(1)
+		http.Error(w, "not yet", http.StatusUnauthorized)
+	}))
+	defer srv.Close()
+	old := registryRetry
+	registryRetry = 10 * time.Millisecond
+	defer func() { registryRetry = old }()
+	ctx, cancel := context.WithTimeout(context.Background(), 300*time.Millisecond)
+	defer cancel()
+	var log bytes.Buffer
+	syncRegistry(ctx, store, []hubTarget{{URL: srv.URL}}, newSigner(t), &log)
+	if n := strings.Count(log.String(), "reading the trust registry"); n != 1 {
+		t.Fatalf("the same error was logged %d times; want once:\n%s", n, log.String())
+	}
+	// 10ms doubling: asks at 0, 20, 60, 140 and 300ms at most.
+	if n := calls.Load(); n < 3 || n > 6 {
+		t.Fatalf("an unverified copy asked %d times in 300ms; want it to ask again soon, backing off", n)
 	}
 }
