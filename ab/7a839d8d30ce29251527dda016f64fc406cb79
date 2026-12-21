@@ -1,0 +1,27 @@
+docs/changelog.md
+  s_a03a01f733f843::t_c02172cb0e3a1b 21-30
+internal/commands/package_scope_test.go
+  s_a03a01f733f843::t_65d20feb04fbae 59-64
+internal/commands/packages_config.go
+  s_a03a01f733f843::t_92e1610c4c27a4 197,204-211
+internal/repo/repo.go
+  s_a03a01f733f843::t_67c3a75c98dbaa 110,118-128
+internal/repo/repo_test.go
+  s_a03a01f733f843::t_46236151c341cb 103-112
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "ab7a839d8d30ce29251527dda016f64fc406cb79",
+  "prompts": {},
+  "sessions": {
+    "s_a03a01f733f843": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "21f065e4-fac2-461b-b284-ee518236ec8d",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Djalma Araujo <djalma@nossomos.cc>"
+    }
+  }
+}
