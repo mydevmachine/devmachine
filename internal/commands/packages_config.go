@@ -194,14 +194,21 @@ func editPackage(cmd *cobra.Command, opts *options, name, workspace string, add,
 	}
 	repo.AutoCommit(cmd.Context(), dir, "chore(config): "+packageCommitVerb(add)+" package "+name)
 	return reportEdit(cmd, opts, name, target, true,
-		fmt.Sprintf("%sed %s %s %s", verbFor(add), name, preposition(add), target.label()))
+		fmt.Sprintf("%s %s %s %s", pastFor(add), name, preposition(add), target.label()))
 }
 
 func verbFor(add bool) string {
 	if add {
 		return "add"
 	}
-	return "remov"
+	return "remove"
+}
+
+func pastFor(add bool) string {
+	if add {
+		return "added"
+	}
+	return "removed"
 }
 
 // packageCommitVerb is what AutoCommit's message says happened, matching how

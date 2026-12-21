@@ -100,11 +100,16 @@ func TestCommitLeavesSigningToTheOperatorAndStaysOnOneLine(t *testing.T) {
 func TestCommitSaysNothingWhenThereIsNothingToCommit(t *testing.T) {
 	// `git commit` with an empty index exits 1. That is not a failure here —
 	// `sync` writing the same config.yml twice is the normal case.
-	git := fakeGit(t, nil)
-	git.errs["commit"] = errors.New("exit status 1: nothing to commit, working tree clean")
-
-	if err := Commit(context.Background(), git.dir, "chore(config): add machine"); err != nil {
-		t.Fatalf("an empty commit failed the caller: %v", err)
+	for _, said := range []string{
+		"exit status 1: nothing to commit, working tree clean",
+		"exit status 1: no changes added to commit (use \"git add\" and/or \"git commit -a\")",
+		"exit status 1: nothing added to commit but untracked files present (use \"git add\" to track)",
+	} {
+		git := fakeGit(t, nil)
+		git.errs["commit"] = errors.New(said)
+		if err := Commit(context.Background(), git.dir, "chore(config): add machine"); err != nil {
+			t.Fatalf("an empty commit failed the caller: %v", err)
+		}
 	}
 }
 

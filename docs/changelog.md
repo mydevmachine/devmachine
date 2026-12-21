@@ -18,6 +18,16 @@ To get the latest version, see [Upgrade](upgrade.md).
 - **The app is open source under the MIT license**, like the CLI and the
   packages. The licenses of the parts other people wrote are inside the app.
 
+## Unreleased
+
+### Fixed
+
+- **`packages rm --check` says "would remove"**, not "would remov".
+- **No false warning after a change that commits nothing.** When the
+  configuration folder held an untracked or unstaged file, a command that
+  changed nothing in the repository printed "the configuration was not
+  committed".
+
 ## v0.27.1 — 2026-12-21
 
 ### Fixed
