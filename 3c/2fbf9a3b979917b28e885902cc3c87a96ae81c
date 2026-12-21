@@ -1,0 +1,32 @@
+internal/commands/auth.go
+  h_0e71f0b33c1b87 101-107
+internal/commands/delegate.go
+  h_0e71f0b33c1b87 137-146,149,363-364,367-369,400-401,403-417,669-690
+internal/commands/pair.go
+  h_0e71f0b33c1b87 521-527
+internal/commands/private_layer.go
+  h_0e71f0b33c1b87 25,274,297,301,366-371,373-374,452-461,464-477,559,563
+internal/commands/private_layer_test.go
+  h_0e71f0b33c1b87 589-634
+internal/delegate/delegate.go
+  h_0e71f0b33c1b87 180-200
+internal/delegate/delegate_test.go
+  h_0e71f0b33c1b87 66-86
+internal/serve/delegate.go
+  h_0e71f0b33c1b87 53-55,110,119
+internal/serve/delegate_test.go
+  h_0e71f0b33c1b87 194-211
+internal/serve/serve.go
+  h_0e71f0b33c1b87 14,306-313
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "3c2fbf9a3b979917b28e885902cc3c87a96ae81c",
+  "prompts": {},
+  "humans": {
+    "h_0e71f0b33c1b87": {
+      "author": "Djalma Araujo <djalma@nossomos.cc>"
+    }
+  }
+}
