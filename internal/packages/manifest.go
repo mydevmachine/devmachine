@@ -65,6 +65,9 @@ type Variable struct {
 	Default any    `yaml:"default"`
 	Type    string `yaml:"type"`
 	Items   *Items `yaml:"items"`
+	// Private says the value is an address, a login or a name in the
+	// operator's network: a split configuration keeps it out of config.yml.
+	Private bool `yaml:"private"`
 }
 
 // Items describes each entry of a list variable whose entries are mappings.

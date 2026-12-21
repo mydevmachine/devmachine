@@ -246,11 +246,13 @@ func newConfigSplitCmd(opts *options) *cobra.Command {
 			if err != nil {
 				return err
 			}
-			if config.IsSplit(dir) {
-				return errors.New("the configuration is already split")
-			}
-			if _, err := loadConfig(opts); err != nil {
+			cfg, err := loadConfig(opts)
+			if err != nil {
 				return err
+			}
+			settings := privateSettingKeys(dir, cfg.Packages, everySetting(cfg)...)
+			if config.IsSplit(dir) {
+				return splitSettings(cmd, opts, dir, settings, yes)
 			}
 			hubs, err := readHubs(dir)
 			if err != nil {
@@ -264,7 +266,7 @@ func newConfigSplitCmd(opts *options) *cobra.Command {
 			if err != nil {
 				return err
 			}
-			if len(moving) == 0 {
+			if len(moving) == 0 && len(settings) == 0 {
 				cmd.Println("config.yml holds no private field: nothing to move.")
 				return nil
 			}
@@ -272,6 +274,7 @@ func newConfigSplitCmd(opts *options) *cobra.Command {
 			for _, f := range moving {
 				cmd.Printf("  %s\n", f)
 			}
+			printSettingsPlan(cmd, settings)
 			if !yes {
 				if len(hubs.Hubs) > 0 {
 					cmd.Println("\nThe hubs would hold them, signed by this device.")
@@ -283,11 +286,16 @@ func newConfigSplitCmd(opts *options) *cobra.Command {
 				if err := hubsHoldPrivate(cmd.Context(), hubs.Hubs); err != nil {
 					return err
 				}
+				if len(settings) > 0 {
+					if err := hubsHoldPrivateSettings(cmd.Context(), dir); err != nil {
+						return err
+					}
+				}
 				if _, _, err := principalSigner(dir); err != nil {
 					return err
 				}
 			}
-			if err := config.Split(dir); err != nil {
+			if err := config.Split(dir, settings...); err != nil {
 				return err
 			}
 			if _, err := loadConfig(opts); err != nil {
@@ -319,6 +327,70 @@ func newConfigSplitCmd(opts *options) *cobra.Command {
 	}
 	c.Flags().BoolVar(&yes, "yes", false, "move the fields, not only show them")
 	return c
+}
+
+// printSettingsPlan names the package settings a split moves.
+func printSettingsPlan(cmd *cobra.Command, settings []string) {
+	if len(settings) == 0 {
+		return
+	}
+	cmd.Println("And the package settings their packages call private, on every machine and workspace:")
+	for _, k := range settings {
+		cmd.Printf("  %s\n", k)
+	}
+}
+
+// splitSettings moves into the private layer of a split configuration the
+// package settings it does not hold yet, such as those of a package that
+// learned to call a setting private after the split.
+func splitSettings(cmd *cobra.Command, opts *options, dir string, settings []string, yes bool) error {
+	moving, err := newPrivateSettings(dir, settings)
+	if err != nil {
+		return err
+	}
+	if len(moving) == 0 {
+		return errors.New("the configuration is already split")
+	}
+	cmd.Printf("The configuration is split. To %s:\n", config.PrivateFileName)
+	printSettingsPlan(cmd, moving)
+	hubs, err := readHubs(dir)
+	if err != nil {
+		return err
+	}
+	if !yes {
+		cmd.Println("\nNothing moved. Run again with --yes to move them.")
+		return nil
+	}
+	if len(hubs.Hubs) > 0 {
+		if err := hubsHoldPrivateSettings(cmd.Context(), dir); err != nil {
+			return err
+		}
+		if _, _, err := principalSigner(dir); err != nil {
+			return err
+		}
+	}
+	if err := config.AddPrivateSettings(dir, moving...); err != nil {
+		return err
+	}
+	if _, err := loadConfig(opts); err != nil {
+		return fmt.Errorf("the configuration does not load after moving the settings: %w", err)
+	}
+	if len(hubs.Hubs) > 0 {
+		// The hubs hold the settings before config.yml loses them in git.
+		if err := splitToEveryHub(cmd, dir, hubs.Hubs); err != nil {
+			return fmt.Errorf("%w\nconfig.yml was not committed: run `devmachine config sync`, then this again", err)
+		}
+	}
+	repo.AutoCommit(cmd.Context(), dir, "chore(config): move private package settings into "+config.PrivateFileName)
+	if len(hubs.Hubs) > 0 {
+		cmd.Println("\nMoved. Run `devmachine hub sync` to push the repository.")
+	} else {
+		cmd.Printf("\nMoved. %s stays on this computer and out of git; back it up.\n", config.PrivateFileName)
+	}
+	if repo.IsRepo(dir) {
+		cmd.Println("What was committed before is still in the repository's history.")
+	}
+	return nil
 }
 
 func newConfigJoinCmd(opts *options) *cobra.Command {

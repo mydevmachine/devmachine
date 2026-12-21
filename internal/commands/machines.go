@@ -329,6 +329,9 @@ func runMachineEdit(cmd *cobra.Command, opts *options, name string, e machineEdi
 	}
 
 	if settingsChanged {
+		if err := keepSettingsPrivate(cmd.Context(), dir, cfg.Packages, settings); err != nil {
+			return err
+		}
 		if err := config.SetMachineSettings(dir, name, settings); err != nil {
 			return err
 		}

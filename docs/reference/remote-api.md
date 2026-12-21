@@ -450,6 +450,9 @@ hub's to read: a token never does.
   held, and answers `201` with its `version`. A version not made from the one
   held gets `409`, and the caller reads it again and joins the two.
 
+A hub that also lists `private.settings` reads a private layer that holds
+package settings (`private.yml` format 2).
+
 ## Delegates
 
 On a hub that lists `delegates` on `/v1/health`, a

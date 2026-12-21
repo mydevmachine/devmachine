@@ -175,5 +175,10 @@ func privateInConfig(dir string, staged []string) ([]string, error) {
 	if err != nil {
 		return nil, err
 	}
-	return config.PrivateFields(body)
+	fields, err := config.PrivateFields(body)
+	if err != nil {
+		return nil, err
+	}
+	settings, err := config.LeakedSettings(dir, body)
+	return append(fields, settings...), err
 }

@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 	"reflect"
 	"slices"
+	"strconv"
 	"strings"
 
 	"gopkg.in/yaml.v3"
@@ -32,6 +33,16 @@ var (
 	privateMachine   = []string{"hosts", "user", "port", "key", "agent_key", "self", "password_login_keep"}
 	privateWorkspace = []string{"machine", "user", "routes"}
 )
+
+// PrivateSettingsKey lists, in private.yml, the package settings the private
+// layer holds: those whose package says they are private (an address, a
+// login), each written as <package>.<name>. It only grows.
+const PrivateSettingsKey = "private_settings"
+
+// privateSettingsFormat is private.yml's format once it holds package
+// settings. A CLI that reads format 1 stops at it and asks to be updated,
+// instead of reading a configuration with those settings missing.
+const privateSettingsFormat = 2
 
 // ErrNoPrivateLayer means config.yml is split and its private layer is not
 // on this computer.
@@ -77,10 +88,53 @@ func readDocument(dir string) (*yaml.Node, error) {
 	if err != nil {
 		return nil, err
 	}
+	if leaked := settingsIn(root, settingsList(private)); len(leaked) > 0 {
+		return nil, fmt.Errorf("%s sets %s, which the split configuration keeps in %s: move %s there",
+			FileName, strings.Join(leaked, ", "), PrivateFileName, plural(len(leaked), "it", "them"))
+	}
 	if err := merge(root, private); err != nil {
 		return nil, err
 	}
 	return &document, nil
+}
+
+// settingsList is the package settings a private layer holds.
+func settingsList(private *yaml.Node) []string {
+	list := field(private, PrivateSettingsKey)
+	if list == nil || list.Kind != yaml.SequenceNode {
+		return nil
+	}
+	var out []string
+	for _, item := range list.Content {
+		if item.Kind == yaml.ScalarNode && item.Value != "" {
+			out = append(out, item.Value)
+		}
+	}
+	return out
+}
+
+// settingsIn lists, as section.name.setting, the settings of keys that the
+// entries of root set.
+func settingsIn(root *yaml.Node, keys []string) []string {
+	if len(keys) == 0 {
+		return nil
+	}
+	var out []string
+	for _, section := range []string{"machines", "workspaces"} {
+		entries := field(root, section)
+		if entries == nil || entries.Kind != yaml.SequenceNode {
+			continue
+		}
+		for _, entry := range entries.Content {
+			settings := field(entry, "settings")
+			for _, key := range keys {
+				if field(settings, key) != nil {
+					out = append(out, section+"."+scalar(field(entry, "name"))+".settings."+key)
+				}
+			}
+		}
+	}
+	return out
 }
 
 func readPrivate(dir string) (*yaml.Node, error) {
@@ -100,7 +154,7 @@ func readPrivate(dir string) (*yaml.Node, error) {
 	if root.Kind != yaml.MappingNode {
 		return nil, fmt.Errorf("%s is not a configuration", path)
 	}
-	if f := scalar(field(root, "format")); f != "" && f != "1" {
+	if f := scalar(field(root, "format")); f != "" && f != "1" && f != strconv.Itoa(privateSettingsFormat) {
 		return nil, fmt.Errorf("%s has format %s, newer than this CLI reads: update the CLI", path, f)
 	}
 	return root, nil
@@ -117,7 +171,14 @@ func writeDocument(dir string, document *yaml.Node, mode os.FileMode) error {
 	if err != nil {
 		return err
 	}
-	shared, private := partition(document.Content[0])
+	return writeSplit(dir, document, mode, old, settingsList(old))
+}
+
+// writeSplit writes a whole document as config.yml and private.yml, with the
+// package settings of keys in the private one.
+func writeSplit(dir string, document *yaml.Node, mode os.FileMode, old *yaml.Node, keys []string) error {
+	path := filepath.Join(dir, FileName)
+	shared, private := partition(document.Content[0], keys)
 	addGuard(shared)
 	privatePath := filepath.Join(dir, PrivateFileName)
 	// Every entry the old private layer had stays in it until config.yml no
@@ -195,7 +256,35 @@ func mergeEntries(root, private *yaml.Node, section string, keys []string) error
 		for _, key := range keys {
 			moveField(p, entry, key)
 		}
+		if err := mergeSettings(p, entry, section, name); err != nil {
+			return err
+		}
 	}
+	return nil
+}
+
+// mergeSettings puts the package settings a private entry holds back in the
+// entry's settings. A setting both files hold is refused rather than one of
+// them winning in silence.
+func mergeSettings(p, entry *yaml.Node, section, name string) error {
+	theirs := field(p, "settings")
+	if theirs == nil || theirs.Kind != yaml.MappingNode || len(theirs.Content) == 0 {
+		return nil
+	}
+	ours := field(entry, "settings")
+	if ours == nil || ours.Kind != yaml.MappingNode {
+		ours = &yaml.Node{Kind: yaml.MappingNode, Tag: "!!map"}
+		setField(entry, "settings", ours)
+	}
+	for i := 0; i+1 < len(theirs.Content); i += 2 {
+		key := theirs.Content[i].Value
+		if field(ours, key) != nil {
+			return fmt.Errorf("%s and %s both set %s on %s %q: keep it in %s only",
+				FileName, PrivateFileName, key, strings.TrimSuffix(section, "s"), name, PrivateFileName)
+		}
+		ours.Content = append(ours.Content, theirs.Content[i], theirs.Content[i+1])
+	}
+	setField(p, "settings", nil)
 	return nil
 }
 
@@ -217,7 +306,7 @@ func moveField(from, to *yaml.Node, key string) {
 // partition takes a whole configuration apart: the shareable document keeps
 // the person's own layout, and the private one gets every private field, by
 // name. An entry the shareable side no longer has is not kept.
-func partition(root *yaml.Node) (shared, private *yaml.Node) {
+func partition(root *yaml.Node, keys []string) (shared, private *yaml.Node) {
 	shared = root
 	private = &yaml.Node{Kind: yaml.MappingNode, Tag: "!!map"}
 	setField(private, "format", intNode(1))
@@ -233,12 +322,22 @@ func partition(root *yaml.Node) (shared, private *yaml.Node) {
 	if top != "" && len(shared.Content) > 0 {
 		shared.Content[0].HeadComment = joinComments(top, shared.Content[0].HeadComment)
 	}
-	partitionEntries(shared, private, "machines", privateMachine)
-	partitionEntries(shared, private, "workspaces", privateWorkspace)
+	partitionEntries(shared, private, "machines", privateMachine, keys)
+	partitionEntries(shared, private, "workspaces", privateWorkspace, keys)
+	if len(keys) > 0 {
+		keys = slices.Clone(keys)
+		slices.Sort(keys)
+		setField(private, "format", intNode(privateSettingsFormat))
+		list := &yaml.Node{Kind: yaml.SequenceNode, Tag: "!!seq"}
+		for _, k := range slices.Compact(keys) {
+			list.Content = append(list.Content, &yaml.Node{Kind: yaml.ScalarNode, Tag: "!!str", Value: k})
+		}
+		setField(private, PrivateSettingsKey, list)
+	}
 	return shared, private
 }
 
-func partitionEntries(shared, private *yaml.Node, section string, keys []string) {
+func partitionEntries(shared, private *yaml.Node, section string, keys, settings []string) {
 	entries := field(shared, section)
 	if entries == nil || entries.Kind != yaml.SequenceNode {
 		return
@@ -249,6 +348,7 @@ func partitionEntries(shared, private *yaml.Node, section string, keys []string)
 		for _, key := range keys {
 			moveField(entry, p, key)
 		}
+		moveSettings(entry, p, settings)
 		if len(p.Content) > 0 {
 			p.Content = append([]*yaml.Node{
 				{Kind: yaml.ScalarNode, Tag: "!!str", Value: "name"},
@@ -259,6 +359,26 @@ func partitionEntries(shared, private *yaml.Node, section string, keys []string)
 	}
 	if len(out.Content) > 0 {
 		setField(private, section, out)
+	}
+}
+
+// moveSettings moves the package settings of keys from an entry to its
+// private side, and drops the entry's settings when nothing is left there.
+func moveSettings(entry, p *yaml.Node, keys []string) {
+	settings := field(entry, "settings")
+	if settings == nil || settings.Kind != yaml.MappingNode {
+		return
+	}
+	moved := &yaml.Node{Kind: yaml.MappingNode, Tag: "!!map"}
+	for _, key := range keys {
+		moveField(settings, moved, key)
+	}
+	if len(moved.Content) == 0 {
+		return
+	}
+	setField(p, "settings", moved)
+	if len(settings.Content) == 0 {
+		setField(entry, "settings", nil)
 	}
 }
 
@@ -340,7 +460,7 @@ func PrivateFields(body []byte) ([]string, error) {
 
 // Split moves the private layer out of config.yml into private.yml. Joined
 // does the reverse. Both keep everything the person wrote.
-func Split(dir string) error {
+func Split(dir string, settings ...string) error {
 	return locked(dir, func() error {
 		if IsSplit(dir) {
 			return errors.New("the configuration is already split")
@@ -357,7 +477,7 @@ func Split(dir string) error {
 		if err := ignorePrivate(dir); err != nil {
 			return err
 		}
-		shared, private := partition(document.Content[0])
+		shared, private := partition(document.Content[0], settings)
 		addGuard(shared)
 		privatePath := filepath.Join(dir, PrivateFileName)
 		if err := writeYAML(privatePath, privateDocument(private), 0o600); err != nil {
@@ -370,6 +490,54 @@ func Split(dir string) error {
 		}
 		return nil
 	})
+}
+
+// AddPrivateSettings moves the package settings of keys into the private
+// layer of a split configuration, and keeps them there from then on.
+func AddPrivateSettings(dir string, keys ...string) error {
+	return locked(dir, func() error {
+		if !IsSplit(dir) {
+			return errors.New("the configuration is not split")
+		}
+		document, err := readDocument(dir)
+		if err != nil {
+			return err
+		}
+		old, err := readPrivate(dir)
+		if err != nil {
+			return err
+		}
+		return writeSplit(dir, document, modeOf(filepath.Join(dir, FileName)), old, append(settingsList(old), keys...))
+	})
+}
+
+// PrivateSettings is the package settings the private layer here holds.
+func PrivateSettings(dir string) ([]string, error) {
+	if !IsSplit(dir) {
+		return nil, nil
+	}
+	private, err := readPrivate(dir)
+	if err != nil {
+		return nil, err
+	}
+	return settingsList(private), nil
+}
+
+// LeakedSettings lists the settings a config.yml body sets that the private
+// layer here keeps: what a split configuration must never commit.
+func LeakedSettings(dir string, body []byte) ([]string, error) {
+	keys, err := PrivateSettings(dir)
+	if err != nil || len(keys) == 0 {
+		return nil, err
+	}
+	var document yaml.Node
+	if err := yaml.Unmarshal(body, &document); err != nil {
+		return nil, err
+	}
+	if len(document.Content) == 0 {
+		return nil, nil
+	}
+	return settingsIn(document.Content[0], keys), nil
 }
 
 // ignorePrivate makes sure git never picks private.yml up, in a repository
@@ -450,11 +618,11 @@ func samePrivate(dir string) (bool, error) {
 	if err := yaml.Unmarshal(body, &document); err != nil {
 		return false, err
 	}
-	_, theirs := partition(document.Content[0])
 	ours, err := readPrivate(dir)
 	if err != nil {
 		return false, err
 	}
+	_, theirs := partition(document.Content[0], settingsList(ours))
 	var a, b any
 	if err := theirs.Decode(&a); err != nil {
 		return false, err
@@ -480,7 +648,15 @@ func joinedAlready(dir string) (bool, error) {
 		return false, nil
 	}
 	fields, err := PrivateFields(body)
-	return len(fields) > 0, err
+	if err != nil || len(fields) > 0 {
+		return len(fields) > 0, err
+	}
+	// Settings are private fields too, once the private layer lists them.
+	private, err := readPrivate(dir)
+	if err != nil {
+		return false, err
+	}
+	return len(settingsIn(document.Content[0], settingsList(private))) > 0, nil
 }
 
 // CheckPair says whether a config.yml and a private.yml that arrived apart,

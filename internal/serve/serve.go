@@ -628,6 +628,9 @@ const (
 	CapTrust      = "trust"
 	// CapPrivate: the hub holds the private layer of a split configuration.
 	CapPrivate = "private"
+	// CapPrivateSettings: the hub reads a private layer that holds package
+	// settings (private.yml format 2).
+	CapPrivateSettings = "private.settings"
 	// CapDelegates: a workspace's own key opens the workspaces it was given.
 	CapDelegates = "delegates"
 	// CapEventsStats and CapEventsPorts: /v1/events relays machine_stats and
@@ -653,7 +656,7 @@ func (o Options) capabilities() []string {
 		out = append(out, CapTrust)
 	}
 	if o.Private != nil {
-		out = append(out, CapPrivate)
+		out = append(out, CapPrivate, CapPrivateSettings)
 	}
 	if o.Delegates != nil {
 		out = append(out, CapDelegates)
