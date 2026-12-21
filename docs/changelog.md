@@ -8,7 +8,7 @@ page](https://github.com/mydevmachine/devmachine/releases).
 
 To get the latest version, see [Upgrade](upgrade.md).
 
-## Unreleased
+## v0.26.0 — 2026-12-21
 
 ### Added
 
@@ -27,7 +27,7 @@ To get the latest version, see [Upgrade](upgrade.md).
   public key, both screens show the same code, and `pair approve`, on the device that
   made the ticket, trusts it.
   `pair revoke` cuts a device off on every hub at once. The hub needs
-  `hub serve --pairing`, which stays hidden until the feature is reviewed.
+  `hub serve --pairing`, hidden and off by default for now.
   `pair new --machine <name>` prints one line that enrolls a machine with no
   SSH from you: once approved, the machine runs its sentinel as a service.
 - **Follow a session live.** `GET /v1/workspaces/{w}/sessions/{s}/stream`
@@ -62,15 +62,18 @@ To get the latest version, see [Upgrade](upgrade.md).
   a sentinel an input it does not list, and the error names the machine to
   update. A side that sends no list is an earlier release and is handled as
   before.
-- **Sentinels that verify the device**, for review: [Sentinels verify the
+- **Sentinels that verify the device**: [Sentinels verify the
   device](how-it-works/sentinels-verify-the-device.md). With a pinned trust
   registry, `sentinel deploy` turns on a sentinel's own check of the asking
   device, and the hub sends that sentinel typed operations with the device's
-  request beside them. Hidden and off by default until the security review.
-- **The trust registry's design**, for review: [The trust
-  registry](how-it-works/the-trust-registry.md) describes how trust moves out
-  of git into a signed, append-only log the hubs keep. Nothing of it is in a
-  release.
+  request beside them; past a cut-over, a session's screen is read only for
+  the device that asked. Hidden and off by default for now.
+- **The trust registry**: [The trust
+  registry](how-it-works/the-trust-registry.md) moves trust out of git into a
+  signed, append-only log the hubs keep, with a recovery key whose every use
+  shows in `auth list`, and `auth registry resolve` for a fork the hubs
+  cannot settle. Hidden and off by default for now, behind `auth registry`
+  and `hub serve --trust-anchor`.
 
 - **`doctor` warns when a workspace can push to the configuration.** The
   hubs trust whatever `auth.yml` says in the configuration's repository, so a
