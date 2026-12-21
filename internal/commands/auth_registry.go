@@ -319,7 +319,8 @@ func newAuthRegistryCmd(opts *options) *cobra.Command {
 		Short:  "The trust registry: trust kept in a signed log on the hubs, not in git",
 		Hidden: true,
 	}
-	c.AddCommand(newAuthRegistryInitCmd(opts), newAuthRegistryPushCmd(opts), newAuthRegistryStatusCmd(opts), newAuthRegistryRecoverCmd(opts))
+	c.AddCommand(newAuthRegistryInitCmd(opts), newAuthRegistryPushCmd(opts), newAuthRegistryStatusCmd(opts), newAuthRegistryRecoverCmd(opts),
+		newAuthRegistryResolveCmd(opts))
 	return c
 }
 
