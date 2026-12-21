@@ -50,7 +50,9 @@ func delegateOf(o Options, r *http.Request) (delegate.Delegate, bool) {
 	if err != nil {
 		return delegate.Delegate{}, false
 	}
-	return list.Find(ssh.FingerprintSHA256(pub))
+	found, ok := list.Find(ssh.FingerprintSHA256(pub))
+	// An empty list would read as every workspace further on.
+	return found, ok && len(found.To) > 0
 }
 
 // delegated holds a delegate to its own list, and lets everybody else by. It
@@ -105,6 +107,7 @@ func delegated(o Options, b Backend, mux *http.ServeMux) http.Handler {
 			}
 			ctx, cancel := context.WithCancel(r.Context())
 			defer cancel()
+			asked := r
 			go func() {
 				tick := time.NewTicker(delegateCheckEvery)
 				defer tick.Stop()
@@ -113,7 +116,7 @@ func delegated(o Options, b Backend, mux *http.ServeMux) http.Handler {
 					case <-ctx.Done():
 						return
 					case <-tick.C:
-						if now, ok := delegateOf(o, r); !ok || !now.Reaches(workspace, level) {
+						if now, ok := delegateOf(o, asked); !ok || !now.Reaches(workspace, level) {
 							cancel()
 							return
 						}

@@ -518,6 +518,13 @@ func newPairApproveCmd(opts *options) *cobra.Command {
 // trustPaired writes the new device's trust: an entry in the registry when
 // this device pinned one, auth.yml committed and pushed otherwise.
 func trustPaired(cmd *cobra.Command, opts *options, req pair.Request) error {
+	dir, _, err := config.Dir(opts.configDir)
+	if err != nil {
+		return err
+	}
+	if err := refuseDelegateKey(dir, req.Key); err != nil {
+		return err
+	}
 	if req.Role == auth.Sentinel {
 		return trustPairedMachine(cmd, opts, req)
 	}

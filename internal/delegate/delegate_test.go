@@ -63,3 +63,24 @@ func TestTheListRoundTripsAndForgetsAWorkspaceEverywhere(t *testing.T) {
 		t.Fatal("a newer list was read")
 	}
 }
+
+func TestListsMadeApartKeepOnlyWhatBothAllow(t *testing.T) {
+	a := File{Delegates: []Delegate{
+		{Name: "alice", Key: keyA, To: []string{"bob", "carol"}, Can: Run},
+		{Name: "dave", Key: keyB, To: []string{"bob"}, Can: Read},
+	}}
+	b := File{Delegates: []Delegate{{Name: "alice", Key: keyA, To: []string{"carol", "erin"}, Can: Sessions}}}
+	for _, got := range []File{Meet(a, b), Meet(b, a)} {
+		if len(got.Delegates) != 1 || strings.Join(got.Delegates[0].To, ",") != "carol" || got.Delegates[0].Can != Sessions {
+			t.Fatalf("%+v", got)
+		}
+	}
+	b.Delegates[0].Key = keyB
+	if got := Meet(a, b); len(got.Delegates) != 0 {
+		t.Fatalf("a delegate with another key: %+v", got)
+	}
+	b.Delegates[0].Key, b.Delegates[0].Can = keyA, "later"
+	if got := Meet(a, b); len(got.Delegates) != 0 {
+		t.Fatalf("a level nobody here knows: %+v", got)
+	}
+}

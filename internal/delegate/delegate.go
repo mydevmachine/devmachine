@@ -177,6 +177,27 @@ func (f *File) Remove(workspace string) bool {
 	return len(f.Delegates) != n
 }
 
+// Meet joins two lists made apart. Which side changed what is not known, so
+// only what both allow stays: a delegate one side removed or narrowed never
+// comes back, and one that only one side added has to be added again.
+func Meet(a, b File) File {
+	out := File{Format: Format}
+	for _, d := range a.Delegates {
+		other, ok := b.Named(d.Name)
+		if !ok || other.Key != d.Key {
+			continue
+		}
+		d.To = slices.DeleteFunc(slices.Clone(d.To), func(t string) bool { return !slices.Contains(other.To, t) })
+		if d.Can.Allows(other.Can) {
+			d.Can = other.Can
+		}
+		if len(d.To) > 0 && other.Can.Allows(d.Can) {
+			out.Delegates = append(out.Delegates, d)
+		}
+	}
+	return out
+}
+
 // Chains says, for a person, what d reaches beyond its own list, because a
 // workspace it runs commands in is a delegate too, and who reaches d's list
 // through d.

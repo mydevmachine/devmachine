@@ -11,6 +11,7 @@ import (
 	"io"
 	"net"
 	"net/http"
+	"net/url"
 	"strconv"
 	"strings"
 	"time"
@@ -302,10 +303,14 @@ type shuttable struct {
 // the name is read from the path itself.
 func named(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		parts := strings.Split(strings.Trim(r.URL.Path, "/"), "/")
-		if len(parts) >= 5 && parts[1] == "workspaces" && parts[3] == "sessions" && !sessions.ValidName(parts[4]) {
-			fail(w, sessions.ErrBadName)
-			return
+		// Split as the mux does, before %2F is a slash: a name holding one
+		// is refused whole, and not read as its first part.
+		parts := strings.Split(strings.Trim(r.URL.EscapedPath(), "/"), "/")
+		if len(parts) >= 5 && parts[1] == "workspaces" && parts[3] == "sessions" {
+			if name, err := url.PathUnescape(parts[4]); err != nil || !sessions.ValidName(name) {
+				fail(w, sessions.ErrBadName)
+				return
+			}
 		}
 		next.ServeHTTP(w, r)
 	})

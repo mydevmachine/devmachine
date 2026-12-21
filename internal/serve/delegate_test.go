@@ -191,3 +191,21 @@ func TestTakingADelegateAwayEndsWhatItHasOpen(t *testing.T) {
 		t.Fatalf("a removed delegate: %d", code)
 	}
 }
+
+func TestADelegateWithNoWorkspaceReadsNoSessions(t *testing.T) {
+	d := newDelegateHub(t, delegate.Run)
+	if code, body := d.call(t, "GET", "/v1/sessions", ""); code != http.StatusForbidden {
+		t.Fatalf("%d %s, asked %v", code, body, d.b.asked)
+	}
+}
+
+func TestASessionNameHoldingASlashIsRefusedWhole(t *testing.T) {
+	d := newDelegateHub(t, delegate.Run, "bob")
+	for _, c := range []struct{ method, path, body string }{
+		{"GET", "/sessions/web%2F..%2Fx/screen", ""}, {"DELETE", "/sessions/web%2Fx", ""}, {"POST", "/sessions/web%2Fx/input", `{"text":"x"}`},
+	} {
+		if code, body := d.call(t, c.method, "/v1/workspaces/bob"+c.path, c.body); code != http.StatusBadRequest {
+			t.Errorf("%s %s: %d %s", c.method, c.path, code, body)
+		}
+	}
+}

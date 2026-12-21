@@ -586,3 +586,49 @@ func TestOnlyAHubThatKnowsDelegatesIsUsed(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+func TestARemovalIsNotUndoneByAnEditMadeApart(t *testing.T) {
+	n := newLayerNet(t, "main-hub", "office-hub")
+	a, b := n.device("laptop", twoWorkspaces), n.device("desktop", twoWorkspaces)
+	n.share(a, b)
+	n.git(a, n.hubs[0].dir, n.hubs[1].dir)
+	alice := n.give(a, "alice", delegate.Run, "bob")
+	b.must(t, "workspaces", "delegate")
+	edit := func(d layerDevice, change func(*delegate.File) error) {
+		t.Helper()
+		t.Setenv(device.EnvVar, d.state)
+		f, _ := readHubs(d.dir)
+		if _, err := editDelegates(t.Context(), d.dir, f.Hubs, change); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for round := range 6 {
+		n.hubs[0].down, n.hubs[1].down = false, true
+		edit(a, func(f *delegate.File) error { f.Remove("alice"); return nil })
+		n.hubs[0].down, n.hubs[1].down = true, false
+		edit(b, func(f *delegate.File) error { f.Delegates[0].Since = now(); return nil })
+		n.hubs[0].down = false
+		a.must(t, "workspaces", "delegate")
+		b.must(t, "workspaces", "delegate")
+		if _, err := alice.run(t, "delegate", "list"); err == nil {
+			t.Fatalf("round %d: the removed delegate is back", round)
+		}
+		// Given again, from both computers' last version.
+		n.hubs[0].down, n.hubs[1].down = false, false
+		alice = n.give(a, "alice", delegate.Run, "bob")
+		b.must(t, "workspaces", "delegate")
+	}
+}
+
+func TestADelegatesKeyIsNotTrustedAsADevice(t *testing.T) {
+	n := newLayerNet(t, "main-hub", "office-hub")
+	a := n.device("laptop", twoWorkspaces)
+	alice := n.give(a, "alice", delegate.Read, "bob")
+	key, err := device.PublicKey(alice.state)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := a.run(t, "auth", "add", "box", "--key", key); err == nil || !strings.Contains(err.Error(), "is the delegate alice's") {
+		t.Fatal(err)
+	}
+}

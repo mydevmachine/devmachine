@@ -22,6 +22,7 @@ import (
 
 	"github.com/mydevmachine/devmachine/internal/auth"
 	"github.com/mydevmachine/devmachine/internal/config"
+	"github.com/mydevmachine/devmachine/internal/delegate"
 	"github.com/mydevmachine/devmachine/internal/device"
 	"github.com/mydevmachine/devmachine/internal/layer"
 	"github.com/mydevmachine/devmachine/internal/serve"
@@ -270,6 +271,7 @@ func syncPrivateOnce(ctx context.Context, dir string, hubs []hubEntry, replace b
 	// files count first.
 	var parents []layer.Layer
 	apart := false
+	var otherFiles map[string]string
 	switch {
 	case base == nil && head == nil:
 	case base == nil:
@@ -292,9 +294,11 @@ func syncPrivateOnce(ctx context.Context, dir string, hubs []hubEntry, replace b
 			if there {
 				mine[config.PrivateFileName] = string(local)
 			}
+			otherFiles = mine
 			out.Saved, err = saveFiles(mine)
 		} else {
 			parents = []layer.Layer{*base, *head}
+			otherFiles = head.Files
 			out.Saved, err = saveFiles(head.Files)
 			head = base
 		}
@@ -359,10 +363,15 @@ func syncPrivateOnce(ctx context.Context, dir string, hubs []hubEntry, replace b
 		}
 	}
 
-	if edit != nil {
-		if files == nil {
-			files = map[string]string{}
+	if files == nil {
+		files = map[string]string{}
+	}
+	if apart {
+		if err := meetDelegates(files, otherFiles); err != nil {
+			return out, err
 		}
+	}
+	if edit != nil {
 		if err := edit(files); err != nil {
 			return out, err
 		}
@@ -440,11 +449,32 @@ func saveFiles(files map[string]string) (string, error) {
 	for _, name := range slices.Sorted(maps.Keys(files)) {
 		fmt.Fprintf(&body, "# %s\n%s\n", name, files[name])
 	}
-	path := filepath.Join(stateDir, config.PrivateFileName+"."+now().UTC().Format("20060102T150405.000Z"))
-	if err := os.WriteFile(path, []byte(body.String()), 0o600); err != nil {
+	// CreateTemp makes a file of its own, 0600, whatever was kept before.
+	f, err := os.CreateTemp(stateDir, config.PrivateFileName+"."+now().UTC().Format("20060102T150405Z")+".*")
+	if err != nil {
 		return "", fmt.Errorf("keeping a copy of %s: %w", config.PrivateFileName, err)
 	}
-	return path, nil
+	_, err = f.WriteString(body.String())
+	if cerr := f.Close(); err == nil {
+		err = cerr
+	}
+	if err != nil {
+		return "", fmt.Errorf("keeping a copy of %s: %w", config.PrivateFileName, err)
+	}
+	return f.Name(), nil
+}
+
+// meetDelegates leaves in files only the access that both versions gave.
+func meetDelegates(files, other map[string]string) error {
+	a, err := delegate.Parse(files)
+	if err != nil {
+		return err
+	}
+	b, err := delegate.Parse(other)
+	if err != nil {
+		return err
+	}
+	return delegate.Meet(a, b).Put(files)
 }
 
 func newConfigSyncCmd(opts *options) *cobra.Command {
@@ -526,11 +556,11 @@ func reportMissed(out io.Writer, s privateSync) {
 	}
 	if s.Ours {
 		fmt.Fprintf(out, "Another device's version was made apart from this computer's, and the network kept that one. "+
-			"This computer's is in %s: make its changes again if you still want them.\n", s.Saved)
+			"This computer's is in %s: make its changes again if you still want them. Delegates kept only what both allowed.\n", s.Saved)
 		return
 	}
 	fmt.Fprintf(out, "This computer's version was kept over another one made apart from it, which is in %s: "+
-		"look there for changes to make again.\n", s.Saved)
+		"look there for changes to make again. Delegates kept only what both allowed.\n", s.Saved)
 }
 
 // takePrivateFirst takes the private layer before a device stops being

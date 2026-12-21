@@ -134,10 +134,19 @@ func readDelegates(ctx context.Context, dir string, hubs []hubEntry) (delegate.F
 var errOnlyReading = errors.New("only reading")
 
 func listDelegates(cmd *cobra.Command, opts *options, dir string, hubs []hubEntry) error {
-	list, err := readDelegates(cmd.Context(), dir, hubs)
-	if err != nil {
+	// A round of its own, not only a read: it settles versions made apart.
+	var list delegate.File
+	s, err := editDelegates(cmd.Context(), dir, hubs, func(f *delegate.File) error {
+		list = *f
+		if base, err := layer.OpenBase(dir).Held(); err == nil && base == nil && len(f.Delegates) == 0 {
+			return errOnlyReading
+		}
+		return nil
+	})
+	if err != nil && !errors.Is(err, errOnlyReading) {
 		return err
 	}
+	reportMissed(cmd.ErrOrStderr(), s)
 	if opts.format == formatJSON {
 		if list.Delegates == nil {
 			list.Delegates = []delegate.Delegate{}
@@ -351,8 +360,12 @@ func removeDelegate(cmd *cobra.Command, opts *options, dir string, hubs []hubEnt
 	cmd.Printf("%s no longer works in any other workspace.\n", name)
 	for _, h := range hubs {
 		if err := s.Missed[h.Name]; err != nil {
-			cmd.PrintErrf("%s did not hear of it (%v). Until it copies the change from another hub, it still lets %s in.\n", h.Name, err, name)
+			cmd.PrintErrf("%s did not hear of it (%v). Until it copies the change from another hub, it still lets %s in: "+
+				"run `devmachine workspaces delegate` once it answers, to be sure.\n", h.Name, err, name)
 		}
+	}
+	if s.Saved != "" {
+		reportMissed(cmd.ErrOrStderr(), privateSync{Saved: s.Saved, Ours: s.Ours})
 	}
 	// The access is gone; what is left in the workspace opens nothing.
 	left := func(err error) {
@@ -383,22 +396,25 @@ func removeDelegate(cmd *cobra.Command, opts *options, dir string, hubs []hubEnt
 // forgetDelegations takes a workspace that is gone out of the delegates, so
 // that one made later under its name does not inherit anything.
 func forgetDelegations(cmd *cobra.Command, dir, name string) {
-	base, err := layer.OpenBase(dir).Held()
-	if err != nil || base == nil {
-		return
-	}
-	if list, err := delegate.Parse(base.Files); err != nil || !list.Forget(name) {
-		return
-	}
 	hubs, err := readHubs(dir)
-	if err == nil && len(hubs.Hubs) > 0 {
-		_, err = editDelegates(cmd.Context(), dir, hubs.Hubs, func(f *delegate.File) error {
-			f.Forget(name)
-			return nil
-		})
+	if err != nil || len(hubs.Hubs) == 0 {
+		return
 	}
-	if err != nil {
-		cmd.PrintErrf("%s is still named among the delegates (`devmachine workspaces delegate` lists them): %v\n", name, err)
+	// The hubs' list, and not this computer's copy, which may be older.
+	s, err := editDelegates(cmd.Context(), dir, hubs.Hubs, func(f *delegate.File) error {
+		if !f.Forget(name) {
+			return errOnlyReading
+		}
+		return nil
+	})
+	switch {
+	case errors.Is(err, errOnlyReading), errors.Is(err, errHubTooOld):
+	case err != nil:
+		cmd.PrintErrf("The hubs could not be asked whether %s is a delegate, or worked in by one. A workspace made later under this name "+
+			"would get that access: `devmachine workspaces delegate` lists it, and --remove takes it away. %v\n", name, err)
+	default:
+		cmd.Printf("%s is out of the delegates.\n", name)
+		reportMissed(cmd.ErrOrStderr(), s)
 	}
 }
 
@@ -650,3 +666,25 @@ func newDelegateRunCmd() *cobra.Command {
 // standInKey lets the rest of a delegate be checked before its workspace is
 // asked for its key. It is nobody's: its private half was never kept.
 const standInKey = "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"
+
+// refuseDelegateKey stops a delegate's key from being trusted as a device:
+// it would reach everything, and still show as a delegate.
+func refuseDelegateKey(dir, key string) error {
+	base, err := layer.OpenBase(dir).Held()
+	if err != nil || base == nil {
+		return err
+	}
+	list, err := delegate.Parse(base.Files)
+	if err != nil {
+		return err
+	}
+	pub, _, _, _, err := ssh.ParseAuthorizedKey([]byte(key))
+	if err != nil {
+		return nil // Refused by who adds it, with a better message.
+	}
+	if d, ok := list.Find(ssh.FingerprintSHA256(pub)); ok {
+		return fmt.Errorf("this key is the delegate %s's, and trusting it would give that workspace everything: "+
+			"`devmachine workspaces delegate %s --remove` first if you mean it", d.Name, d.Name)
+	}
+	return nil
+}
