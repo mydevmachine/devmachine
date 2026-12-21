@@ -82,6 +82,12 @@ To get the latest version, see [Upgrade](upgrade.md).
 
 ### Fixed
 
+- **The sentinel's binary is checked and kept root's.** `sentinel deploy`
+  and `update` check a release they download on the machine against the
+  release's `checksums.txt`, which catches a download broken or swapped on
+  the way. They also stop when `/usr/local/libexec/devmachine`, or a folder
+  above it, is not root's alone, and say how to fix it: the service runs that
+  binary as root.
 - **A sentinel no longer talks to a public address over plain http.**
   `sentinel install`, `sentinel deploy`, `pair join` and `hub join` refuse
   a hub URL that is a public IP address with `http://`, since anyone on the

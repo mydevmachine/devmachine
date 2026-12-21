@@ -57,7 +57,7 @@ func (m *networkMachine) Run(_ context.Context, command string) (string, error) 
 	case command == "set -e; cp -p "+b+" "+b+".previous":
 		m.previous = m.binary
 		return "", nil
-	case strings.Contains(command, "install -m 0755"):
+	case strings.Contains(command, "-m 0755 ") && strings.Contains(command, ".new"):
 		m.binary = m.staged
 		return "", nil
 	case command == b+" version | head -n 1":

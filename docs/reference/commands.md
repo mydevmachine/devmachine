@@ -1677,7 +1677,12 @@ each hub it was given, and answers every one of them.
   the sentinel's key on the machine, trusts it in `auth.yml` as the machine's
   sentinel and installs the service. Without `--hub`, it points the sentinel
   at every hub in `hub.yml`, with the address and key recorded there. Run it
-  again after a hub joins or leaves.
+  again after a hub joins or leaves. A downloaded release is checked against
+  the release's `checksums.txt` before it is installed, which catches a
+  download broken or swapped on the way, not a release replaced on GitHub.
+  Deploy stops when the folder the binary goes in, or any folder above it,
+  belongs to someone else or can be written by a group or others, since the
+  service runs the binary as root; the message says how to fix it.
 - `deploy --workspace <name>` deploys that workspace's own sentinel instead:
   trusted as `<machine>.<workspace>`, run as the workspace's account, not
   root, with its key in the account's `~/.devmachine-sentinel`. The hub

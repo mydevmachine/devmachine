@@ -949,28 +949,68 @@ func uploadBinary(ctx context.Context, raw, root remote.Client, path string) err
 		return fmt.Errorf("copying the binary to the machine: %w", err)
 	}
 	dest := sentinelQuote(sentinelBinary)
-	if _, err := root.Run(ctx, "set -e; mkdir -p "+sentinelQuote(filepath.Dir(sentinelBinary))+"; install -m 0755 "+
+	if _, err := root.Run(ctx, "set -e\nt="+sentinelQuote(tmp)+"\ntrap 'rm -rf \"$t\"' EXIT\n"+placeLibexec()+"install -o root -g 0 -m 0755 "+
 		sentinelQuote(tmp+"/devmachine")+" "+dest+".new; mv -f "+dest+".new "+dest+"; rm -rf "+sentinelQuote(tmp)); err != nil {
 		return fmt.Errorf("installing the binary: %w", err)
 	}
 	return nil
 }
 
-// downloadRelease fetches this CLI's own release on the machine.
+// placeLibexec is the shell that makes the folder of sentinelBinary root's
+// own before anything goes in it: the service runs the binary as root, so a
+// folder anybody else can write, or one under such a folder, would let them
+// swap it. It refuses a link and any parent that is not root's or that a
+// group or others can write without the sticky bit.
+func placeLibexec() string { return placeLibexecIn(filepath.Dir(sentinelBinary)) }
+
+func placeLibexecIn(folder string) string {
+	return `d=` + sentinelQuote(folder) + `
+[ ! -L "$d" ] || { echo "$d is a link: not installing the sentinel there" >&2; exit 1; }
+p=$(dirname "$d")
+while [ ! -e "$p" ]; do p=$(dirname "$p"); done
+p=$(cd -P "$p" && pwd -P)
+check() {
+  if [ -e "$1" ] && [ -n "$(find "$1" -maxdepth 0 \( ! -user 0 -o \( \( -perm -0002 -o -perm -0020 \) ! -perm -1000 \) \) -print)" ]; then
+    echo "$1 must belong to root and be writable by root only, since the sentinel runs as root from under it." >&2
+    echo "Fix it with: sudo chown root $1 && sudo chmod go-w $1 (on an Intel Mac, Homebrew may own it: check first). --binary does not get past this." >&2
+    exit 1
+  fi
+}
+check "$d"
+while :; do
+  check "$p"
+  [ "$p" = / ] && break
+  p=$(dirname "$p")
+done
+install -d -o root -g 0 -m 0755 "$d"
+rm -f "$d/devmachine.new"
+`
+}
+
+// checkReleaseSum is the shell that refuses $tmp/release.tar.gz unless
+// $tmp/checksums.txt names $file with the same SHA-256.
+const checkReleaseSum = `want=$(awk -v f="$file" '$2 == f || $2 == "*" f { print $1 }' "$tmp/checksums.txt")
+got=$( (sha256sum "$tmp/release.tar.gz" 2>/dev/null || shasum -a 256 "$tmp/release.tar.gz") | awk '{ print $1 }')
+if [ -z "$want" ] || [ "$got" != "$want" ]; then echo "$file does not match the release's checksums.txt: not installing it" >&2; rm -rf "$tmp"; exit 1; fi
+`
+
+// downloadRelease fetches this CLI's own release on the machine, and checks
+// it against the release's checksums.txt before installing it.
 func downloadRelease(ctx context.Context, client remote.Client) error {
 	if version == "" || version == "dev" {
 		return errors.New("this CLI is a development build, which has no release to download: give --binary")
 	}
 	v := strings.TrimPrefix(version, "v")
 	script := `set -e
-os=$(uname -s | tr A-Z a-z)
+` + placeLibexec() + `os=$(uname -s | tr A-Z a-z)
 arch=$(uname -m); case "$arch" in x86_64) arch=amd64 ;; aarch64) arch=arm64 ;; esac
 tmp=$(mktemp -d)
-mkdir -p "$(dirname ` + sentinelBinary + `)"
-url="https://github.com/mydevmachine/devmachine/releases/download/v` + v + `/devmachine_` + v + `_${os}_${arch}.tar.gz"
-curl -fsSL -o "$tmp/release.tar.gz" "$url" || { echo "the machine could not download $url: give --binary" >&2; rm -rf "$tmp"; exit 1; }
-tar -xzf "$tmp/release.tar.gz" -C "$tmp" devmachine
-install -m 0755 "$tmp/devmachine" ` + sentinelBinary + `.new
+base="https://github.com/mydevmachine/devmachine/releases/download/v` + v + `"
+file="devmachine_` + v + `_${os}_${arch}.tar.gz"
+curl -fsSL -o "$tmp/release.tar.gz" "$base/$file" || { echo "the machine could not download $base/$file: give --binary" >&2; rm -rf "$tmp"; exit 1; }
+curl -fsSL -o "$tmp/checksums.txt" "$base/checksums.txt" || { echo "the machine could not download $base/checksums.txt: give --binary" >&2; rm -rf "$tmp"; exit 1; }
+` + checkReleaseSum + `tar -xzf "$tmp/release.tar.gz" -C "$tmp" devmachine
+install -o root -g 0 -m 0755 "$tmp/devmachine" ` + sentinelBinary + `.new
 mv -f ` + sentinelBinary + `.new ` + sentinelBinary + `
 rm -rf "$tmp"
 `
