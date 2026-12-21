@@ -10,6 +10,7 @@ import (
 	"github.com/mydevmachine/devmachine/internal/config"
 	"github.com/mydevmachine/devmachine/internal/device"
 	"github.com/mydevmachine/devmachine/internal/hub"
+	"github.com/mydevmachine/devmachine/internal/layer"
 	"github.com/mydevmachine/devmachine/internal/pair"
 	"github.com/mydevmachine/devmachine/internal/serve"
 	"github.com/mydevmachine/devmachine/internal/trust"
@@ -85,9 +86,6 @@ func newHubServeCmd(opts *options) *cobra.Command {
 			go sweep(ctx, reg)
 			reader := &sessionsReader{opts: opts, reg: reg}
 			go watchSessions(ctx, reader, hub.FeedEvery)
-			if gitSync > 0 {
-				go keepRepoInStep(ctx, dir, gitSync, cmd.ErrOrStderr())
-			}
 			devices := func() (auth.File, error) { return auth.Read(dir) }
 			var trustOpts *serve.TrustOptions
 			if anchor != "" {
@@ -113,6 +111,13 @@ func newHubServeCmd(opts *options) *cobra.Command {
 				go exchangeTrust(ctx, store, dir, signer, trustExchangeEvery, cmd.ErrOrStderr())
 				cmd.PrintErrf("Trusting the registry anchored at %s, not %s.\n", anchor, auth.FileName)
 			}
+			private := layer.Open(stateDir)
+			arrived := make(chan struct{}, 1)
+			usePrivate := func() { activatePrivate(dir, private, cmd.ErrOrStderr()) }
+			go exchangePrivate(ctx, private, dir, signer, func() (auth.File, error) { return devices() }, privateExchangeEvery, cmd.ErrOrStderr(), usePrivate)
+			if gitSync > 0 {
+				go keepRepoInStep(ctx, dir, gitSync, cmd.ErrOrStderr(), arrived, usePrivate)
+			}
 			var pairOpts *serve.PairOptions
 			if pairing {
 				store, err := pair.Open(stateDir)
@@ -125,10 +130,18 @@ func newHubServeCmd(opts *options) *cobra.Command {
 			cmd.PrintErrf("Hub serving on http://%s. Stop with Ctrl-C.\n", l.Addr())
 			return serve.Run(ctx, l, serve.Handler(serveBackend{opts: opts, via: reach{sentinels: reg}}, serve.Options{
 				Clients: clients, Logins: logins, Timeout: sessionsTimeout, Log: cmd.ErrOrStderr(), Version: version,
-				Devices:         devices,
-				Hub:             reg,
-				Trust:           trustOpts,
-				Pair:            pairOpts,
+				Devices: devices,
+				Hub:     reg,
+				Trust:   trustOpts,
+				Pair:    pairOpts,
+				Private: &serve.PrivateOptions{Store: private, Readers: hubReaders(dir, signer.PublicKey()), Changed: func() {
+					usePrivate()
+					// config.yml may have changed with it: fetch it now.
+					select {
+					case arrived <- struct{}{}:
+					default:
+					}
+				}},
 				RefreshSessions: reader.refresh,
 			}))
 		},

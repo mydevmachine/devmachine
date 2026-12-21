@@ -170,10 +170,6 @@ func newHubJoinCmd(opts *options) *cobra.Command {
 			if err != nil {
 				return err
 			}
-			if config.IsSplit(dir) {
-				return errors.New("the configuration is split, and a hub reads it from its git clone, which has no " +
-					config.PrivateFileName + ": hubs do not hold the private layer yet, `devmachine config join` first")
-			}
 			_, state, err := deviceState()
 			if err != nil {
 				return err
@@ -195,6 +191,9 @@ func newHubJoinCmd(opts *options) *cobra.Command {
 				return err
 			}
 			cmd.Printf("%s is a hub now, at %s.\n", me, address)
+			if config.IsSplit(dir) {
+				cmd.Printf("Start `hub serve` here, then run `devmachine config sync`: it gives the hub %s.\n", config.PrivateFileName)
+			}
 			return nil
 		},
 	}
@@ -316,7 +315,10 @@ func newHubSyncCmd(opts *options) *cobra.Command {
 
 // keepRepoInStep runs repo.InStep every interval. A failure is reported and
 // tried again next time: the hub keeps serving either way.
-func keepRepoInStep(ctx context.Context, dir string, every time.Duration, log io.Writer) {
+//
+// after runs at the end of each round, and a value on now starts a round
+// early.
+func keepRepoInStep(ctx context.Context, dir string, every time.Duration, log io.Writer, now <-chan struct{}, after func()) {
 	tick := time.NewTicker(every)
 	defer tick.Stop()
 	for {
@@ -327,10 +329,14 @@ func keepRepoInStep(ctx context.Context, dir string, every time.Duration, log io
 				fmt.Fprintf(log, "configuration: pulled %d, pushed %d\n", s.Pulled, s.Pushed)
 			}
 		}
+		if after != nil {
+			after()
+		}
 		select {
 		case <-ctx.Done():
 			return
 		case <-tick.C:
+		case <-now:
 		}
 	}
 }

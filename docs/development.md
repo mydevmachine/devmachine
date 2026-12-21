@@ -84,6 +84,7 @@ scripts/accept/run.sh workspace-secrets
 scripts/accept/run.sh upload
 scripts/accept/run.sh download
 scripts/accept/run.sh network-package
+scripts/accept/run.sh private-layer
 ```
 
 `network-package` uses a stand-in network package whose scripts are trivial,

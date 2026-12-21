@@ -127,6 +127,7 @@ func newAuthRemoveCmd(opts *options) *cobra.Command {
 		Short: "Stop trusting a device",
 		Args:  cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
+			takePrivateFirst(cmd, opts)
 			if r, err := openRegistry(opts, cmd.ErrOrStderr()); err != nil || r != nil {
 				if err != nil {
 					return err

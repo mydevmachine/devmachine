@@ -438,6 +438,18 @@ and reads a board's `problems` the way `widgets validate` reports them.
 - **`/v1/sentinel/*`**, the sentinels' own channel, which answers no other
   key and no token.
 
+## The private layer
+
+A hub that lists `private` on `/v1/health` holds the private layer of a
+[split configuration](../how-it-works/versioning-your-configuration.md#with-a-hub)
+on `/v1/private`. Only a principal's signed request opens it, and another
+hub's to read: a token never does.
+
+- `GET` answers the layer held, or `404` with the kind `no-private-layer`.
+- `POST` takes a new version, signed by a principal and made from the one
+  held, and answers `201` with its `version`. A version not made from the one
+  held gets `409`, and the caller reads it again and joins the two.
+
 ## Pairing
 
 A hub run with pairing on lists `pairing` on `/v1/health`. Pairing is off by

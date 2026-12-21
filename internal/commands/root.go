@@ -115,6 +115,7 @@ func newRoot() (*cobra.Command, *options) {
 			return nil
 		},
 		PersistentPostRun: func(cmd *cobra.Command, args []string) {
+			publishPrivate(cmd, opts)
 			showUpdateHint(cmd, opts)
 		},
 		RunE: func(cmd *cobra.Command, args []string) error {

@@ -193,10 +193,6 @@ func newHubDeployCmd(opts *options) *cobra.Command {
 			if err != nil {
 				return err
 			}
-			if config.IsSplit(dir) {
-				return errors.New("the configuration is split, and a hub reads it from its git clone, which has no " +
-					config.PrivateFileName + ": hubs do not hold the private layer yet, `devmachine config join` first")
-			}
 			remoteURL, err := repo.HasRemote(cmd.Context(), dir)
 			if err != nil || remoteURL == "" {
 				return errors.New("the configuration has no git remote: the hub clones it from there; `devmachine setup git` sets one")
@@ -223,6 +219,11 @@ func newHubDeployCmd(opts *options) *cobra.Command {
 					return fmt.Errorf("the hub on %s runs with the registry's anchor but did not take its log, so it trusts nobody yet: run `devmachine auth registry push`", m.Name)
 				}
 				cmd.Printf("The hub on %s trusts the registry anchored at %s.\n", m.Name, r.anchor)
+			}
+			if config.IsSplit(dir) {
+				if err := giveHubPrivate(ctx, cmd, dir, entry); err != nil {
+					return err
+				}
 			}
 			cmd.Printf("The hub on %s answers at %s. Run `devmachine sentinel deploy <machine>` for each machine so its sentinel reaches it.\n", m.Name, entry.Address)
 			return nil

@@ -101,6 +101,8 @@ type Options struct {
 	Trust *TrustOptions
 	// Pair, when set, pairs new devices with a ticket. Off by default.
 	Pair *PairOptions
+	// Private, when set, holds the private layer of a split configuration.
+	Private *PrivateOptions
 }
 
 const sentinelPrefix = "/v1/sentinel/"
@@ -277,7 +279,7 @@ func Handler(b Backend, o Options) http.Handler {
 	if o.Pair != nil && o.Pair.Store != nil {
 		mountPair(mux, o)
 	}
-	h := logged(o, trusted(o, pairing(o, guarded(o, bounded(o, named(mux))))))
+	h := logged(o, trusted(o, private(o, pairing(o, guarded(o, bounded(o, named(mux)))))))
 	if o.Hub != nil {
 		mountHub(mux, o.Hub, o.RefreshSessions)
 		return shuttable{Handler: h, shutdown: o.Hub.Close}
@@ -610,6 +612,8 @@ const (
 	CapSentinels  = "sentinels"
 	CapEvents     = "events"
 	CapTrust      = "trust"
+	// CapPrivate: the hub holds the private layer of a split configuration.
+	CapPrivate = "private"
 	// CapEventsStats and CapEventsPorts: /v1/events relays machine_stats and
 	// port events when asked. Each machine's sentinel_capabilities says
 	// whether its sentinel sends them.
@@ -631,6 +635,9 @@ func (o Options) capabilities() []string {
 	}
 	if o.Trust != nil {
 		out = append(out, CapTrust)
+	}
+	if o.Private != nil {
+		out = append(out, CapPrivate)
 	}
 	if o.Pair != nil {
 		out = append(out, CapPairing)

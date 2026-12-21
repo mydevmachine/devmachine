@@ -18,7 +18,7 @@ func newConfigCmd(opts *options) *cobra.Command {
 		Short: "Inspect the configuration this run would use",
 	}
 	cmd.AddCommand(newConfigPathCmd(opts), newConfigShowCmd(opts), newConfigSetCmd(opts), newConfigUnsetCmd(opts),
-		newConfigSplitCmd(opts), newConfigJoinCmd(opts))
+		newConfigSplitCmd(opts), newConfigJoinCmd(opts), newConfigSyncCmd(opts))
 	return cmd
 }
 
@@ -256,10 +256,6 @@ func newConfigSplitCmd(opts *options) *cobra.Command {
 			if err != nil {
 				return err
 			}
-			if len(hubs.Hubs) > 0 {
-				return fmt.Errorf("%s lists hubs, and a hub reads the configuration from its git clone, which would lose "+
-					"the private layer: hubs do not hold it yet", hubFileName)
-			}
 			body, err := os.ReadFile(filepath.Join(dir, config.FileName))
 			if err != nil {
 				return err
@@ -277,8 +273,19 @@ func newConfigSplitCmd(opts *options) *cobra.Command {
 				cmd.Printf("  %s\n", f)
 			}
 			if !yes {
+				if len(hubs.Hubs) > 0 {
+					cmd.Println("\nThe hubs would hold them, signed by this device.")
+				}
 				cmd.Println("\nNothing moved. Run again with --yes to split.")
 				return nil
+			}
+			if len(hubs.Hubs) > 0 {
+				if err := hubsHoldPrivate(cmd.Context(), hubs.Hubs); err != nil {
+					return err
+				}
+				if _, _, err := principalSigner(dir); err != nil {
+					return err
+				}
 			}
 			if err := config.Split(dir); err != nil {
 				return err
@@ -286,8 +293,24 @@ func newConfigSplitCmd(opts *options) *cobra.Command {
 			if _, err := loadConfig(opts); err != nil {
 				return fmt.Errorf("the split configuration does not load, put it back with `devmachine config join`: %w", err)
 			}
+			if len(hubs.Hubs) > 0 {
+				// The hubs hold it before the repository loses it: a hub that
+				// pulled the split first would have nothing to go with it.
+				if err := splitToEveryHub(cmd, dir, hubs.Hubs); err != nil {
+					if jerr := config.Join(dir); jerr != nil {
+						return fmt.Errorf("%w; and putting %s back failed: %v", err, config.FileName, jerr)
+					}
+					return fmt.Errorf("nothing was split: %w", err)
+				}
+			}
 			repo.AutoCommit(cmd.Context(), dir, "chore(config): split the private layer into "+config.PrivateFileName)
-			cmd.Printf("\nSplit. %s stays on this computer and out of git; back it up.\n", config.PrivateFileName)
+			if len(hubs.Hubs) > 0 {
+				cmd.Printf("\nSplit. The hubs hold %s, signed by this device. Run `devmachine hub sync` to push the repository and finish: until then "+
+					"the hubs use the configuration as it was. Every other computer runs `devmachine hub sync` and then "+
+					"`devmachine config sync`.\n", config.PrivateFileName)
+			} else {
+				cmd.Printf("\nSplit. %s stays on this computer and out of git; back it up.\n", config.PrivateFileName)
+			}
 			if repo.IsRepo(dir) {
 				cmd.Println("What was committed before is still in the repository's history.")
 			}

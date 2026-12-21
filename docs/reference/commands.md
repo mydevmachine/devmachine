@@ -309,6 +309,7 @@ devmachine config set <key> <value>   change one setting
 devmachine config unset <key>         take it out, so its default applies again
 devmachine config split [--yes]       move addresses, logins, placement and domains into private.yml
 devmachine config join                put private.yml back into config.yml
+devmachine config sync                bring private.yml and the hubs together
 ```
 
 Shows where your configuration lives and what is in it. `show` validates
