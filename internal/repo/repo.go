@@ -77,6 +77,12 @@ func Commit(ctx context.Context, dir, message string) error {
 		return fmt.Errorf("git diff --cached --name-only: %w", err)
 	}
 
+	// Nothing staged is nothing to commit, whatever words git would use for
+	// it: they change with its language and with what else the folder holds.
+	if strings.TrimSpace(staged) == "" {
+		return nil
+	}
+
 	if unsafe := Unsafe(splitLines(staged)); len(unsafe) > 0 {
 		// `git add -A` staged it before the guard looked. Leaving it there
 		// protects this commit and arms the next one somebody types by hand.
@@ -107,23 +113,12 @@ func Commit(ctx context.Context, dir, message string) error {
 	// signing key — which is most of them, including CI — while overriding a
 	// setting that was never ours to override.
 	if _, err := run(ctx, dir, "commit", "-m", message); err != nil {
-		if emptyCommit(err) {
+		if strings.Contains(err.Error(), "nothing to commit") {
 			return nil
 		}
 		return fmt.Errorf("git commit: %w", err)
 	}
 	return nil
-}
-
-// emptyCommit says git refused the commit because nothing was staged. Git
-// words it three ways, depending on what else the working tree holds.
-func emptyCommit(err error) bool {
-	for _, s := range []string{"nothing to commit", "no changes added to commit", "nothing added to commit"} {
-		if strings.Contains(err.Error(), s) {
-			return true
-		}
-	}
-	return false
 }
 
 // HasRemote returns the URL of the `origin` remote, or "" when there is none.
