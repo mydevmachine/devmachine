@@ -254,12 +254,45 @@ func (s *Store) write(log []Entry) error {
 	if err := os.MkdirAll(filepath.Dir(s.path), 0o700); err != nil {
 		return err
 	}
-	tmp := s.path + ".tmp"
-	if err := os.WriteFile(tmp, buf.Bytes(), 0o600); err != nil {
-		return fmt.Errorf("writing %s: %w", tmp, err)
-	}
-	if err := os.Rename(tmp, s.path); err != nil {
+	if err := writeSynced(s.path, buf.Bytes()); err != nil {
 		return fmt.Errorf("writing %s: %w", s.path, err)
+	}
+	return nil
+}
+
+// writeSynced replaces path with body so that a crash leaves either the old
+// log or the new one: a temporary file of its own in the same folder, synced,
+// renamed over path, and the folder synced so the rename lasts. Two writers
+// never share the temporary file.
+func writeSynced(path string, body []byte) error {
+	dir := filepath.Dir(path)
+	f, err := os.CreateTemp(dir, "."+filepath.Base(path)+".*")
+	if err != nil {
+		return err
+	}
+	tmp := f.Name()
+	defer os.Remove(tmp)
+	if err := f.Chmod(0o600); err != nil {
+		f.Close()
+		return err
+	}
+	if _, err := f.Write(body); err != nil {
+		f.Close()
+		return err
+	}
+	if err := f.Sync(); err != nil {
+		f.Close()
+		return err
+	}
+	if err := f.Close(); err != nil {
+		return err
+	}
+	if err := os.Rename(tmp, path); err != nil {
+		return err
+	}
+	if d, err := os.Open(dir); err == nil {
+		_ = d.Sync()
+		d.Close()
 	}
 	return nil
 }

@@ -225,3 +225,24 @@ func TestAPinnedStoreRefusesAnEntryThatLeavesItWithoutTheHead(t *testing.T) {
 		t.Fatalf("the genesis entry was taken by a store pinned past it: %v", err)
 	}
 }
+
+func TestTheLogIsWrittenWholeAndLeavesNoTemporaryFile(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "trust.jsonl")
+	if err := writeSynced(path, []byte("one\n")); err != nil {
+		t.Fatal(err)
+	}
+	if err := writeSynced(path, []byte("one\ntwo\n")); err != nil {
+		t.Fatal(err)
+	}
+	if got, _ := os.ReadFile(path); string(got) != "one\ntwo\n" {
+		t.Fatalf("got %q", got)
+	}
+	if info, _ := os.Stat(path); info.Mode().Perm() != 0o600 {
+		t.Fatalf("mode %v", info.Mode().Perm())
+	}
+	entries, _ := os.ReadDir(dir)
+	if len(entries) != 1 {
+		t.Fatalf("left behind: %v", entries)
+	}
+}
