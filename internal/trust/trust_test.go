@@ -404,7 +404,7 @@ func TestARemovalIsNeverTheEntryAForkDrops(t *testing.T) {
 	}
 }
 
-func TestAForkWhereBothSidesRevokeIsSettledByHand(t *testing.T) {
+func TestAForkWhereBothSidesRevokeIsNotSettledOnItsOwn(t *testing.T) {
 	n := newNetwork(t)
 	for _, name := range []string{"one", "two"} {
 		n.write(t, OpAdd, &Device{Name: name, Role: auth.Sentinel, Machine: name, Key: PublicLine(key(t).PublicKey())}, n.alice)
@@ -529,5 +529,76 @@ func TestEveryRecoveryKeyEntryIsRecordedAndAStoreTellsOfNewOnes(t *testing.T) {
 	}
 	if !reflect.DeepEqual(heard, want) {
 		t.Fatalf("an adopted log told %+v", heard)
+func TestABranchThatCarriesTheOthersRevocationsSettlesAForkWhereBothRevoke(t *testing.T) {
+	n := newNetwork(t)
+	for _, name := range []string{"one", "two"} {
+		n.write(t, OpAdd, &Device{Name: name, Role: auth.Sentinel, Machine: name, Key: PublicLine(key(t).PublicKey())}, n.alice)
+	}
+	base := n.state(t)
+	a, _ := base.Write(OpRemove, &Device{Name: "one"}, "", n.alice, at)
+	b, _ := base.Write(OpRemove, &Device{Name: "two"}, "", n.alice, at)
+	branchA := append(append([]Entry(nil), n.log...), a)
+	branchB := append(append([]Entry(nil), n.log...), b)
+	// The resolution: branch A also removes two.
+	sa, err := Replay(n.anchor, branchA)
+	if err != nil {
+		t.Fatal(err)
+	}
+	carry, err := sa.Write(OpRemove, &Device{Name: "two"}, "", n.alice, at)
+	if err != nil {
+		t.Fatal(err)
+	}
+	resolved := append(branchA, carry)
+	for _, order := range [][2][]Entry{{resolved, branchB}, {branchB, resolved}} {
+		merged, orphans, err := Merge(n.anchor, order[0], order[1])
+		if err != nil {
+			t.Fatalf("the resolved branch did not settle the fork: %v", err)
+		}
+		if len(merged) != len(resolved) || len(orphans) != 1 {
+			t.Fatalf("kept %d entries and %d orphans", len(merged), len(orphans))
+		}
+	}
+}
+
+func TestAStolenPrincipalsBranchNeverOutrunsTheRecoveryKeysRemovalOfIt(t *testing.T) {
+	n := newNetwork(t)
+	mallory := key(t)
+	n.write(t, OpAdd, principal("mallory", mallory), n.alice)
+	n.write(t, OpAdd, &Device{Name: "box", Role: auth.Sentinel, Machine: "box", Key: PublicLine(key(t).PublicKey())}, n.alice)
+	base := n.state(t)
+	removal, _ := base.Write(OpRemove, &Device{Name: "mallory"}, "", n.recovery, at)
+	honest := append(append([]Entry(nil), n.log...), removal)
+	// Mallory removes a sentinel, so her branch revokes too, and adds a
+	// device of her own on top.
+	theirs := append([]Entry(nil), n.log...)
+	st := base
+	for _, w := range []struct {
+		op Op
+		d  *Device
+	}{{OpRemove, &Device{Name: "box"}}, {OpAdd, principal("evil", key(t))}} {
+		e, err := st.Write(w.op, w.d, "", mallory, at)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := st.Apply(e); err != nil {
+			t.Fatal(err)
+		}
+		theirs = append(theirs, e)
+	}
+	if _, _, err := Merge(n.anchor, theirs, honest); !errors.Is(err, ErrFork) {
+		t.Fatalf("the stolen principal's branch was not refused: %v", err)
+	}
+	// Carrying the removal of box onto the honest branch settles it there.
+	hs, _ := Replay(n.anchor, honest)
+	carry, err := hs.Write(OpRemove, &Device{Name: "box"}, "", n.alice, at)
+	if err != nil {
+		t.Fatal(err)
+	}
+	merged, _, err := Merge(n.anchor, theirs, append(honest, carry))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if end, _ := Replay(n.anchor, merged); func() bool { _, ok := end.Named("mallory"); _, evil := end.Named("evil"); return ok || evil }() {
+		t.Fatal("the stolen principal or its device is trusted after the fork settled")
 	}
 }

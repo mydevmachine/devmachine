@@ -164,8 +164,17 @@ log diverge from its own at some `seq`:
   not. The writer of the other branch can pick its entry's hash by trying
   times, so a hash rule alone would let a stolen key always outrun the entry
   that revokes it;
-- when both branches hold one, the hub merges nothing and reports the fork;
-  a principal settles it by hand;
+- when both branches hold one, a branch that carries every revocation of
+  the other wins: nothing the other removed is trusted at its end, and it
+  ends on the same recovery key. Two branches that do not are not merged:
+  each hub reports the fork in its log, `auth registry status` shows the
+  hub as forked and `devmachine doctor` fails, until a principal runs
+  `devmachine auth registry resolve`. That command keeps one branch (the
+  device's copy, or the one `--keep <hub>` names) and signs on top of it
+  each revocation of the other branch it lacks, asking for the recovery key
+  when one of them removes another principal or rotates the key. A stolen
+  principal cannot use this to come back: its branch wins only once its own
+  removal is in it;
 - otherwise the branch whose entry at that position has the smaller hash
   wins, so every hub that sees both picks the same one.
 
@@ -248,7 +257,8 @@ approval.
 - `devmachine hub deploy <machine>`, run from a device that pinned an
   anchor, starts the hub with it and sends it the log. `devmachine auth
   registry push` sends the log to every hub; `auth registry status` says,
-  per hub, whether its log is current, behind, or rewriting history.
+  per hub, whether its log is current, behind, ahead, forked, or rewriting
+  history; `auth registry resolve` settles a fork the hubs cannot.
 - The anchor is kept in a file of its own in the state directory,
   `trust-anchor`, not in `device.yml`, so an earlier CLI rewriting
   `device.yml` cannot drop it.

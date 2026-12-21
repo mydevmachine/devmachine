@@ -72,7 +72,7 @@ var (
 	ErrAnchor   = errors.New("the log does not start at the pinned anchor")
 	ErrConflict = errors.New("the entry does not extend the log's head")
 	ErrRewrite  = errors.New("the log does not contain the history already seen")
-	ErrFork     = errors.New("both branches of a fork remove a device or rotate the recovery key: settle it by hand")
+	ErrFork     = errors.New("both branches of a fork remove a device or rotate the recovery key: settle it with `devmachine auth registry resolve`")
 )
 
 // SigningBytes is what the signatures cover: the entry without either

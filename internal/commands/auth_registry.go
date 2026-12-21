@@ -142,6 +142,10 @@ func (r *registry) refresh(ctx context.Context) {
 			}
 		}
 		if _, err := r.store.Adopt(theirs.Entries); err != nil {
+			if errors.Is(err, trust.ErrFork) {
+				fmt.Fprintf(r.out, "%s: %v; run `devmachine auth registry resolve` on a principal\n", h.Name, err)
+				continue
+			}
 			fmt.Fprintf(r.out, "%s: its log cannot be merged with this device's (%v); ignored\n", h.Name, err)
 		}
 	}
@@ -513,6 +517,11 @@ func newAuthRegistryStatusCmd(opts *options) *cobra.Command {
 						row.Status = "ahead"
 					default:
 						row.Status = "rewriting history"
+						if _, _, err := trust.Merge(r.anchor, mine, theirs.Entries); errors.Is(err, trust.ErrFork) {
+							row.Status = "forked: run `devmachine auth registry resolve`"
+						} else if err == nil {
+							row.Status = "forked: merges at its next exchange"
+						}
 					}
 				}
 				rows = append(rows, row)
@@ -748,7 +757,7 @@ func trustRegistryCheck(ctx context.Context, opts *options) (doctor.Check, bool)
 	if r == nil {
 		return doctor.Check{}, false
 	}
-	var behind []string
+	var behind, forked []string
 	for _, h := range r.hubs {
 		head, err := fetchHead(ctx, h.Address)
 		switch {
@@ -758,7 +767,17 @@ func trustRegistryCheck(ctx context.Context, opts *options) (doctor.Check, bool)
 			behind = append(behind, h.Name+" (unreachable)")
 		case head.Anchor != r.anchor:
 			behind = append(behind, h.Name+" (another anchor)")
+		default:
+			if theirs, err := fetchLog(ctx, h.Address, r.signer); err == nil && theirs.Anchor == r.anchor {
+				if _, _, err := trust.Merge(r.anchor, r.store.Log(), theirs.Entries); errors.Is(err, trust.ErrFork) {
+					forked = append(forked, h.Name)
+				}
+			}
 		}
+	}
+	if len(forked) > 0 {
+		return doctor.Check{Name: CheckTrustRegistry, Status: doctor.StatusFail, Detail: strings.Join(forked, ", ") +
+			": forked from this device's log with both branches revoking, so the hubs trust different devices: run `devmachine auth registry resolve`"}, true
 	}
 	if len(behind) == 0 {
 		return doctor.Check{Name: CheckTrustRegistry, Status: doctor.StatusPass,
