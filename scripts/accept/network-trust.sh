@@ -354,6 +354,9 @@ refused "a token client cannot start a session past the cut-over" "stopped being
   hubcall - POST "$SESSIONS" '{"name":"token-work"}'
 refused "no session started for the token client" "can't find session" on_vm "sudo -u alice tmux has-session -t token-work"
 check "a token client still reads the sessions" hubcall - GET "$HUB/v1/sessions?workspace=alice"
+SCREEN="$HUB/v1/workspaces/alice/sessions/signed-work/screen"
+check "the device reads a session's screen past the cut-over" hubcall "$DEVMACHINE_STATE" GET "$SCREEN"
+refused "a token client cannot read a session's screen past the cut-over" "screen is read only" hubcall - GET "$SCREEN"
 check "a session started over SSH still runs" "$DM" sessions new alice over-ssh
 check "the session started over SSH runs on the machine" on_vm "sudo -u alice tmux has-session -t over-ssh"
 
@@ -409,4 +412,4 @@ refused "sentinel deploy refuses a public hub over plain http" "public address o
   "$DM" sentinel deploy "$VM" --binary "$DM_LINUX" --hub http://203.0.113.7:7533 --hub-key "$HUB_KEY"
 check "the sentinel still runs after the refused deploy" sentinel_online
 
-scenario_done 48 "network-trust"
+scenario_done 50 "network-trust"
