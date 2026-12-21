@@ -300,11 +300,17 @@ func postEntry(ctx context.Context, address string, e trust.Entry) error {
 	if resp.StatusCode == http.StatusCreated {
 		return nil
 	}
+	// A hub answers {"error": {"kind", "message"}}, as every other route.
 	var p struct {
-		Message string `json:"message"`
+		Error struct {
+			Message string `json:"message"`
+		} `json:"error"`
 	}
 	_ = json.NewDecoder(io.LimitReader(resp.Body, 1<<20)).Decode(&p)
-	return fmt.Errorf("answered %s: %s", resp.Status, p.Message)
+	if p.Error.Message == "" {
+		return fmt.Errorf("answered %s", resp.Status)
+	}
+	return fmt.Errorf("answered %s: %s", resp.Status, p.Error.Message)
 }
 
 func newAuthRegistryCmd(opts *options) *cobra.Command {
