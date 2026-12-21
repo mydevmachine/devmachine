@@ -56,3 +56,9 @@ func TestAPackageOnTheWrongKindOfTargetIsRefusedAndNothingIsWritten(t *testing.T
 		})
 	}
 }
+
+func TestPackagesRmCheckSaysRemove(t *testing.T) {
+	if got := verbFor(false) + "|" + pastFor(false) + "|" + verbFor(true) + "|" + pastFor(true); got != "remove|removed|add|added" {
+		t.Fatalf("got %s", got)
+	}
+}

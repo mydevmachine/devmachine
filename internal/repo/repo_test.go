@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -78,7 +79,7 @@ func TestCommitLeavesSigningToTheOperatorAndStaysOnOneLine(t *testing.T) {
 	// Whether a commit is signed is the operator's own git configuration.
 	// Forcing -S here breaks every machine with no signing key — CI among
 	// them — and overrides a setting that was never ours to override.
-	git := fakeGit(t, nil)
+	git := fakeGit(t, map[string]string{"diff --cached --name-only": "config.yml\n"})
 	if err := Commit(context.Background(), git.dir, "chore(config): add machine"); err != nil {
 		t.Fatal(err)
 	}
@@ -100,11 +101,63 @@ func TestCommitLeavesSigningToTheOperatorAndStaysOnOneLine(t *testing.T) {
 func TestCommitSaysNothingWhenThereIsNothingToCommit(t *testing.T) {
 	// `git commit` with an empty index exits 1. That is not a failure here —
 	// `sync` writing the same config.yml twice is the normal case.
-	git := fakeGit(t, nil)
+	git := fakeGit(t, map[string]string{"diff --cached --name-only": "config.yml\n"})
 	git.errs["commit"] = errors.New("exit status 1: nothing to commit, working tree clean")
-
 	if err := Commit(context.Background(), git.dir, "chore(config): add machine"); err != nil {
 		t.Fatalf("an empty commit failed the caller: %v", err)
+	}
+}
+
+func TestCommitReturnsAnyOtherFailure(t *testing.T) {
+	git := fakeGit(t, map[string]string{"diff --cached --name-only": "config.yml\n"})
+	git.errs["commit"] = errors.New("exit status 128: fatal: failed to write commit object")
+	if err := Commit(context.Background(), git.dir, "chore(config): add machine"); err == nil {
+		t.Fatal("a failed commit was taken for an empty one")
+	}
+}
+
+// A real repository whose index cannot change: a nested repository it tracks
+// holds a file of its own, which git add -A cannot stage. Git then says "no
+// changes added to commit", in whatever language it speaks.
+func TestCommitIsQuietWhenNothingCanBeStaged(t *testing.T) {
+	if _, err := exec.LookPath("git"); err != nil {
+		t.Skip("no git")
+	}
+	t.Setenv("GIT_CONFIG_GLOBAL", filepath.Join(t.TempDir(), "gitconfig"))
+	t.Setenv("LC_ALL", "C")
+	dir := t.TempDir()
+	sh := func(d string, args ...string) {
+		t.Helper()
+		cmd := exec.Command("git", append([]string{"-C", d, "-c", "user.name=t", "-c", "user.email=t@example.com", "-c", "commit.gpgsign=false"}, args...)...)
+		if out, err := cmd.CombinedOutput(); err != nil {
+			t.Fatalf("git %v: %v\n%s", args, err, out)
+		}
+	}
+	sh(dir, "init", "-q", "-b", "main")
+	nested := filepath.Join(dir, "nested")
+	if err := os.MkdirAll(nested, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	sh(nested, "init", "-q", "-b", "main")
+	sh(nested, "commit", "-q", "--allow-empty", "-m", "first")
+	sh(dir, "add", "-A")
+	sh(dir, "commit", "-q", "-m", "first")
+	if err := os.WriteFile(filepath.Join(nested, "loose"), []byte("x"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	if err := Commit(context.Background(), dir, "chore(config): nothing new"); err != nil {
+		t.Fatalf("an empty commit failed the caller: %v", err)
+	}
+}
+
+func TestCommitSkipsGitCommitWhenNothingIsStaged(t *testing.T) {
+	git := fakeGit(t, nil)
+	if err := Commit(context.Background(), git.dir, "chore(config): add machine"); err != nil {
+		t.Fatal(err)
+	}
+	if git.lastCall("commit") != nil {
+		t.Fatal("it ran git commit with nothing staged")
 	}
 }
 

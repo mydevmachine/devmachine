@@ -77,6 +77,12 @@ func Commit(ctx context.Context, dir, message string) error {
 		return fmt.Errorf("git diff --cached --name-only: %w", err)
 	}
 
+	// Nothing staged is nothing to commit, whatever words git would use for
+	// it: they change with its language and with what else the folder holds.
+	if strings.TrimSpace(staged) == "" {
+		return nil
+	}
+
 	if unsafe := Unsafe(splitLines(staged)); len(unsafe) > 0 {
 		// `git add -A` staged it before the guard looked. Leaving it there
 		// protects this commit and arms the next one somebody types by hand.
