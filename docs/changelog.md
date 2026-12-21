@@ -8,6 +8,16 @@ page](https://github.com/mydevmachine/devmachine/releases).
 
 To get the latest version, see [Upgrade](upgrade.md).
 
+## Unreleased
+
+### Fixed
+
+- **The command reference names every flag.** `hub events --machine-stats`,
+  `--ports` and `--git`, `machine setup --yes`, `packages new --kind`, and
+  `update --check`, `--binary` and `--rollback` were missing from it, and
+  `update` did not mention its network step. A test now compares the page
+  with the commands.
+
 ## v0.27.0 — 2026-12-21
 
 ### Added
