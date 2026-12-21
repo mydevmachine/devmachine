@@ -20,6 +20,16 @@ To get the latest version, see [Upgrade](upgrade.md).
 
 ## Unreleased
 
+### Added
+
+- **Package settings that are addresses leave the repository.** A package
+  can mark a variable `private: true`, and in a split configuration its
+  setting lives in `private.yml` and on the hubs, not in `config.yml`.
+  `config split` moves the ones already set, also on a configuration split
+  before, and `machines edit` and `workspaces edit` put a new one there. A
+  `private.yml` that holds settings says `format: 2`: update every computer
+  and every hub first, since an older CLI stops at it.
+
 ### Fixed
 
 - **`packages rm` says "would remove" and asks "Remove …?"**, not "remov".

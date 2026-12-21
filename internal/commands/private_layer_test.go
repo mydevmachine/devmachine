@@ -3,6 +3,7 @@ package commands
 import (
 	"bytes"
 	"encoding/json"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -51,6 +52,9 @@ type layerHub struct {
 	log   bytes.Buffer
 	down  bool
 	old   bool
+	// oldSettings is a hub that holds the private layer but not package
+	// settings in it, as v0.27 did.
+	oldSettings bool
 }
 
 type layerDevice struct{ dir, state string }
@@ -395,6 +399,10 @@ func hubSwitch(h *layerHub) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if h.down {
 			http.Error(w, "down", http.StatusBadGateway)
+			return
+		}
+		if h.oldSettings && r.URL.Path == "/v1/health" {
+			_, _ = io.WriteString(w, `{"ok":true,"version":"0.27.1","capabilities":["files","signatures","private"]}`)
 			return
 		}
 		o := serve.Options{

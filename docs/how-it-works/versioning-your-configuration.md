@@ -39,8 +39,16 @@ rest, comments included, and refers to machines and workspaces by name.
 Every command reads both files as one configuration, and every change goes
 back to the file where it belongs.
 
-Package `settings` and `credentials` answers (`machine` or `own`, never a
-value) stay in `config.yml`, so keep addresses out of a package setting.
+A package setting moves too when its package calls the variable private
+(`private: true`, see [the package format](../reference/package-format.md#private)):
+an address allowed to call a service, a host name, a login server. Every
+other setting, and the `credentials` answers (`machine` or `own`, never a
+value), stay in `config.yml`. `private.yml` lists the settings it holds
+under `private_settings`, and once it holds one it says `format: 2`, so a
+CLI from before stops and asks to be updated instead of reading a
+configuration with those settings missing. Run `config split` again after a
+package starts calling a setting private: it moves the ones the private
+layer does not hold yet. Every hub must read format 2 first.
 
 A hand edit that would lose or hide private data is refused, so nothing is
 read over in silence. That covers a machine or workspace renamed in

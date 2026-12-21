@@ -769,6 +769,9 @@ func runWorkspaceEdit(cmd *cobra.Command, opts *options, name string, e workspac
 		}
 	}
 
+	if err := keepSettingsPrivate(cmd.Context(), dir, cfg.Packages, w.Settings); err != nil {
+		return err
+	}
 	if err := config.UpdateWorkspace(dir, w); err != nil {
 		return err
 	}

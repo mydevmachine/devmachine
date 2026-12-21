@@ -70,6 +70,12 @@ DM="$DEVMACHINE_ACCEPT_BIN"
 mkdir -p "$SCENARIO_DIR/old"
 curl -fsSL "https://github.com/mydevmachine/devmachine/releases/download/v$OLD_VERSION/devmachine_${OLD_VERSION}_linux_$ARCH.tar.gz" \
   | tar -xzf - -C "$SCENARIO_DIR/old" devmachine || die "could not download v$OLD_VERSION"
+# The last release whose private layer holds no package settings, for this
+# computer.
+SETTINGS_OLD_VERSION=0.27.1
+mkdir -p "$SCENARIO_DIR/before-settings"
+curl -fsSL "https://github.com/mydevmachine/devmachine/releases/download/v$SETTINGS_OLD_VERSION/devmachine_${SETTINGS_OLD_VERSION}_$(uname -s | tr '[:upper:]' '[:lower:]')_$ARCH.tar.gz" \
+  | tar -xzf - -C "$SCENARIO_DIR/before-settings" devmachine || die "could not download v$SETTINGS_OLD_VERSION"
 
 on_vm() {
   limactl shell --workdir / "$VM" -- sudo sh -c "$1" 2>&1
@@ -252,6 +258,27 @@ contains "$(desktop machines list 2>&1)" "127.0.0.1" "the second computer knows 
 OLD_OUT=$(on_vm "DEVMACHINE_STATE=/tmp/oldstate DEVMACHINE_CONFIG=/var/lib/hub1/config /usr/local/libexec/devmachine/old hub get --hub http://127.0.0.1:$P1 /v1/private")
 refutes "$OLD_OUT" "$PORT" "an unknown key does not read the private layer" || true
 
+# ---- a setting its package calls private ------------------------------------
+
+"$DM" packages new gate --scope machine --into "$DEVMACHINE_CONFIG/packages" >"$SCENARIO_LOG_DIR/gate.log" 2>&1 \
+  && printf 'variables:\n  from:\n    summary: Who may call.\n    default: ""\n    private: true\n' >>"$DEVMACHINE_CONFIG/packages/gate/package.yml" \
+  && "$DM" packages add gate --machine "$VM" --yes >>"$SCENARIO_LOG_DIR/gate.log" 2>&1 || die "could not add the gate package"
+check "a private setting is set after the split" "$DM" machines edit "$VM" --set gate.from=100.64.0.77 --yes
+check "it is in private.yml" grep -q 100.64.0.77 "$DEVMACHINE_CONFIG/private.yml"
+check "it is not in config.yml" sh -c "! grep -q 100.64.0.77 '$DEVMACHINE_CONFIG/config.yml'"
+check "hub sync pushes the change" "$DM" hub sync
+GATE_TRACKED=$(on_vm "git -C /srv/config.git show main:config.yml")
+contains "$GATE_TRACKED" "gate" "the repository has the gate package" || true
+refutes "$GATE_TRACKED" "100.64.0.77" "the repository never gets the setting" || true
+gate_on() { on_vm "grep -q 100.64.0.77 /var/lib/hub$1/config/private.yml"; }
+wait_for "hub1 to hold the setting" gate_on 1
+wait_for "hub2 to hold the setting" gate_on 2
+check "the second computer pulls the repository" desktop hub sync
+check "the second computer takes it" desktop config sync
+check "the second computer holds the setting" grep -q 100.64.0.77 "$DESK_CONFIG/private.yml"
+check "and its configuration loads with it" desktop machines list
+refused "a CLI from before stops instead of reading half" "update the CLI" "$SCENARIO_DIR/before-settings/devmachine" machines list
+
 # ---- changes on both ------------------------------------------------------
 
 check "one computer changes the machine's location" "$DM" machines edit "$VM" --location office --yes
@@ -311,5 +338,6 @@ joined_on() { on_vm "! test -e /var/lib/hub$1/config/private.yml && grep -q $POR
 wait_for "hub1 to use the whole file" joined_on 1
 wait_for "hub2 to use the whole file" joined_on 2
 check "the hubs answer from the whole file again" hub_shows "$P2" '"port":'"$PORT"
+check "join puts the private setting back in config.yml" grep -q 100.64.0.77 "$DEVMACHINE_CONFIG/config.yml"
 
-scenario_done 52 "private-layer"
+scenario_done 64 "private-layer"

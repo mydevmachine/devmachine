@@ -139,6 +139,9 @@ func machineChecks(ctx context.Context, opts *options, dir, machine string) []do
 	if c, ok := configWriteCheck(ctx, &machineOpts, dir, checks); ok {
 		checks = append(checks, c)
 	}
+	if c, ok := privateSettingsCheck(&machineOpts, dir); ok {
+		checks = append(checks, c)
+	}
 	return checks
 }
 

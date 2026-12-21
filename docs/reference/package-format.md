@@ -181,6 +181,24 @@ $ devmachine workspaces edit alice --set 'workspace.repos=[{name: app}]'
 error: workspace.repos[0]: "url" is required
 ```
 
+#### Private
+
+A variable whose value is an address, a login or a name in the operator's
+network says `private: true`:
+
+```yaml
+variables:
+  from:
+    summary: The address allowed to call it.
+    default: ""
+    private: true
+```
+
+In a [split configuration](../how-it-works/versioning-your-configuration.md#splitting-the-private-layer-out)
+its setting lives in `private.yml`, never in `config.yml` and the
+repository. `config split` moves the ones already set, and `machines edit`
+and `workspaces edit` put a new one there. Older CLIs ignore `private`.
+
 A variable without a `type` takes any value, as every variable did before
 types existed. Older CLIs ignore `type` and `items`, so a package that relies
 on the check should also raise `requires.cli` to the release that brought it.

@@ -13,6 +13,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"gopkg.in/yaml.v3"
 	"slices"
 	"strings"
 	"time"
@@ -22,8 +23,10 @@ import (
 	"github.com/mydevmachine/devmachine/internal/auth"
 )
 
-// Format is the version of the document this CLI reads and writes.
-const Format = 1
+// Format is the newest version of the document this CLI reads. A layer is
+// format 1 unless its private.yml holds package settings: then it is 2, so a
+// CLI from before refuses it when it arrives, with a message to update.
+const Format = 2
 
 // maxAncestors bounds how many earlier versions a layer names. A copy older
 // than that is treated as one made apart from the new one.
@@ -86,7 +89,7 @@ func (l Layer) Hash() string {
 // first one. More than one parent settles versions made apart: a hub that
 // holds any of them takes the new one.
 func Next(files map[string]string, signer ssh.Signer, now time.Time, parents ...Layer) (Layer, error) {
-	l := Layer{Format: Format, Version: 1, Time: now.UTC(), By: ssh.FingerprintSHA256(signer.PublicKey()), Files: files}
+	l := Layer{Format: formatOf(files), Version: 1, Time: now.UTC(), By: ssh.FingerprintSHA256(signer.PublicKey()), Files: files}
 	add := func(hash string) {
 		if len(l.Ancestors) < maxAncestors && !slices.Contains(l.Ancestors, hash) {
 			l.Ancestors = append(l.Ancestors, hash)
@@ -107,6 +110,17 @@ func Next(files map[string]string, signer ssh.Signer, now time.Time, parents ...
 	}
 	l.Signature, err = auth.SignBytes(signer, body)
 	return l, err
+}
+
+// formatOf is 2 when the private.yml among files says format 2, else 1.
+func formatOf(files map[string]string) int {
+	var head struct {
+		Format int `yaml:"format"`
+	}
+	if yaml.Unmarshal([]byte(files["private.yml"]), &head) == nil && head.Format >= 2 {
+		return 2
+	}
+	return 1
 }
 
 // Verify checks that a principal in devices signed the layer.

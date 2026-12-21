@@ -242,3 +242,25 @@ func TestMergeKeepsTheOrderOfTheSideThatMovedEntries(t *testing.T) {
 		}
 	}
 }
+
+func TestALayerWithPackageSettingsIsFormatTwoAndTheSettingsListIsJoined(t *testing.T) {
+	s := newSigner(t)
+	one, err := Next(map[string]string{"private.yml": "format: 1\ndomain: example.com\n"}, s, time.Now())
+	if err != nil || one.Format != 1 {
+		t.Fatalf("format %d %v", one.Format, err)
+	}
+	two, err := Next(map[string]string{"private.yml": "format: 2\nprivate_settings: [gate.from]\n"}, s, time.Now(), one)
+	if err != nil || two.Format != 2 {
+		t.Fatalf("format %d %v", two.Format, err)
+	}
+	base := map[string]string{"private.yml": "format: 2\nprivate_settings: [a.x]\n"}
+	ours := map[string]string{"private.yml": "format: 2\nprivate_settings: [a.x, b.y]\n"}
+	theirs := map[string]string{"private.yml": "format: 2\nprivate_settings: [a.x, c.z]\n"}
+	got, err := Merge(base, ours, theirs)
+	if err != nil {
+		t.Fatalf("two devices adding a setting each conflicted: %v", err)
+	}
+	if !strings.Contains(got["private.yml"], "b.y") || !strings.Contains(got["private.yml"], "c.z") {
+		t.Fatalf("merged:\n%s", got["private.yml"])
+	}
+}

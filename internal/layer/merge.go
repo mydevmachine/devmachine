@@ -88,6 +88,11 @@ func mergeValue(path string, base, ours, theirs any, conflicts *[]string) any {
 		}
 		return out
 	}
+	if strings.HasSuffix(path, ".private_settings") {
+		if out, ok := union(base, ours, theirs); ok {
+			return out
+		}
+	}
 	no, order1, ok1 := byName(ours)
 	nt, order2, ok2 := byName(theirs)
 	nb, order0, ok3 := byName(base)
@@ -111,6 +116,31 @@ func mergeValue(path string, base, ours, theirs any, conflicts *[]string) any {
 	}
 	*conflicts = append(*conflicts, path)
 	return ours
+}
+
+// union joins two lists of strings that only grow, such as the package
+// settings a private layer holds: whatever either side added stays.
+func union(lists ...any) ([]any, bool) {
+	var out []any
+	for _, l := range lists {
+		if l == nil {
+			continue
+		}
+		items, ok := l.([]any)
+		if !ok {
+			return nil, false
+		}
+		for _, item := range items {
+			if _, ok := item.(string); !ok {
+				return nil, false
+			}
+			if !slices.Contains(out, item) {
+				out = append(out, item)
+			}
+		}
+	}
+	slices.SortFunc(out, func(a, b any) int { return strings.Compare(a.(string), b.(string)) })
+	return out, true
 }
 
 // inOrder says whether the names a and b share come in the same order.
