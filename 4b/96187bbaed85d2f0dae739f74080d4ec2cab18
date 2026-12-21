@@ -1,0 +1,14 @@
+scripts/accept/network-trust.sh
+  h_0e71f0b33c1b87 357-359,415
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "4b96187bbaed85d2f0dae739f74080d4ec2cab18",
+  "prompts": {},
+  "humans": {
+    "h_0e71f0b33c1b87": {
+      "author": "Djalma Araujo <djalma@nossomos.cc>"
+    }
+  }
+}
