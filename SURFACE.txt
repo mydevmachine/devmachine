@@ -32,6 +32,15 @@ devmachine config unset
 devmachine credentials
 devmachine credentials list
 devmachine credentials push
+devmachine delegate
+devmachine delegate keys
+devmachine delegate kill
+devmachine delegate list
+devmachine delegate new
+devmachine delegate run
+devmachine delegate screen
+devmachine delegate send
+devmachine delegate sessions
 devmachine device
 devmachine device name
 devmachine device self
@@ -174,6 +183,7 @@ devmachine widgets set
 devmachine widgets validate
 devmachine workspaces
 devmachine workspaces defaults
+devmachine workspaces delegate
 devmachine workspaces destroy
 devmachine workspaces edit
 devmachine workspaces list

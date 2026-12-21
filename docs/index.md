@@ -231,6 +231,8 @@ these when something behaves in a way that surprises you.
 
 ### Network, hub and publishing
 
+- [Delegates](how-it-works/delegates.md) — let a workspace work in other
+  workspaces you name, and nowhere else
 - [The hub and its sentinels](how-it-works/hub-and-sentinels.md) — why a
   sentinel dials the hub, what goes through it and what still uses SSH.
 - [Devices and the auth file](how-it-works/devices-and-auth.md) — what each

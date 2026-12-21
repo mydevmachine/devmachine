@@ -7,7 +7,7 @@ registry](how-it-works/the-trust-registry.md).
 
 ## Who trusts whom
 
-A network has three kinds of keys:
+A network has four kinds of keys:
 
 - **Devices**: your computers. A *principal* device can run commands in
   every workspace that has a sentinel. Each one keeps an Ed25519 key in its
@@ -17,6 +17,9 @@ A network has three kinds of keys:
   and sentinels](how-it-works/hub-and-sentinels.md).
 - **Sentinels**: one small service per machine that dials its hubs and runs
   what reaches it.
+- **Delegates**: workspaces you let work in other workspaces, one by one. A
+  stolen delegate's key reaches those and nothing else. See
+  [Delegates](how-it-works/delegates.md).
 
 **Today (v0.26.0)** the list of trusted devices is `auth.yml`, a file in the
 configuration's git repository. Every hub follows that repository and trusts

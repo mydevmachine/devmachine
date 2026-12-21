@@ -11,11 +11,13 @@ import (
 	"io"
 	"net"
 	"net/http"
+	"net/url"
 	"strconv"
 	"strings"
 	"time"
 
 	"github.com/mydevmachine/devmachine/internal/auth"
+	"github.com/mydevmachine/devmachine/internal/delegate"
 	"github.com/mydevmachine/devmachine/internal/hub"
 	"github.com/mydevmachine/devmachine/internal/sessions"
 	"github.com/mydevmachine/devmachine/internal/upload"
@@ -101,6 +103,9 @@ type Options struct {
 	Trust *TrustOptions
 	// Pair, when set, pairs new devices with a ticket. Off by default.
 	Pair *PairOptions
+	// Delegates are the workspaces that may work in other ones, read again on
+	// every request. Nil knows none.
+	Delegates func() (delegate.File, error)
 	// Private, when set, holds the private layer of a split configuration.
 	Private *PrivateOptions
 }
@@ -279,7 +284,7 @@ func Handler(b Backend, o Options) http.Handler {
 	if o.Pair != nil && o.Pair.Store != nil {
 		mountPair(mux, o)
 	}
-	h := logged(o, trusted(o, private(o, pairing(o, guarded(o, bounded(o, named(mux)))))))
+	h := logged(o, trusted(o, private(o, pairing(o, guarded(o, bounded(o, named(delegated(o, b, mux))))))))
 	if o.Hub != nil {
 		mountHub(mux, o.Hub, o.RefreshSessions)
 		return shuttable{Handler: h, shutdown: o.Hub.Close}
@@ -298,10 +303,14 @@ type shuttable struct {
 // the name is read from the path itself.
 func named(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		parts := strings.Split(strings.Trim(r.URL.Path, "/"), "/")
-		if len(parts) >= 5 && parts[1] == "workspaces" && parts[3] == "sessions" && !sessions.ValidName(parts[4]) {
-			fail(w, sessions.ErrBadName)
-			return
+		// Split as the mux does, before %2F is a slash: a name holding one
+		// is refused whole, and not read as its first part.
+		parts := strings.Split(strings.Trim(r.URL.EscapedPath(), "/"), "/")
+		if len(parts) >= 5 && parts[1] == "workspaces" && parts[3] == "sessions" {
+			if name, err := url.PathUnescape(parts[4]); err != nil || !sessions.ValidName(name) {
+				fail(w, sessions.ErrBadName)
+				return
+			}
 		}
 		next.ServeHTTP(w, r)
 	})
@@ -350,6 +359,7 @@ func signedRequest(o Options, replays *auth.ReplayGuard, next http.Handler, w ht
 		problem(w, http.StatusServiceUnavailable, "unavailable", "the server cannot read its auth file")
 		return
 	}
+	devices = signersOf(o, devices)
 	now := time.Now
 	if o.Now != nil {
 		now = o.Now
@@ -379,7 +389,11 @@ func signedRequest(o Options, replays *auth.ReplayGuard, next http.Handler, w ht
 		problem(w, http.StatusUnauthorized, "unauthorized", message)
 		return
 	}
-	note(r, d.Name)
+	if d.Role == delegate.Role {
+		note(r, "delegate "+d.Name)
+	} else {
+		note(r, d.Name)
+	}
 	sentinelPath := strings.HasPrefix(r.URL.Path, sentinelPrefix)
 	switch {
 	case d.Role == auth.Sentinel && !sentinelPath:
@@ -614,6 +628,8 @@ const (
 	CapTrust      = "trust"
 	// CapPrivate: the hub holds the private layer of a split configuration.
 	CapPrivate = "private"
+	// CapDelegates: a workspace's own key opens the workspaces it was given.
+	CapDelegates = "delegates"
 	// CapEventsStats and CapEventsPorts: /v1/events relays machine_stats and
 	// port events when asked. Each machine's sentinel_capabilities says
 	// whether its sentinel sends them.
@@ -638,6 +654,9 @@ func (o Options) capabilities() []string {
 	}
 	if o.Private != nil {
 		out = append(out, CapPrivate)
+	}
+	if o.Delegates != nil {
+		out = append(out, CapDelegates)
 	}
 	if o.Pair != nil {
 		out = append(out, CapPairing)

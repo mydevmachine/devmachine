@@ -139,6 +139,7 @@ func newRoot() (*cobra.Command, *options) {
 		newConfigCmd(opts),
 		newMachinesCmd(opts),
 		newWorkspacesCmd(opts),
+		newDelegateCmd(opts),
 		newAliasesCmd(opts),
 		newSecretsCmd(opts),
 		newDNSCmd(opts),

@@ -36,6 +36,7 @@ func newWorkspacesCmd(opts *options) *cobra.Command {
 		newWorkspacesDefaultsCmd(opts),
 		newWorkspacesRmCmd(opts),
 		newWorkspacesDestroyCmd(opts),
+		newWorkspacesDelegateCmd(opts),
 	)
 	return cmd
 }
@@ -441,6 +442,7 @@ func newWorkspacesRmCmd(opts *options) *cobra.Command {
 				return err
 			}
 			repo.AutoCommit(cmd.Context(), dir, "chore(config): remove workspace "+w.Name)
+			forgetDelegations(cmd, dir, w.Name)
 
 			cmd.Printf("%s is out of the configuration.\n", w.Name)
 			cmd.Printf("The account %s, its home and its files are still on the machine %s.\n",
@@ -601,6 +603,7 @@ func newWorkspacesDestroyCmd(opts *options) *cobra.Command {
 			}
 			record(opts, target{machine: machine, workspace: w.Name}, "workspaces destroy "+w.Name, true)
 			repo.AutoCommit(cmd.Context(), dir, "chore(config): destroy workspace "+w.Name)
+			forgetDelegations(cmd, dir, w.Name)
 
 			if strings.Contains(out, "absent") {
 				cmd.Printf("%s had no account on %s; it is out of the configuration.\n", w.Name, machine.Name)

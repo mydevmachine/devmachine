@@ -98,6 +98,13 @@ func newAuthAddCmd(opts *options) *cobra.Command {
 			if err != nil {
 				return err
 			}
+			dir, _, err := config.Dir(opts.configDir)
+			if err != nil {
+				return err
+			}
+			if err := refuseDelegateKey(dir, line); err != nil {
+				return err
+			}
 			if r, err := openRegistry(opts, cmd.ErrOrStderr()); err != nil || r != nil {
 				if err != nil {
 					return err

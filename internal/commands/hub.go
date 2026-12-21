@@ -9,6 +9,7 @@ import (
 
 	"github.com/mydevmachine/devmachine/internal/auth"
 	"github.com/mydevmachine/devmachine/internal/config"
+	"github.com/mydevmachine/devmachine/internal/delegate"
 	"github.com/mydevmachine/devmachine/internal/device"
 	"github.com/mydevmachine/devmachine/internal/hub"
 	"github.com/mydevmachine/devmachine/internal/layer"
@@ -136,10 +137,11 @@ func newHubServeCmd(opts *options) *cobra.Command {
 			cmd.PrintErrf("Hub serving on http://%s. Stop with Ctrl-C.\n", l.Addr())
 			return serve.Run(ctx, l, serve.Handler(serveBackend{opts: opts, via: reach{sentinels: reg}}, serve.Options{
 				Clients: clients, Logins: logins, Timeout: sessionsTimeout, Log: cmd.ErrOrStderr(), Version: version,
-				Devices: devices,
-				Hub:     reg,
-				Trust:   trustOpts,
-				Pair:    pairOpts,
+				Devices:   devices,
+				Hub:       reg,
+				Trust:     trustOpts,
+				Pair:      pairOpts,
+				Delegates: delegatesIn(private, devices),
 				Private: &serve.PrivateOptions{Store: private, Readers: hubReaders(dir, signer.PublicKey()), Changed: func() {
 					usePrivate()
 					// config.yml may have changed with it: fetch it now.
@@ -216,4 +218,23 @@ func withSentinels(rows any, reg *hub.Registry) (any, error) {
 		}
 	}
 	return list, nil
+}
+
+// delegatesIn reads the delegates from the layer a hub holds. A layer whose
+// signer is not trusted any more gives nobody access.
+func delegatesIn(store *layer.Store, devices func() (auth.File, error)) func() (delegate.File, error) {
+	return func() (delegate.File, error) {
+		held, err := store.Held()
+		if err != nil || held == nil {
+			return delegate.File{}, err
+		}
+		trusted, err := devices()
+		if err != nil {
+			return delegate.File{}, err
+		}
+		if err := held.Verify(trusted); err != nil {
+			return delegate.File{}, err
+		}
+		return delegate.Parse(held.Files)
+	}
 }
