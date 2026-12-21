@@ -2,6 +2,10 @@ package hub
 
 import "sync"
 
+// EventRecovery announces an entry of the trust registry signed with the
+// recovery key, as the hub takes it.
+const EventRecovery = "recovery"
+
 // Event is one change the hub tells its clients about.
 type Event struct {
 	Type string `json:"type"`

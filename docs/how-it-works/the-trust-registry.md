@@ -120,9 +120,11 @@ An Ed25519 key made when the registry is created. Its private half is shown
 once, as a line meant for a password manager or paper, and never written to
 disk by the CLI. It can sign any entry, including adding a principal when
 every device is lost, and rotating itself (`rotate-recovery`, signed by the
-old recovery key). Every entry it signs is shown by `devmachine auth list`
-and announced by each hub in its event stream, so its use cannot go
-unnoticed.
+old recovery key). Every entry it signs is shown by `devmachine auth list`,
+under "Signed with the recovery key" (`recovery_uses` in JSON), and announced
+by each hub as it takes the entry: a `recovery` event on `/v1/events`,
+`{"seq", "time", "op", "device"}`, and a line in the hub's log. So its use
+cannot go unnoticed.
 
 ### The hubs
 

@@ -79,7 +79,8 @@ func newHubServeCmd(opts *options) *cobra.Command {
 			if err != nil {
 				return err
 			}
-			reg := hub.NewRegistry(hub.NewBroker())
+			broker := hub.NewBroker()
+			reg := hub.NewRegistry(broker)
 			reg.SetSigner(signer)
 			go sweep(ctx, reg)
 			reader := &sessionsReader{opts: opts, reg: reg}
@@ -101,6 +102,12 @@ func newHubServeCmd(opts *options) *cobra.Command {
 					}
 					store.Pin(h)
 				}
+				log := cmd.ErrOrStderr()
+				store.OnRecovery(func(u trust.RecoveryUse) {
+					// Its use is announced, so it cannot go unnoticed.
+					fmt.Fprintf(log, "The recovery key signed entry %d: %s %s.\n", u.Seq, u.Op, u.Device)
+					broker.Publish(hub.Event{Type: hub.EventRecovery, Data: u})
+				})
 				devices = store.AuthFile
 				trustOpts = &serve.TrustOptions{Store: store, Readers: hubReaders(dir, signer.PublicKey())}
 				go exchangeTrust(ctx, store, dir, signer, trustExchangeEvery, cmd.ErrOrStderr())
