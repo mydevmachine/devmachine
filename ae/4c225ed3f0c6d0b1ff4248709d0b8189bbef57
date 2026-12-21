@@ -1,0 +1,29 @@
+docs/how-it-works/the-trust-registry.md
+  s_a03a01f733f843::t_ecd88af3efcbc3 166-176,259-260
+internal/commands/auth_registry.go
+  s_a03a01f733f843::t_3b18b0e25fcd1e 145-148,520-524,760,770-775,778-781
+internal/commands/auth_registry_test.go
+  s_a03a01f733f843::t_ff074b4c355c33 16,624-711
+internal/commands/hub_trust.go
+  s_a03a01f733f843::t_db735b2ec613f6 6,82-85
+internal/trust/trust.go
+  s_a03a01f733f843::t_171743df77e001 75
+internal/trust/trust_test.go
+  s_a03a01f733f843::t_562ac5f18bd51a 406,469-542
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "ae4c225ed3f0c6d0b1ff4248709d0b8189bbef57",
+  "prompts": {},
+  "sessions": {
+    "s_a03a01f733f843": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "21f065e4-fac2-461b-b284-ee518236ec8d",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Djalma Araujo <djalma@nossomos.cc>"
+    }
+  }
+}
