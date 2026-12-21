@@ -32,6 +32,10 @@ provision:
     script: |
       #!/bin/bash
       set -eux
+      # Lima runs this on every boot. A second run would delete the key `setup`
+      # installed and turn password login back on.
+      done=/var/lib/devmachine-local-provisioned
+      if [ -e "$done" ]; then exit 0; fi
       echo "root:devmachine" | chpasswd
       # Arch ships 99-archlinux.conf, and cloud-init may write
       # PasswordAuthentication no. In sshd_config the FIRST value of a key
@@ -42,3 +46,4 @@ provision:
       # through the unprivileged user, which is untouched.
       rm -f /root/.ssh/authorized_keys
       systemctl restart sshd
+      touch "$done"
