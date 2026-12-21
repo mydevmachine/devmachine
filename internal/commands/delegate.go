@@ -397,6 +397,11 @@ func removeDelegate(cmd *cobra.Command, opts *options, dir string, hubs []hubEnt
 // that one made later under its name does not inherit anything.
 func forgetDelegations(cmd *cobra.Command, dir, name string) {
 	hubs, err := readHubs(dir)
+	if errors.Is(err, errHubAddresses) {
+		cmd.PrintErrf("%s may still be a delegate, or be named in one, on the hubs: %v\n"+
+			"Run `devmachine workspaces delegate` once this computer has the private layer.\n", name, err)
+		return
+	}
 	if err != nil || len(hubs.Hubs) == 0 {
 		return
 	}

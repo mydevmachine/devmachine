@@ -128,6 +128,26 @@ func privateSettingsCheck(opts *options, dir string) (doctor.Check, bool) {
 			"run `devmachine config split --yes`"}, true
 }
 
+var errHubTooOldForHubs = errors.New("is too old to find the other hubs in the private layer: update it with `devmachine update`")
+
+// hubsHoldCapability refuses while a hub is down or does not list capability.
+func hubsHoldCapability(ctx context.Context, hubs []hubEntry, capability string, tooOld error) error {
+	var errs []error
+	for _, h := range hubs {
+		caps, err := hubCapabilities(ctx, h.Address)
+		if err == nil && !slices.Contains(caps, capability) {
+			err = tooOld
+		}
+		if err != nil {
+			errs = append(errs, fmt.Errorf("%s: %w", h.Name, err))
+		}
+	}
+	if len(errs) > 0 {
+		return fmt.Errorf("every hub must be up and new enough:\n%w", errors.Join(errs...))
+	}
+	return nil
+}
+
 // hubsHoldPrivateSettings refuses while a hub cannot read a private layer
 // that holds settings: it would keep running on the configuration it had.
 func hubsHoldPrivateSettings(ctx context.Context, dir string) error {

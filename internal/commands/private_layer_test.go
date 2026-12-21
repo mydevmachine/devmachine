@@ -46,6 +46,7 @@ type layerNet struct {
 
 type layerHub struct {
 	name  string
+	url   string
 	key   ssh.Signer
 	dir   string
 	store *layer.Store
@@ -55,6 +56,9 @@ type layerHub struct {
 	// oldSettings is a hub that holds the private layer but not package
 	// settings in it, as v0.27 did.
 	oldSettings bool
+	// oldHubs is a hub that holds package settings but finds its peers in
+	// hub.yml only.
+	oldHubs bool
 }
 
 type layerDevice struct{ dir, state string }
@@ -67,6 +71,7 @@ func newLayerNet(t *testing.T, names ...string) *layerNet {
 		srv := httptest.NewUnstartedServer(nil)
 		srv.Config.Handler = hubSwitch(h)
 		srv.Start()
+		h.url = srv.URL
 		t.Cleanup(srv.Close)
 		n.hubYML += "  - name: " + name + "\n    address: " + srv.URL + "\n    key: " +
 			strings.TrimSpace(string(ssh.MarshalAuthorizedKey(h.key.PublicKey()))) + "\n    since: 2026-01-01T00:00:00Z\n"
@@ -115,8 +120,13 @@ func (n *layerNet) git(from layerDevice, to ...string) {
 	if err != nil {
 		n.t.Fatal(err)
 	}
+	hubs, err := os.ReadFile(filepath.Join(from.dir, hubFileName))
+	if err != nil {
+		n.t.Fatal(err)
+	}
 	for _, dir := range to {
 		writeText(n.t, filepath.Join(dir, config.FileName), string(body))
+		writeText(n.t, filepath.Join(dir, hubFileName), string(hubs))
 	}
 }
 
@@ -193,7 +203,7 @@ func TestSplittingWithHubsKeepsThemAnsweringAndAnotherComputerJoins(t *testing.T
 	if out, err := b.run(t, "machines", "list"); err == nil || !strings.Contains(err.Error(), "config sync") {
 		t.Fatalf("a computer without the private layer: %v\n%s", err, out)
 	}
-	if out := b.must(t, "config", "sync"); !strings.Contains(out, "Taken from the hubs: version 1") {
+	if out := b.must(t, "config", "sync", "--hub", n.hubs[0].url); !strings.Contains(out, "Taken from the hubs: version 1") {
 		t.Fatal(out)
 	}
 	if hostOf(t, b.dir, "office") != "203.0.113.11" {
@@ -220,7 +230,7 @@ func splitNet(t *testing.T) (*layerNet, layerDevice, layerDevice) {
 	n.git(a, n.hubs[0].dir, n.hubs[1].dir)
 	a.must(t, "config", "split", "--yes")
 	n.git(a, n.hubs[0].dir, n.hubs[1].dir, b.dir)
-	b.must(t, "config", "sync")
+	b.must(t, "config", "sync", "--hub", n.hubs[0].url)
 	for _, h := range n.hubs {
 		activatePrivate(h.dir, h.store, &h.log)
 	}
@@ -399,6 +409,10 @@ func hubSwitch(h *layerHub) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if h.down {
 			http.Error(w, "down", http.StatusBadGateway)
+			return
+		}
+		if h.oldHubs && r.URL.Path == "/v1/health" {
+			_, _ = io.WriteString(w, `{"ok":true,"version":"0.28.0","capabilities":["files","signatures","private","private.settings"]}`)
 			return
 		}
 		if h.oldSettings && r.URL.Path == "/v1/health" {

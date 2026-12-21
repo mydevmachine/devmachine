@@ -22,8 +22,18 @@ import (
 // connection to each of them, and a client asks the first that answers.
 const hubFileName = "hub.yml"
 
-// hubFormat is the version of hub.yml this CLI writes.
-const hubFormat = 1
+// hubFormat is the newest version of hub.yml this CLI reads. Format 1 holds
+// each hub's address; format 2 leaves the addresses to the private layer of a
+// split configuration, so a CLI from before stops and asks to be updated.
+const (
+	hubFormat        = 2
+	hubFormatAddress = 1
+)
+
+// errHubAddresses means hub.yml leaves the addresses to a private layer this
+// computer does not have. readHubs still answers the names and keys.
+var errHubAddresses = errors.New("the hubs' addresses are in the private layer, which is not on this computer: " +
+	"`devmachine config sync --hub <address>` takes it from a hub")
 
 // beforeHubPush runs between a hub.yml commit and its push. Tests use it to
 // let another device push first.
@@ -33,7 +43,7 @@ var beforeHubPush = func() {}
 // clients reach it at, and its public key, which sentinels pin.
 type hubEntry struct {
 	Name    string    `yaml:"name" json:"name"`
-	Address string    `yaml:"address" json:"address"`
+	Address string    `yaml:"address,omitempty" json:"address"`
 	Key     string    `yaml:"key" json:"key"`
 	Since   time.Time `yaml:"since" json:"since"`
 }
@@ -44,7 +54,7 @@ type hubFile struct {
 }
 
 func readHubs(dir string) (hubFile, error) {
-	f := hubFile{Format: hubFormat, Hubs: []hubEntry{}}
+	f := hubFile{Format: hubFormatAddress, Hubs: []hubEntry{}}
 	body, err := os.ReadFile(filepath.Join(dir, hubFileName))
 	if errors.Is(err, os.ErrNotExist) {
 		return f, nil
@@ -61,7 +71,37 @@ func readHubs(dir string) (hubFile, error) {
 	if f.Hubs == nil {
 		f.Hubs = []hubEntry{}
 	}
+	if f.Format < hubFormat {
+		return f, nil
+	}
+	addresses, err := privateHubAddresses(dir)
+	if err != nil {
+		return f, err
+	}
+	for i := range f.Hubs {
+		f.Hubs[i].Address = addresses[f.Hubs[i].Name]
+		if f.Hubs[i].Address == "" {
+			return f, fmt.Errorf("%w (%s has none there)", errHubAddresses, f.Hubs[i].Name)
+		}
+	}
 	return f, nil
+}
+
+func privateHubAddresses(dir string) (map[string]string, error) {
+	if !config.IsSplit(dir) {
+		return nil, errHubAddresses
+	}
+	return config.PrivateHubs(dir)
+}
+
+// knownHubs is the hubs readHubs could find an address for, for a hub that
+// runs before the private layer reaches it: it still knows its peers' keys.
+func knownHubs(dir string) []hubEntry {
+	f, err := readHubs(dir)
+	if err != nil && !errors.Is(err, errHubAddresses) {
+		return nil
+	}
+	return f.Hubs
 }
 
 // put adds the hub, or replaces the entry with its name.
@@ -81,8 +121,25 @@ func (f *hubFile) remove(name string) bool {
 	return len(f.Hubs) != n
 }
 
+// writeHubs writes hub.yml in the format f has. Format 2 puts the addresses in
+// the private layer and leaves them out of the file.
 func writeHubs(dir string, f hubFile) error {
-	f.Format = hubFormat
+	if f.Format == 0 {
+		f.Format = hubFormatAddress
+	}
+	if f.Format >= hubFormat {
+		addresses := map[string]string{}
+		hubs := make([]hubEntry, len(f.Hubs))
+		for i, h := range f.Hubs {
+			addresses[h.Name] = h.Address
+			h.Address = ""
+			hubs[i] = h
+		}
+		if err := config.SetPrivateHubs(dir, addresses); err != nil {
+			return err
+		}
+		f.Hubs = hubs
+	}
 	body, err := yaml.Marshal(f)
 	if err != nil {
 		return fmt.Errorf("encoding %s: %w", hubFileName, err)
@@ -126,8 +183,16 @@ func updateHubs(ctx context.Context, dir, message string, change func(*hubFile) 
 		if err := change(&f); err != nil {
 			return err
 		}
+		before, _ := os.ReadFile(filepath.Join(dir, hubFileName))
 		if err := writeHubs(dir, f); err != nil {
 			return err
+		}
+		if f.Format >= hubFormat && len(f.Hubs) > 0 {
+			// The hubs learn the addresses before git tells them about a hub.
+			if _, err := syncPrivate(ctx, dir, f.Hubs, false); err != nil {
+				_ = os.WriteFile(filepath.Join(dir, hubFileName), before, 0o644)
+				return fmt.Errorf("the hubs did not take the new address, so nothing was changed: %w", err)
+			}
 		}
 		if err := repo.CommitFiles(ctx, dir, message, hubFileName); errors.Is(err, repo.ErrNothingToCommit) {
 			return nil

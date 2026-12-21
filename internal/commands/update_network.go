@@ -438,11 +438,7 @@ func (u *updater) verifyHub(ctx context.Context, root remote.Client, l machineLa
 }
 
 func (u *updater) hubAddress(name string) string {
-	f, err := readHubs(u.dir)
-	if err != nil {
-		return ""
-	}
-	for _, h := range f.Hubs {
+	for _, h := range knownHubs(u.dir) {
 		if h.Name == name {
 			return h.Address
 		}
@@ -513,8 +509,12 @@ func deviceCanSign() bool {
 }
 
 func (u *updater) anyHub() bool {
-	f, err := readHubs(u.dir)
-	return err == nil && len(f.Hubs) > 0
+	for _, h := range knownHubs(u.dir) {
+		if h.Address != "" {
+			return true
+		}
+	}
+	return false
 }
 
 func (u *updater) askSentinel(ctx context.Context, machine, want string) error {

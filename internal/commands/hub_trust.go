@@ -25,13 +25,9 @@ var trustExchangeEvery = time.Minute
 // hub.yml is in git, so it only says where to look and who may read: what a
 // hub adopts is verified from the anchor.
 func otherHubs(dir string, self ssh.PublicKey) []hubEntry {
-	f, err := readHubs(dir)
-	if err != nil {
-		return nil
-	}
 	mine := ssh.FingerprintSHA256(self)
 	var others []hubEntry
-	for _, h := range f.Hubs {
+	for _, h := range knownHubs(dir) {
 		pub, _, _, _, err := ssh.ParseAuthorizedKey([]byte(h.Key))
 		if err != nil || ssh.FingerprintSHA256(pub) == mine {
 			continue
@@ -69,6 +65,9 @@ func exchangeTrust(ctx context.Context, store *trust.Store, dir string, signer s
 
 func exchangeOnce(ctx context.Context, store *trust.Store, dir string, signer ssh.Signer, log io.Writer) {
 	for _, h := range otherHubs(dir, signer.PublicKey()) {
+		if h.Address == "" {
+			continue
+		}
 		theirs, err := fetchLog(ctx, h.Address, signer)
 		if err != nil {
 			fmt.Fprintf(log, "trust: reading %s: %v\n", h.Name, err)

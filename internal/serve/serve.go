@@ -631,6 +631,9 @@ const (
 	// CapPrivateSettings: the hub reads a private layer that holds package
 	// settings (private.yml format 2).
 	CapPrivateSettings = "private.settings"
+	// CapPrivateHubs: the hub finds the other hubs' addresses in the private
+	// layer (hub.yml format 2).
+	CapPrivateHubs = "private.hubs"
 	// CapDelegates: a workspace's own key opens the workspaces it was given.
 	CapDelegates = "delegates"
 	// CapEventsStats and CapEventsPorts: /v1/events relays machine_stats and
@@ -656,7 +659,7 @@ func (o Options) capabilities() []string {
 		out = append(out, CapTrust)
 	}
 	if o.Private != nil {
-		out = append(out, CapPrivate, CapPrivateSettings)
+		out = append(out, CapPrivate, CapPrivateSettings, CapPrivateHubs)
 	}
 	if o.Delegates != nil {
 		out = append(out, CapDelegates)

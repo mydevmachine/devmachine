@@ -100,7 +100,9 @@ address, or reached by somebody in between, runs nothing.
 
 A network may run more than one hub, and each answers for all of it.
 `hub.yml`, in the configuration, lists them: each hub's name, the address
-sentinels and clients reach it at, and its public key. Every sentinel keeps a
+sentinels and clients reach it at, and its public key. In a split
+configuration the addresses are in the private layer instead, and `hub.yml`
+keeps the names and keys. Every sentinel keeps a
 connection open to every hub it was deployed with, so each hub sees every
 machine, and a client asks the first hub that answers. When one hub's
 computer is off, the others keep answering, and nothing has to fail over.
