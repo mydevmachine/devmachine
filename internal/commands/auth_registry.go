@@ -125,7 +125,7 @@ func openRegistryIn(dir string, out io.Writer) (*registry, error) {
 // both of whose branches remove a device, is named and ignored. Entries of
 // this device's own that a merge dropped are signed again on the new head.
 func (r *registry) refresh(ctx context.Context) {
-	defer r.rebaseOrphans(ctx)
+	defer r.reportOrphans()
 	for _, h := range r.hubs {
 		theirs, err := fetchLog(ctx, h.Address, r.signer)
 		if err != nil {
@@ -142,7 +142,7 @@ func (r *registry) refresh(ctx context.Context) {
 			}
 		}
 		if _, err := r.store.Adopt(theirs.Entries); err != nil {
-			fmt.Fprintf(r.out, "%s: its log does not keep the history this device verified (%v); ignored\n", h.Name, err)
+			fmt.Fprintf(r.out, "%s: its log cannot be merged with this device's (%v); ignored\n", h.Name, err)
 		}
 	}
 }
@@ -178,42 +178,54 @@ func (r *registry) push(ctx context.Context) (reached int) {
 	return reached
 }
 
-// rebaseOrphans signs again, on the head this device now holds, each entry
-// of its own a merge dropped, unless the log already says the same: the
-// device is in it for an add, out of it for a removal.
-func (r *registry) rebaseOrphans(ctx context.Context) {
+// reportOrphans names each entry of this device's own that a merge dropped
+// and says what to run to sign it again on the new head. It never signs by
+// itself: the winning branch may have removed that device on purpose.
+func (r *registry) reportOrphans() {
 	mine := ssh.FingerprintSHA256(r.signer.PublicKey())
+	state, err := r.store.State()
+	if err != nil {
+		return
+	}
 	for _, e := range r.store.Orphans() {
 		if e.By != mine || e.Device == nil || (e.Op != trust.OpAdd && e.Op != trust.OpRemove) {
 			continue
-		}
-		state, err := r.store.State()
-		if err != nil {
-			return
 		}
 		d, in := state.Named(e.Device.Name)
 		if (e.Op == trust.OpAdd && in && d.Key == e.Device.Key) || (e.Op == trust.OpRemove && !in) {
 			continue
 		}
-		if err := r.sign(ctx, e.Op, e.Device); err != nil {
-			fmt.Fprintf(r.out, "Entry %d (%s %s) lost a fork to another principal's, and signing it again failed: %v. Run the command again.\n",
-				e.Seq, e.Op, e.Device.Name, err)
+		if e.Op == trust.OpAdd && removedSince(r.store.Log(), e.Device.Name, e.Seq) {
+			// The winning branch removed that name on purpose: not suggested back.
+			fmt.Fprintf(r.out, "Your entry %d (add %s) lost a fork to a branch that removed %s.\n", e.Seq, e.Device.Name, e.Device.Name)
 			continue
 		}
-		fmt.Fprintf(r.out, "Entry %d (%s %s) lost a fork to another principal's; it is signed again on the new head.\n", e.Seq, e.Op, e.Device.Name)
+		again := "devmachine auth rm " + e.Device.Name
+		if e.Op == trust.OpAdd {
+			again = "devmachine auth add " + e.Device.Name + " --key '" + e.Device.Key + "'"
+			if e.Device.Role != auth.Principal {
+				again = "devmachine sentinel deploy " + e.Device.Machine
+			}
+		}
+		fmt.Fprintf(r.out, "Your entry %d (%s %s) lost a fork to another principal's and is not in the registry. If you still want it, run: %s\n",
+			e.Seq, e.Op, e.Device.Name, again)
 	}
+}
+
+// removedSince says whether log removes the device name at or after seq.
+func removedSince(log []trust.Entry, name string, seq int) bool {
+	for _, e := range log {
+		if e.Seq >= seq && e.Op == trust.OpRemove && e.Device != nil && e.Device.Name == name {
+			return true
+		}
+	}
+	return false
 }
 
 // write signs one entry on the newest log the hubs give, keeps it and sends
 // it to them.
 func (r *registry) write(ctx context.Context, op trust.Op, d *trust.Device) error {
 	r.refresh(ctx)
-	return r.sign(ctx, op, d)
-}
-
-// sign is write on the log this device holds now, without reading the hubs
-// first.
-func (r *registry) sign(ctx context.Context, op trust.Op, d *trust.Device) error {
 	state, err := r.store.State()
 	if err != nil {
 		return err
