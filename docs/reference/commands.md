@@ -1629,7 +1629,7 @@ devmachine hub serve [--listen 127.0.0.1:7433] [--token-file path] [--allow-logi
 devmachine hub join --address url
 devmachine hub leave [name]
 devmachine hub get <path> [--hub url]
-devmachine hub events [--hub url]
+devmachine hub events [--machine-stats] [--ports] [--git] [--hub url]
 devmachine hub follow <workspace> <session> [--hub url] [--json] [--raw]
 devmachine hub sync
 ```
@@ -1666,7 +1666,9 @@ The hub answers for the whole network, and a network may have several. See
   remote and no uncommitted change to a tracked file.
 - `get` calls the API with this device's key and prints the answer.
 - `events` follows `/v1/events` with this device's key and prints one JSON
-  object per line, `{"type", "data"}`. It connects again on its own,
+  object per line, `{"type", "data"}`. `--machine-stats` adds each machine's
+  reading as it changes, `--ports` a port that opened or closed, and `--git`
+  a repository that moved, from the sentinels that send them. It connects again on its own,
   printing `{"type": "hub", "data": {"connected": false, "error"}}` while
   the hub cannot be reached and `{"connected": true}` once it can; it stops
   only when the hub refuses the key. The app follows the hub this way.
@@ -2384,7 +2386,7 @@ closes it, nothing left running.
 ## machine
 
 ```
-devmachine machine setup
+devmachine machine setup [--yes]
 devmachine machine doctor
 ```
 
@@ -2398,7 +2400,7 @@ with `ssh_aliases: true`; otherwise it reports `skip` — you keep the file
 yourself.
 
 `setup` installs what is missing via Homebrew on a Mac; on Linux it names
-what to install instead of guessing. Never installs an editor, shell
+what to install instead of guessing. It asks first, unless `--yes`. Never installs an editor, shell
 plugins or language runtimes — that stays your choice.
 
 ## secrets
@@ -2544,7 +2546,7 @@ devmachine packages rm  <name> [--machine m | --workspace w] [--check] [--yes]
 devmachine packages install <git-address>[@<ref>] [--check] [--yes]
 devmachine packages update <name> [--check] [--yes]
 devmachine packages remove <name> [--yes]
-devmachine packages new <name> [--scope machine|workspace] [--into <dir>]
+devmachine packages new <name> [--scope machine|workspace] [--kind dns] [--into <dir>]
 devmachine packages validate <dir>
 devmachine packages schema [--json]
 devmachine packages help <name> [--json]
@@ -2710,7 +2712,8 @@ and deletes nothing. `--format json` prints `{"package", "path",
 "removed"}`.
 
 `new` writes a package that already passes `validate`; refuses to
-overwrite one that exists. `validate` reports every problem at once, with
+overwrite one that exists. `--kind dns` writes a [DNS
+provider](dns-provider-contract.md) instead. `validate` reports every problem at once, with
 file and line. It also prints warnings, which do not fail it: today, a
 package that reads `devmachine_account` without registering it (see
 [troubleshooting](../troubleshooting.md#packages-validate-warns-about-devmachine_account)). `--format json` adds them as
@@ -2796,12 +2799,13 @@ connects ([troubleshooting](../troubleshooting.md#workspace-x-lives-on-y-not-z))
 ## update
 
 ```
-devmachine update [--machine m] [--skip-cli] [--skip-packages] [--yes]
+devmachine update [--machine m] [--skip-cli] [--skip-packages] [--binary path] [--check | --yes]
+devmachine update --rollback <machine>
 devmachine update --no-machines [--skip-cli] [--skip-packages] [--format json]
 devmachine update --cli-only [--format json]
 ```
 
-Brings everything up to date, then stops before it changes a machine. Five
+Brings everything up to date, then stops before it changes a machine. Six
 steps, in order, each with a short header:
 
 1. **CLI** — asks GitHub for the newest release. If it is newer: when
@@ -2820,17 +2824,24 @@ steps, in order, each with a short header:
    Warnings and failed checks are shown, and the run goes on. A machine
    that cannot be reached skips step 5.
 5. **Sync check** — `sync --check` on every machine it reached, and the
-   tasks each one would change. If any would change, it asks once: `Apply
-   these changes with sync? [y/N]`. Yes runs `sync` on those machines. No,
-   an empty answer, or no terminal at all prints the exact `devmachine sync`
-   command to run later.
+   tasks each one would change.
+6. **Network** — each machine whose hub or sentinel runs another version, hubs
+   first. A machine that is offline is named and left for the next run.
+
+If anything would change, it asks once, for the sync and the network together.
+Yes runs `sync` on those machines and upgrades the network. No, an empty
+answer, or no terminal at all prints the exact commands to run later. See [how
+the network is upgraded](../how-it-works/updating.md).
 
 | Flag | Meaning |
 | --- | --- |
 | `--skip-cli` | leave the CLI as it is |
 | `--skip-packages` | leave the packages pin as it is |
-| `--yes` | answer yes to the sync question — this changes machines; use it only in automation you trust |
-| `--no-machines` | run steps 1 to 3 and stop: no doctor, no sync check, never a question. It takes `--skip-cli` and `--skip-packages`, and refuses `--yes`, `--cli-only` and `--machine` |
+| `--check` | print what the sync and the network upgrade would change, and change nothing on a machine |
+| `--yes` | answer yes to that question: it syncs and upgrades the network. This changes machines; use it only in automation you trust |
+| `--binary` | the devmachine binary built for the machines, for one that cannot download this CLI's release |
+| `--rollback <machine>` | put back the hub and sentinel version that machine ran before its last upgrade |
+| `--no-machines` | run steps 1 to 3 and stop: no doctor, no sync check, never a question. It takes `--skip-cli` and `--skip-packages`, and refuses `--yes`, `--check`, `--rollback`, `--binary`, `--cli-only` and `--machine` |
 | `--cli-only` | run step 1 alone and stop: no packages pin, skills, doctor or sync, and no configuration is read. It cannot be combined with the other flags or `--machine` |
 
 With `--cli-only`, a build from source (`devmachine version` says `dev`)
