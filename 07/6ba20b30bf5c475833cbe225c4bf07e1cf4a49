@@ -1,0 +1,19 @@
+scripts/accept/network-trust.sh
+  s_a03a01f733f843::t_10008fb2c75508 399,404-409,531
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "076ba20b30bf5c475833cbe225c4bf07e1cf4a49",
+  "prompts": {},
+  "sessions": {
+    "s_a03a01f733f843": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "21f065e4-fac2-461b-b284-ee518236ec8d",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Djalma Araujo <djalma@nossomos.cc>"
+    }
+  }
+}
