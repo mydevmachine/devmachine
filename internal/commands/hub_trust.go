@@ -3,6 +3,7 @@ package commands
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -78,6 +79,10 @@ func exchangeOnce(ctx context.Context, store *trust.Store, dir string, signer ss
 			continue
 		}
 		changed, err := store.Adopt(theirs.Entries)
+		if errors.Is(err, trust.ErrFork) {
+			fmt.Fprintf(log, "trust: %s: %v; the hubs trust different devices until a principal runs `devmachine auth registry resolve`\n", h.Name, err)
+			continue
+		}
 		if err != nil {
 			fmt.Fprintf(log, "trust: merging %s: %v\n", h.Name, err)
 			continue

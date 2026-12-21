@@ -400,10 +400,16 @@ LISTED=$("$DM" auth list 2>&1)
 contains "$LISTED" "Signed with the recovery key:" "auth list shows what the recovery key signed" || true
 contains "$LISTED" "rotate-recovery" "auth list shows the recovery key replaced itself" || true
 check "the hub announced the recovery key's use" on_vm "journalctl -u devmachine-hub --no-pager | grep -q 'The recovery key signed entry'"
-if printf '%s\n' "$RECOVERY" | "$DM" auth registry recover --remove spare2 >>"$SCENARIO_LOG_DIR/checks.log" 2>&1; then
+if OLD=$(printf '%s\n' "$RECOVERY" | "$DM" auth registry recover --remove spare2 2>&1); then
   fail "the old recovery key no longer works"
 else
   pass "the old recovery key no longer works"
+fi
+printf '%s\n' "$OLD" >>"$SCENARIO_LOG_DIR/checks.log"
+if printf '%s\n' "$OLD" | grep -Eq '400 Bad Request: [a-z]'; then
+  pass "the hub's refusal of the old recovery key says why"
+else
+  fail "the hub's refusal of the old recovery key says why"
 fi
 check "the device the old key tried to remove is still trusted" as_device "$SPARE2_STATE" hub get --hub "$HUB" /v1/machines
 check "the new recovery key removes it" sh -c "printf '%s\n' \"\$1\" | '$DM' auth registry recover --remove spare2" _ "$NEW_RECOVERY"
@@ -455,6 +461,48 @@ as_device "$PEER_STATE" device name peer >/dev/null 2>&1
 PEER_KEY=$(as_device "$PEER_STATE" --format json device show | python3 -c 'import json,sys; print(json.load(sys.stdin)["public_key"])')
 check "auth add trusts a second principal on both hubs" "$DM" auth add peer --key "$PEER_KEY"
 check "the second principal takes the registry" as_device "$PEER_STATE" auth join --anchor "$ANCHOR"
+
+# Now a fork whose two branches both revoke, which no hub settles on its own:
+# each principal removes a different sentinel on a different hub.
+for n in box-one box-two; do
+  mkdir -p "$SCENARIO_DIR/$n"
+  as_device "$SCENARIO_DIR/$n" device name "$n" >/dev/null 2>&1
+  BOX_KEY=$(as_device "$SCENARIO_DIR/$n" --format json device show | python3 -c 'import json,sys; print(json.load(sys.stdin)["public_key"])')
+  "$DM" auth add "$n" --role sentinel --key "$BOX_KEY" >>"$SCENARIO_LOG_DIR/checks.log" 2>&1 || die "could not add $n"
+done
+check "the operator removes box-one on the first hub only" env DEVMACHINE_CONFIG="$ONLY1" "$DM" auth rm box-one
+check "the second principal removes box-two on the second hub only" env DEVMACHINE_CONFIG="$ONLY2" DEVMACHINE_STATE="$PEER_STATE" "$DM" auth rm box-two
+STATUS=$("$DM" auth registry status 2>&1)
+printf '%s\n' "$STATUS" >"$SCENARIO_LOG_DIR/fork-status.log"
+contains "$STATUS" "forked: run \`devmachine auth registry resolve\`" "auth registry status names the fork the hubs cannot settle" || true
+RESOLVED=$("$DM" auth registry resolve 2>&1)
+printf '%s\n' "$RESOLVED" >"$SCENARIO_LOG_DIR/resolve.log"
+contains "$RESOLVED" "remove box-two" "auth registry resolve carries the other branch's removal" || true
+contains "$RESOLVED" "The fork is settled" "auth registry resolve settles the fork" || true
+# The hubs exchange their logs now: the second takes the settled branch.
+both_hubs() {
+  { printf 'format: 1\nhubs:\n'; hub_entry "$VM-hub" "$HUB" "$HUB_KEY"; hub_entry "$VM-hub2" "$HUB2" "$HUB2_KEY"; } >"$SCENARIO_DIR/both-hubs.yml"
+  copy_to_vm "$SCENARIO_DIR/both-hubs.yml" /tmp/both-hubs.yml >/dev/null 2>&1 \
+    && on_vm "cp $HUB_STATE/config/hub.yml $HUB_STATE/hub.yml.kept; cp /tmp/both-hubs.yml $HUB_STATE/config/hub.yml; cp /tmp/both-hubs.yml $HUB2_STATE/config/hub.yml" >/dev/null
+}
+both_hubs || die "could not make the hubs exchange"
+same_heads() { [ "$(curl -fsS "$HUB/v1/trust/head")" = "$(curl -fsS "$HUB2/v1/trust/head")" ]; }
+wait_for "the second hub to take the settled branch" same_heads
+pass "the second hub takes the settled branch at its next exchange"
+on_vm "cp $HUB_STATE/hub.yml.kept $HUB_STATE/config/hub.yml; printf 'format: 1\nhubs: []\n' > $HUB2_STATE/config/hub.yml" >/dev/null \
+  || die "could not stop the hubs exchanging"
+THEIRS=$(as_device "$PEER_STATE" auth list 2>&1)
+printf '%s\n' "$THEIRS" >>"$SCENARIO_LOG_DIR/resolve.log"
+if printf '%s\n' "$THEIRS" | grep -Eq '^box-(one|two)' || printf '%s\n' "$THEIRS" | grep -q "cannot be merged\|registry resolve"; then
+  fail "the second principal takes the settled branch, with both sentinels removed"
+else
+  pass "the second principal takes the settled branch, with both sentinels removed"
+fi
+STATUS=$("$DM" auth registry status 2>&1)
+case "$STATUS" in
+  *"registry resolve"*) fail "auth registry status no longer names a fork to resolve" ;;
+  *) pass "auth registry status no longer names a fork to resolve" ;;
+esac
 for n in fork-a fork-b; do
   mkdir -p "$SCENARIO_DIR/$n"
   as_device "$SCENARIO_DIR/$n" device name "$n" >/dev/null 2>&1
@@ -481,6 +529,7 @@ if [ -n "$WINNER" ] && [ "$(printf '%s\n' "$THEIRS" | grep -Eo '^fork-[ab]' | he
 else
   fail "both principals hold the same winning entry, and only it"
 fi
+
 on_vm "systemctl stop devmachine-hub2" >/dev/null 2>&1 || true
 
-scenario_done 62 "network-trust"
+scenario_done 71 "network-trust"

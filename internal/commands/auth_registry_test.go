@@ -11,8 +11,11 @@ import (
 	"testing"
 	"time"
 
+	"golang.org/x/crypto/ssh"
+
 	"github.com/mydevmachine/devmachine/internal/auth"
 	"github.com/mydevmachine/devmachine/internal/device"
+	"github.com/mydevmachine/devmachine/internal/doctor"
 	"github.com/mydevmachine/devmachine/internal/serve"
 	"github.com/mydevmachine/devmachine/internal/trust"
 )
@@ -627,5 +630,159 @@ func TestARemovalWinsTheForkAndTheDroppedAddIsNamed(t *testing.T) {
 	}
 	if !strings.Contains(listed, "devmachine auth add z") || strings.Contains(listed, "auth add x") || regexp.MustCompile(`(?m)^x `).MatchString(listed) {
 		t.Fatalf("after a removal won the fork:\n%s", listed)
+	}
+}
+
+func TestAuthRegistryResolveCarriesTheOtherBranchsRevocations(t *testing.T) {
+	w := newRegistryWorld(t)
+	if _, err := w.as("operator", "", "auth", "join"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := w.as("operator", "", "auth", "add", "box", "--role", "sentinel", "--key", w.key("box")); err != nil {
+		t.Fatal(err)
+	}
+	out, err := w.as("operator", "", "auth", "registry", "init", "--yes")
+	if err != nil {
+		t.Fatalf("init: %v\n%s", err, out)
+	}
+	anchor, line := anchorLine.FindStringSubmatch(out)[1], recoveryLine.FindString(out)
+	w.startHubs(anchor)
+	if _, err := w.as("operator", "", "auth", "registry", "push"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := w.as("operator", "", "auth", "add", "phone", "--key", w.key("phone")); err != nil {
+		t.Fatal(err)
+	}
+	if out, err := w.as("operator", "", "auth", "registry", "resolve"); err != nil || !strings.Contains(out, "nothing to sign") {
+		t.Fatalf("resolve with no fork: %v\n%s", err, out)
+	}
+
+	// On a-hub the operator removes the sentinel; on b-hub the recovery key
+	// removes the phone. Both branches revoke, so the hubs cannot settle it.
+	mine, err := trust.Open(w.states["operator"], anchor)
+	if err != nil {
+		t.Fatal(err)
+	}
+	state, _ := mine.State()
+	opKey, _ := device.Key(w.states["operator"])
+	recovery, err := trust.ParseRecovery(line)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ours, _ := state.Write(trust.OpRemove, &trust.Device{Name: "box"}, "", opKey, time.Now())
+	theirs, _ := state.Write(trust.OpRemove, &trust.Device{Name: "phone"}, "", recovery, time.Now())
+	ctx := context.Background()
+	if err := postEntry(ctx, w.hubs[0].URL, ours); err != nil {
+		t.Fatal(err)
+	}
+	if err := postEntry(ctx, w.hubs[1].URL, theirs); err != nil {
+		t.Fatal(err)
+	}
+	if err := mine.Append(ours); err != nil {
+		t.Fatal(err)
+	}
+	status, _ := w.as("operator", "", "auth", "registry", "status")
+	if !strings.Contains(status, "forked: run `devmachine auth registry resolve`") {
+		t.Fatalf("status does not name the fork:\n%s", status)
+	}
+	opts := &options{configDir: w.config}
+	if c, ok := trustRegistryCheck(ctx, opts); !ok || c.Status != doctor.StatusFail || !strings.Contains(c.Detail, "b-hub") {
+		t.Fatalf("doctor does not fail on the fork: %+v", c)
+	}
+
+	if _, err := w.as("operator", "", "auth", "registry", "resolve"); err == nil {
+		t.Fatal("resolve removed a principal without the recovery key")
+	}
+	out, err = w.as("operator", line, "auth", "registry", "resolve")
+	if err != nil || !strings.Contains(out, "remove phone, with the recovery key") || !strings.Contains(out, "The fork is settled") {
+		t.Fatalf("resolve: %v\n%s", err, out)
+	}
+	logs := [2][]trust.Entry{}
+	for i, h := range w.hubs {
+		a, err := fetchLog(ctx, h.URL, opKey)
+		if err != nil {
+			t.Fatal(err)
+		}
+		logs[i] = a.Entries
+	}
+	merged, _, err := trust.Merge(anchor, logs[1], logs[0])
+	if err != nil {
+		t.Fatalf("the hubs' logs still do not merge: %v", err)
+	}
+	end, _ := trust.Replay(anchor, merged)
+	if _, ok := end.Named("phone"); ok {
+		t.Fatal("the phone the recovery key removed is trusted again")
+	}
+	if _, ok := end.Named("box"); ok {
+		t.Fatal("the sentinel the operator removed is trusted again")
+	}
+	if c, _ := trustRegistryCheck(ctx, opts); c.Status == doctor.StatusFail {
+		t.Fatalf("doctor still fails once a-hub holds the settled branch: %+v", c)
+	}
+}
+
+func TestAuthRegistryResolveRotatesToTheOtherBranchsRecoveryKeyOnlyWithYes(t *testing.T) {
+	w := newRegistryWorld(t)
+	if _, err := w.as("operator", "", "auth", "join"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := w.as("operator", "", "auth", "add", "box", "--role", "sentinel", "--key", w.key("box")); err != nil {
+		t.Fatal(err)
+	}
+	out, err := w.as("operator", "", "auth", "registry", "init", "--yes")
+	if err != nil {
+		t.Fatalf("init: %v\n%s", err, out)
+	}
+	anchor, line := anchorLine.FindStringSubmatch(out)[1], recoveryLine.FindString(out)
+	w.startHubs(anchor)
+	if _, err := w.as("operator", "", "auth", "registry", "push"); err != nil {
+		t.Fatal(err)
+	}
+	mine, _ := trust.Open(w.states["operator"], anchor)
+	state, _ := mine.State()
+	opKey, _ := device.Key(w.states["operator"])
+	recovery, _ := trust.ParseRecovery(line)
+	next, _, err := trust.NewRecovery()
+	if err != nil {
+		t.Fatal(err)
+	}
+	ours, _ := state.Write(trust.OpRemove, &trust.Device{Name: "box"}, "", opKey, time.Now())
+	theirs, err := state.Write(trust.OpRotateRecovery, nil, trust.PublicLine(next.PublicKey()), recovery, time.Now())
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx := context.Background()
+	if err := postEntry(ctx, w.hubs[0].URL, ours); err != nil {
+		t.Fatal(err)
+	}
+	if err := postEntry(ctx, w.hubs[1].URL, theirs); err != nil {
+		t.Fatal(err)
+	}
+	if err := mine.Append(ours); err != nil {
+		t.Fatal(err)
+	}
+	fp := ssh.FingerprintSHA256(next.PublicKey())
+	if out, err := w.as("operator", line, "auth", "registry", "resolve"); err == nil || !strings.Contains(out+err.Error(), fp) {
+		t.Fatalf("resolve rotated without --yes, or did not name the key: %v\n%s", err, out)
+	}
+	if a, _ := fetchLog(ctx, w.hubs[0].URL, opKey); len(a.Entries) != len(mine.Log()) {
+		t.Fatal("an entry was sent before --yes")
+	}
+	out, err = w.as("operator", line, "auth", "registry", "resolve", "--yes")
+	if err != nil || !strings.Contains(out, "rotate the recovery key") {
+		t.Fatalf("resolve --yes: %v\n%s", err, out)
+	}
+	a, _ := fetchLog(ctx, w.hubs[0].URL, opKey)
+	b, _ := fetchLog(ctx, w.hubs[1].URL, opKey)
+	merged, _, err := trust.Merge(anchor, b.Entries, a.Entries)
+	if err != nil {
+		t.Fatal(err)
+	}
+	end, _ := trust.Replay(anchor, merged)
+	if end.Recovery != trust.PublicLine(next.PublicKey()) {
+		t.Fatal("the settled log does not end on the other branch's recovery key")
+	}
+	if _, ok := end.Named("box"); ok {
+		t.Fatal("the removed sentinel is trusted again")
 	}
 }
