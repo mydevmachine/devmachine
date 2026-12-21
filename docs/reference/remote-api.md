@@ -399,6 +399,11 @@ and reads a board's `problems` the way `widgets validate` reports them.
   repository only into folders its account owns, at most 50 repositories
   an account and 200 a machine. A machine sends them when its `sentinel_capabilities` list
   `events.git`.
+- **Recovery key uses** on `GET /v1/events?recovery=1`, from a hub that
+  keeps the trust registry. `recovery` is `{"seq", "time", "op", "device"}`:
+  an entry signed with the recovery key, sent as the hub takes it. It is
+  best effort, like every event: a client too slow to read loses it, so
+  `devmachine auth list` and the hub's log stay the record.
 - **Session events** on `GET /v1/events?sessions=1`, or
   `?workspace=web&workspace=api` for some workspaces only. A client that
   asks for neither gets the stream above, unchanged. Each `session` event is

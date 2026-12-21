@@ -435,8 +435,8 @@ func TestTheRecoveryKeyRemovesAStolenPrincipalAndIsReplaced(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, want := range []string{"Signed with the recovery key:", "remove           laptop", "rotate-recovery", "add              phone"} {
-		if !strings.Contains(listed, want) {
+	for _, want := range []string{`Signed with the recovery key:`, `remove\s+laptop`, `rotate-recovery`, `add\s+phone`} {
+		if !regexp.MustCompile(want).MatchString(listed) {
 			t.Fatalf("auth list does not show %q:\n%s", want, listed)
 		}
 	}

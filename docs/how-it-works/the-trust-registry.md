@@ -122,9 +122,8 @@ disk by the CLI. It can sign any entry, including adding a principal when
 every device is lost, and rotating itself (`rotate-recovery`, signed by the
 old recovery key). Every entry it signs is shown by `devmachine auth list`,
 under "Signed with the recovery key" (`recovery_uses` in JSON), and announced
-by each hub as it takes the entry: a `recovery` event on `/v1/events`,
-`{"seq", "time", "op", "device"}`, and a line in the hub's log. So its use
-cannot go unnoticed.
+by each hub as it takes the entry, in a line in the hub's log and as a
+`recovery` event on `/v1/events?recovery=1`. Its use cannot go unnoticed.
 
 ### The hubs
 
