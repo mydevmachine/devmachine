@@ -1,0 +1,73 @@
+SURFACE.txt
+  s_a03a01f733f843::t_0cb036eac17ffd 30
+docs/changelog.md
+  s_a03a01f733f843::t_6f28471a2ec035 11-21
+docs/development.md
+  s_a03a01f733f843::t_438f8756cf4dda 87
+docs/how-it-works/versioning-your-configuration.md
+  s_a03a01f733f843::t_3022304e62d0e6 63-65,67-69,72-100
+docs/reference/commands.md
+  s_a03a01f733f843::t_92c3ee25ba40ae 312
+docs/reference/remote-api.md
+  s_a03a01f733f843::t_1fd78f7d417f25 441-452
+internal/commands/auth.go
+  s_a03a01f733f843::t_8849b3efffbd48 130
+internal/commands/config.go
+  s_a03a01f733f843::t_64de7d4dbf012a 21,276-278,282-289,296-305,307-313
+internal/commands/hub.go
+  s_a03a01f733f843::t_071ea501dfa3c5 13,114-120,133-144
+internal/commands/hub_deploy.go
+  s_a03a01f733f843::t_73585b947c0c58 223-227
+internal/commands/hub_repo.go
+  s_a03a01f733f843::t_5dca34e9231beb 194-196,318-321,332-334,339
+internal/commands/private_layer.go
+  s_a03a01f733f843::t_60306a15372d41 1-695
+internal/commands/private_layer_test.go
+  s_a03a01f733f843::t_25a3fdc21a66fb 1-419
+internal/commands/root.go
+  s_a03a01f733f843::t_af340a2c816042 118
+internal/commands/root_test.go
+  s_3b9a5220ecfe84::t_acd1683be0ba79 520,541-542
+internal/config/split.go
+  s_a03a01f733f843::t_ad46b2b07835d0 37-38,450-546
+internal/layer/layer.go
+  s_a03a01f733f843::t_c5123293567043 1-148
+internal/layer/layer_test.go
+  s_a03a01f733f843::t_6412593f1a1844 1-200
+internal/layer/merge.go
+  s_a03a01f733f843::t_ee4ed5c2f22fe1 1-155
+internal/layer/store.go
+  s_a03a01f733f843::t_7a7f77893c3efd 1-148
+internal/serve/private.go
+  s_a03a01f733f843::t_e1f2109e6c933d 1-136
+internal/serve/serve.go
+  s_a03a01f733f843::t_4152d69250034c 104-105,282,615-616,639-641
+scripts/accept/private-layer.sh
+  s_a03a01f733f843::t_43fa12ce6a3900 1-273
+scripts/accept/run.sh
+  s_a03a01f733f843::t_8f9c6e9ce119cc 48
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "aef87e1cb778dab465dcaa87e3697a6751107d25",
+  "prompts": {},
+  "sessions": {
+    "s_3b9a5220ecfe84": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "483fce43-b085-4d4c-8a2e-0a24a95f98fb",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Djalma Araujo <djalma@nossomos.cc>"
+    },
+    "s_a03a01f733f843": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "21f065e4-fac2-461b-b284-ee518236ec8d",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Djalma Araujo <djalma@nossomos.cc>"
+    }
+  }
+}

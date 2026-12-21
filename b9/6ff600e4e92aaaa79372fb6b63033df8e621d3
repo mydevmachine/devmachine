@@ -1,0 +1,37 @@
+docs/how-it-works/versioning-your-configuration.md
+  s_a03a01f733f843::t_0ff017cafe7693 84-87,91-96,102-105
+docs/reference/commands.md
+  s_a03a01f733f843::t_eed3255ab4c9fc 312
+internal/commands/hub.go
+  s_a03a01f733f843::t_1bb38332ac706f 7,117-122
+internal/commands/private_layer.go
+  s_a03a01f733f843::t_c41a56609e7fc3 6-7,12,18,161-162,164,170-174,176-179,181,188-212,225-227,230-234,238-239,242-244,255-302,309,316-320,338-339,399-400,408,414-415,443,459-461,487-488,490-493,495-496,513,518-521,541-550,552-563,565,567,569-570,573,622,657
+internal/commands/private_layer_test.go
+  s_a03a01f733f843::t_e9c727631e57cd 346,356-363,425-468
+internal/config/split.go
+  s_a03a01f733f843::t_748f7836e6083b 8,408-417,443-467
+internal/layer/layer.go
+  s_a03a01f733f843::t_b80727ff7dc4f2 29-33,81-82,85-88,90-101,117-118
+internal/layer/layer_test.go
+  s_a03a01f733f843::t_2942a7bfb57038 46-50,205-244
+internal/layer/merge.go
+  s_a03a01f733f843::t_242ca2386bf73d 93,96-101,116-131
+internal/layer/store.go
+  s_a03a01f733f843::t_f8e5b31f89e768 78,103
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "b96ff600e4e92aaaa79372fb6b63033df8e621d3",
+  "prompts": {},
+  "sessions": {
+    "s_a03a01f733f843": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "21f065e4-fac2-461b-b284-ee518236ec8d",
+        "model": "unknown"
+      },
+      "human_author": "Djalma Araujo <djalma@nossomos.cc>"
+    }
+  }
+}
