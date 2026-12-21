@@ -36,11 +36,14 @@ type sessionsError struct {
 	Message string `json:"message"`
 }
 
+// kindTmuxMissing says the account was reached and has no tmux.
+const kindTmuxMissing = "tmux-missing"
+
 func classifySessionsError(err error) sessionsError {
 	kind := "other"
 	switch {
 	case errors.Is(err, sessions.ErrTmuxMissing):
-		kind = "tmux-missing"
+		kind = kindTmuxMissing
 	case errors.Is(err, remote.ErrHostKeyRejected):
 		kind = "host-key-rejected"
 	case errors.Is(err, remote.ErrAuthRefused):

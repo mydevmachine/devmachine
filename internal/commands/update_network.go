@@ -546,17 +546,15 @@ func (u *updater) askSentinel(ctx context.Context, machine, want string) error {
 	}
 	for _, w := range u.cfg.WorkspacesOn(machine) {
 		var sessions struct {
-			Workspaces []struct {
-				Name  string `json:"name"`
-				Error string `json:"error"`
-			} `json:"workspaces"`
+			Workspaces []sessionsWorkspace `json:"workspaces"`
 		}
 		if err := u.hubJSON(ctx, "/v1/sessions?workspace="+url.QueryEscape(w.Name), &sessions); err != nil {
 			return fmt.Errorf("listing the sessions of %s: %w", w.Name, err)
 		}
 		for _, ws := range sessions.Workspaces {
-			if ws.Error != "" {
-				return fmt.Errorf("listing the sessions of %s: %s", ws.Name, ws.Error)
+			// An account without tmux is an answer: the sentinel ran there.
+			if ws.Error != nil && ws.Error.Kind != kindTmuxMissing {
+				return fmt.Errorf("listing the sessions of %s: %s", ws.Name, ws.Error.Message)
 			}
 		}
 	}
