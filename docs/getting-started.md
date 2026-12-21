@@ -14,7 +14,7 @@ Pick how to start. Both end in the same place: the CLI installed, your
 server connected, and a workspace to code in.
 
 - **[With the macOS app](#with-the-macos-app)** — a window walks you
-  through it. macOS 14 or later.
+  through it. macOS 14 or later, on Apple Silicon or Intel.
 - **[With the CLI](#with-the-cli)** — three commands in a terminal. Mac or
   Linux.
 
