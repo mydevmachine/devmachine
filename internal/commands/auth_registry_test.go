@@ -462,3 +462,80 @@ func TestRegistryInitCarriesAWorkspaceSentinelsScope(t *testing.T) {
 		t.Fatalf("main.web carried as %+v, %v", d, ok)
 	}
 }
+
+func TestADeviceWhoseEntryLostAForkFollowsTheNetworkAndSignsItAgain(t *testing.T) {
+	w := newRegistryWorld(t)
+	if _, err := w.as("operator", "", "auth", "join"); err != nil {
+		t.Fatal(err)
+	}
+	out, err := w.as("operator", "", "auth", "registry", "init", "--yes")
+	if err != nil {
+		t.Fatalf("init: %v\n%s", err, out)
+	}
+	anchor := anchorLine.FindStringSubmatch(out)[1]
+	w.startHubs(anchor)
+	if _, err := w.as("operator", "", "auth", "registry", "push"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := w.as("laptop", "", "auth", "join", "--anchor", anchor); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := w.as("operator", "", "auth", "add", "laptop", "--key", w.key("laptop")); err != nil {
+		t.Fatal(err)
+	}
+	xKey, yKey := w.key("x"), w.key("y")
+
+	// Each principal signs an add at the same position, on a different hub,
+	// and the operator's is the one the fork rule drops.
+	mine, err := trust.Open(w.states["operator"], anchor)
+	if err != nil {
+		t.Fatal(err)
+	}
+	state, err := mine.State()
+	if err != nil {
+		t.Fatal(err)
+	}
+	opKey, _ := device.Key(w.states["operator"])
+	lapKey, _ := device.Key(w.states["laptop"])
+	var ours, theirs trust.Entry
+	for at := time.Now(); ; at = at.Add(time.Second) {
+		ours, _ = state.Write(trust.OpAdd, &trust.Device{Name: "x", Role: auth.Principal, Key: xKey}, "", opKey, at)
+		theirs, _ = state.Write(trust.OpAdd, &trust.Device{Name: "y", Role: auth.Principal, Key: yKey}, "", lapKey, at)
+		a, _ := ours.Hash()
+		b, _ := theirs.Hash()
+		if a > b {
+			break
+		}
+	}
+	ctx := context.Background()
+	if err := postEntry(ctx, w.hubs[0].URL, ours); err != nil {
+		t.Fatal(err)
+	}
+	if err := postEntry(ctx, w.hubs[1].URL, theirs); err != nil {
+		t.Fatal(err)
+	}
+	if err := mine.Append(ours); err != nil {
+		t.Fatal(err)
+	}
+
+	listed, err := w.as("operator", "", "auth", "list")
+	if err != nil {
+		t.Fatalf("%v\n%s", err, listed)
+	}
+	if strings.Contains(listed, "does not keep the history") || !strings.Contains(listed, "lost a fork") {
+		t.Fatalf("the operator did not follow the merge:\n%s", listed)
+	}
+	// The hub on the winning branch takes the entry signed again; the other
+	// catches up when the hubs exchange logs, which this test does not run.
+	got, err := w.as("operator", "", "hub", "get", "--hub", w.hubs[1].URL, "/v1/trust")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(got, `"name":"y"`) || !strings.Contains(got, `"name":"x"`) {
+		t.Fatalf("the winning hub does not hold both entries:\n%s", got)
+	}
+	listed, err = w.as("operator", "", "auth", "list")
+	if err != nil || !strings.Contains(listed, "x ") || !strings.Contains(listed, "y ") || strings.Contains(listed, "lost a fork") {
+		t.Fatalf("the operator's list after the rebase: %v\n%s", err, listed)
+	}
+}

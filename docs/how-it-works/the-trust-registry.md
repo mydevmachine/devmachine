@@ -177,8 +177,14 @@ new head.
 Each device keeps a verified copy of the log in its state directory. Every
 command that reads trust (`auth list`, `hub get`, the app) fetches the log
 from the hubs, verifies it from the anchor, and checks that it extends the
-copy it has: a hub whose log does not contain the device's copy as a prefix
-is reported by name as **rewriting history**, and its answers are ignored.
+copy it has. A log that parted from the device's copy is merged by the same
+fork rule the hubs apply, so a device whose own entry lost a fork follows the
+network, and signs that entry again on the new head, saying so. A hub whose
+log is not valid from the anchor, or forks with both branches removing a
+device, is reported by name as **rewriting history**, and its answers are
+ignored. A hub cannot make a winning branch of its own: every entry on it
+must carry a principal's or the recovery key's signature, and a branch with a
+removal always wins over one without.
 
 A device that writes an entry sends it to every hub and checks, on the next
 read, that each hub's log contains it.

@@ -118,9 +118,14 @@ func openRegistryIn(dir string, out io.Writer) (*registry, error) {
 	return &registry{anchor: anchor, store: store, signer: signer, name: deviceName(state), hubs: f.Hubs, out: out}, nil
 }
 
-// refresh reads every hub's log into this device's copy. A hub whose log
-// does not keep what this device already verified is named and ignored.
+// refresh reads every hub's log into this device's copy. A log that parted
+// from this device's copy is merged by the fork rule every hub applies, so a
+// device whose own entry lost a fork follows the network instead of
+// refusing every hub; a log that is not valid from the anchor, or a fork
+// both of whose branches remove a device, is named and ignored. Entries of
+// this device's own that a merge dropped are signed again on the new head.
 func (r *registry) refresh(ctx context.Context) {
+	defer r.rebaseOrphans(ctx)
 	for _, h := range r.hubs {
 		theirs, err := fetchLog(ctx, h.Address, r.signer)
 		if err != nil {
@@ -135,11 +140,9 @@ func (r *registry) refresh(ctx context.Context) {
 			if behind, _ := trust.Extends(theirs.Entries, r.store.Log()); behind {
 				continue
 			}
-			fmt.Fprintf(r.out, "%s: its log does not keep the history this device verified; ignored\n", h.Name)
-			continue
 		}
 		if _, err := r.store.Adopt(theirs.Entries); err != nil {
-			fmt.Fprintf(r.out, "%s: %v; ignored\n", h.Name, err)
+			fmt.Fprintf(r.out, "%s: its log does not keep the history this device verified (%v); ignored\n", h.Name, err)
 		}
 	}
 }
@@ -175,10 +178,42 @@ func (r *registry) push(ctx context.Context) (reached int) {
 	return reached
 }
 
+// rebaseOrphans signs again, on the head this device now holds, each entry
+// of its own a merge dropped, unless the log already says the same: the
+// device is in it for an add, out of it for a removal.
+func (r *registry) rebaseOrphans(ctx context.Context) {
+	mine := ssh.FingerprintSHA256(r.signer.PublicKey())
+	for _, e := range r.store.Orphans() {
+		if e.By != mine || e.Device == nil || (e.Op != trust.OpAdd && e.Op != trust.OpRemove) {
+			continue
+		}
+		state, err := r.store.State()
+		if err != nil {
+			return
+		}
+		d, in := state.Named(e.Device.Name)
+		if (e.Op == trust.OpAdd && in && d.Key == e.Device.Key) || (e.Op == trust.OpRemove && !in) {
+			continue
+		}
+		if err := r.sign(ctx, e.Op, e.Device); err != nil {
+			fmt.Fprintf(r.out, "Entry %d (%s %s) lost a fork to another principal's, and signing it again failed: %v. Run the command again.\n",
+				e.Seq, e.Op, e.Device.Name, err)
+			continue
+		}
+		fmt.Fprintf(r.out, "Entry %d (%s %s) lost a fork to another principal's; it is signed again on the new head.\n", e.Seq, e.Op, e.Device.Name)
+	}
+}
+
 // write signs one entry on the newest log the hubs give, keeps it and sends
 // it to them.
 func (r *registry) write(ctx context.Context, op trust.Op, d *trust.Device) error {
 	r.refresh(ctx)
+	return r.sign(ctx, op, d)
+}
+
+// sign is write on the log this device holds now, without reading the hubs
+// first.
+func (r *registry) sign(ctx context.Context, op trust.Op, d *trust.Device) error {
 	state, err := r.store.State()
 	if err != nil {
 		return err
