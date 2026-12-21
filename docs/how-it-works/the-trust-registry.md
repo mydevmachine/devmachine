@@ -1,9 +1,10 @@
-# The trust registry (design)
+# The trust registry
 
-> **Status: design under security review. Nothing on this page is in a
-> release.** The code that implements it ships off by default and stays off
-> until an independent review of this design has happened. Until then the
-> network trusts `auth.yml` as described in [Devices and the auth
+> **Status: in the release since v0.26.0, hidden and off by default.** The
+> findings of a review of this design, in December 2026, are fixed, and a VM
+> scenario (`network-trust` in [Development](../development.md)) proves it
+> end to end. It is turned on in a later release. Until then the network
+> trusts `auth.yml` as described in [Devices and the auth
 > file](devices-and-auth.md), with the mitigation in [Who can write to the
 > repository](devices-and-auth.md#who-can-write-to-the-repository).
 

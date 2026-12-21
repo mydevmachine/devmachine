@@ -83,8 +83,8 @@ credential that can write to the configuration's repository**:
   what it needs.
 
 The fix, moving trust out of git into a signed log the hubs keep, is
-designed in [The trust registry](the-trust-registry.md) and waits for a
-security review.
+in [The trust registry](the-trust-registry.md): in the release since
+v0.26.0, hidden and off by default until a later release turns it on.
 
 `devmachine doctor` checks this on the machine it checks. For each
 workspace it asks GitHub, as that workspace's account, whether the

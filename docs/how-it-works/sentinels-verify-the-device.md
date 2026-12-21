@@ -1,8 +1,8 @@
-# Sentinels verify the device (design)
+# Sentinels verify the device
 
-> **Status: design under security review, with [the trust
-> registry](the-trust-registry.md). Nothing on this page is in a release.**
-> The code ships off by default and stays off until the review has happened.
+> **Status: in the release since v0.26.0, with [the trust
+> registry](the-trust-registry.md), hidden and off by default.** The findings
+> of its review are fixed; it is turned on in a later release.
 
 Today a sentinel runs what its hub signs. The hub's key is the authority for
 every machine, so taking over a hub is taking over the network. This page
