@@ -1,0 +1,14 @@
+docs/changelog.md
+  h_0e71f0b33c1b87 21
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "b83392f06b17ae5fe9ee6567dbc0ac89bec333b6",
+  "prompts": {},
+  "humans": {
+    "h_0e71f0b33c1b87": {
+      "author": "Djalma Araujo <djalma@nossomos.cc>"
+    }
+  }
+}
