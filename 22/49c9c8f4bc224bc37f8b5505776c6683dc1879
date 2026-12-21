@@ -1,0 +1,26 @@
+scripts/accept/hubcall/main.go
+  s_a03a01f733f843::t_19cb1f530996ba 1-70
+scripts/accept/network-trust.sh
+  s_a03a01f733f843::t_e6af4558687745 1-322
+  s_a03a01f733f843::t_2ef7ca0895e3fc 323-325
+docs/development.md
+  s_a03a01f733f843::t_9ae2d0ba3f0b23 111-126,140-141
+scripts/accept/run.sh
+  s_a03a01f733f843::t_63184e70ef18c9 30-33,36-37
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "2249c9c8f4bc224bc37f8b5505776c6683dc1879",
+  "prompts": {},
+  "sessions": {
+    "s_a03a01f733f843": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "21f065e4-fac2-461b-b284-ee518236ec8d",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Djalma Araujo <djalma@nossomos.cc>"
+    }
+  }
+}
