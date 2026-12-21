@@ -108,6 +108,22 @@ scripts/accept/run.sh headscale
 Lima's `user-v2` network, because `vzNAT` keeps two VMs from reaching each
 other.
 
+`network-trust` proves pairing, the trust registry and the sentinel's check
+of the asking device on one VM, none of which is in a release yet. The hub
+runs there on a loopback port with pairing on; the machine enrolls itself with
+`pair join`, a second device pairs from a state directory of its own and is
+revoked, then `auth registry init` takes over: the hub restarts with the
+anchor, the sentinel is deployed again with the registry's head and a cut-over
+in the past, a write the device signed runs while a token client's is refused,
+and the recovery key removes a device and replaces itself.
+`scripts/accept/hubcall` sends the signed writes the app sends, which no CLI
+command sends through a hub. It is not in the default list while the features
+it covers stay hidden:
+
+```
+scripts/accept/run.sh network-trust
+```
+
 `coding-agents` is not in the default list either: it downloads every
 coding-agent CLI the packages offer (Antigravity, opencode, Pi, Kimi Code
 and Cline, close to a gigabyte). It syncs one workspace with all of them,
@@ -121,8 +137,8 @@ scripts/accept/run.sh coding-agents
 
 Every run creates uniquely named `devmachine-accept-*` VMs and removes them by
 default, including when a scenario fails. For investigation only,
-`KEEP_ACCEPT_VM=1 make accept` retains its disposable acceptance VM; delete it
-when the investigation is over.
+`KEEP_ACCEPT_VM=1 make accept` retains its disposable acceptance VM and the
+run's folder of logs and state; delete both when the investigation is over.
 
 The Go tests and the harness set `DEVMACHINE_KEYCHAIN=off`, so neither
 ever writes to, or prompts about, the developer's own keychain. A test
