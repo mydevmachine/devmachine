@@ -63,9 +63,20 @@ the typed operations `sessions.list`, `sessions.screen`, `sessions.stream`, `sta
 `lock.*`, whose commands the sentinel writes itself. A hub cannot turn a
 read into a write.
 
+A session's screen is the exception once the cut-over below has passed: it
+can hold secrets, and `sessions.stream` follows it live, so from then on
+`sessions.screen` and `sessions.stream` need the asking device's signature
+as a change does. The hub passes the device's `GET` beside them; the sentinel
+checks it the same way, refuses a signature it already took (remembered in
+memory only, since a read changes nothing and a screen is polled often), and leaves out
+only the stream's output id, which names where the hub receives the frames.
+A client with a bearer token can still list sessions after the cut-over, but
+no longer read a screen.
+
 | Operation | Authorized by |
 |---|---|
-| `sessions.list`, `sessions.screen`, `sessions.stream` | the hub, as the workspace's pinned account |
+| `sessions.list` | the hub, as the workspace's pinned account |
+| `sessions.screen`, `sessions.stream` | the hub, as the workspace's pinned account, until the cut-over; the device after it |
 | `stats`, `lock.take`, `lock.release`, `lock.show` | the hub |
 | `sessions.create`, `sessions.send`, `sessions.keys`, `sessions.kill`, `exec`, `files.save` | the device, checked by the sentinel |
 | `run`, `run.input` | the hub, until the cut-over below; refused after it |
@@ -97,7 +108,8 @@ network work on the new path before closing the old one.
 A phone, a script or an agent will get a key of its own with a scope (which
 workspaces, which operations), checked by the sentinel the same way, in
 place of a bearer token the hub vouches for. Bearer tokens stay accepted for
-reading; writing with one continues only where the owner turns it on. The
+reading, a session's screen aside once the cut-over has passed; writing with
+one continues only where the owner turns it on. The
 scope format comes with capabilities and is not part of the first step.
 
 ## What is built
@@ -127,15 +139,22 @@ Scoped clients are not built yet.
 ## What it guarantees
 
 - A hub changed to send its own commands gets every write refused by the
-  sentinels once the cut-over date has passed.
+  sentinels once the cut-over date has passed, and every read of a session's
+  screen too.
+- Only for a machine the hub cannot reach over SSH: a hub falls back to SSH
+  for a machine whose sentinel is not connected, and a sentinel cannot refuse
+  what never goes through it. A hub's clone of the configuration holds no SSH
+  key (`keys/` is not in git); do not give the hub's account one for a
+  machine with a sentinel.
 - With the trust registry, a hub can no longer admit a device either. A hub
   on a server with a public address becomes acceptable, and the docs will
   say so once both are released.
 
 ## For the reviewer
 
-1. Reads stay hub-authorized. A session's screen can hold secrets, and
-   `sessions.stream` follows it live: should both need the device too?
+1. Reads other than a session's screen stay hub-authorized: the session list
+   names sessions and the stats show load, neither shows what a terminal
+   holds.
 2. The workspace-to-account list is pinned at deploy. A new workspace needs
    `sentinel deploy` again, until per-workspace sentinels make the list
    unnecessary.

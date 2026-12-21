@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"net/url"
 	"reflect"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -61,6 +62,11 @@ var reads = map[string]bool{
 // account, never as an account the hub names.
 var workspaceReads = map[string]bool{OpSessionsList: true, OpSessionsScreen: true, OpSessionsStream: true}
 
+// deviceReads are the reads that show what a session holds. Past the
+// cut-over they need the device's signature like a change, so a hub alone
+// cannot watch a terminal.
+var deviceReads = map[string]bool{OpSessionsScreen: true, OpSessionsStream: true}
+
 // Check says whether the sentinel may run req. For a change it also fills
 // req.User from the pinned accounts.
 func (v *Verifier) Check(req *hub.Request) error {
@@ -71,7 +77,10 @@ func (v *Verifier) Check(req *hub.Request) error {
 	if v.Now != nil {
 		now = v.Now
 	}
+	pastCutOver := !v.HubCommandsUntil.IsZero() && !now().Before(v.HubCommandsUntil)
 	switch {
+	case deviceReads[req.Op] && pastCutOver:
+		// Checked below, as a change is.
 	case workspaceReads[req.Op]:
 		account, ok := v.Accounts[req.Workspace]
 		if !ok {
@@ -83,12 +92,16 @@ func (v *Verifier) Check(req *hub.Request) error {
 		req.User = ""
 		return nil
 	case req.Op == OpRun || req.Op == OpRunInput:
-		if v.HubCommandsUntil.IsZero() || now().Before(v.HubCommandsUntil) {
+		if !pastCutOver {
 			return nil
 		}
 		return fmt.Errorf("%w: the hub's own commands stopped being run on %s", ErrNeedsDevice, v.HubCommandsUntil.Format(time.RFC3339))
 	}
 	if req.Origin == nil {
+		if deviceReads[req.Op] {
+			return fmt.Errorf("%w: past %s a session's screen is read only with the signature of the device that asked",
+				ErrNeedsDevice, v.HubCommandsUntil.Format(time.RFC3339))
+		}
 		return ErrNeedsDevice
 	}
 	devices, err := v.Devices()
@@ -114,8 +127,11 @@ func (v *Verifier) Check(req *hub.Request) error {
 		return fmt.Errorf("%w: the request is not what the device signed", ErrNeedsDevice)
 	}
 	v.once.Do(func() { v.seen = loadSeen(v.SeenFile, now()) })
-	fresh, err := v.seen.fresh(req.Origin.Key+" "+req.Origin.Nonce, now())
-	if err != nil {
+	key := req.Origin.Key + " " + req.Origin.Nonce
+	var fresh bool
+	if deviceReads[req.Op] {
+		fresh = v.seen.freshRead(key, now())
+	} else if fresh, err = v.seen.fresh(key, now()); err != nil {
 		return fmt.Errorf("%w: %v", ErrNeedsDevice, err)
 	}
 	if !fresh {
@@ -195,6 +211,18 @@ func Expected(o hub.Origin) (hub.Request, error) {
 			submit = b
 		}
 		return hub.Request{Op: OpSessionsSend, Workspace: ws, Args: map[string]any{"name": parts[4], "text": text, "submit": submit}}, nil
+	case o.Method == http.MethodGet && len(parts) == 6 && parts[3] == "sessions" && parts[5] == "screen":
+		lines := 0
+		if raw := u.Query().Get("lines"); raw != "" {
+			n, err := strconv.Atoi(raw)
+			if err != nil || n < 1 {
+				return hub.Request{}, errors.New("lines is a whole number above zero")
+			}
+			lines = n
+		}
+		return hub.Request{Op: OpSessionsScreen, Workspace: ws, Args: map[string]any{"name": parts[4], "lines": lines}}, nil
+	case o.Method == http.MethodGet && len(parts) == 6 && parts[3] == "sessions" && parts[5] == "stream":
+		return hub.Request{Op: OpSessionsStream, Workspace: ws, Args: map[string]any{"name": parts[4]}}, nil
 	case o.Method == http.MethodDelete && len(parts) == 5 && parts[3] == "sessions":
 		return hub.Request{Op: OpSessionsKill, Workspace: ws, Args: map[string]any{"name": parts[4]}}, nil
 	case o.Method == http.MethodPost && len(parts) == 4 && parts[3] == "run":
@@ -227,13 +255,22 @@ func sameArgs(a, b map[string]any) bool {
 // signedArgs are the arguments a device's signature speaks for. A file's
 // size and the id of its bytes on the hub are not among them: the hash is,
 // and the file is checked against it before it is kept.
+//
+// A stream's output id is the hub's too: it names where the sentinel posts
+// the frames on the hub, which the device's request cannot know.
 func signedArgs(req *hub.Request) map[string]any {
-	if req.Op != OpFilesSave {
+	var drop map[string]bool
+	switch req.Op {
+	case OpFilesSave:
+		drop = map[string]bool{"size": true, "input": true}
+	case OpSessionsStream:
+		drop = map[string]bool{"output": true}
+	default:
 		return req.Args
 	}
 	out := map[string]any{}
 	for k, v := range req.Args {
-		if k != "size" && k != "input" {
+		if !drop[k] {
 			out[k] = v
 		}
 	}

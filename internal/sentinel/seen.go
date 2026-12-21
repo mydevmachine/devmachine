@@ -97,6 +97,17 @@ func (s *seenChanges) fresh(key string, now time.Time) (bool, error) {
 	return true, nil
 }
 
+// freshRead says a read's key was not seen yet, and remembers it in memory
+// only. A session's screen polled every second would otherwise sync the file
+// every second, and a read replayed after a restart shows a screen again
+// without changing anything. A key a change used is still refused, and a
+// file that could not be read refuses changes, not reads.
+func (s *seenChanges) freshRead(key string, now time.Time) bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.guard.Fresh(key, now)
+}
+
 func appendSynced(path, line string) error {
 	f, err := os.OpenFile(path, os.O_WRONLY|os.O_APPEND|os.O_CREATE, 0o600)
 	if err != nil {
