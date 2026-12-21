@@ -21,6 +21,8 @@ computer, while you wait for a real one.
 - [What you need](what-you-need.md) — a computer and a machine you reach
   over SSH; what a domain, a private network or Tailscale add, and what
   works without them.
+- [Security](security.md) — who trusts whom, the recovery key, forks, and
+  what a hub or a stolen key can and cannot do.
 - [When a machine dies](guides/when-a-machine-dies.md) — keep working on
   your other machines, put a new server in its place with one command, and
   sync it back.
