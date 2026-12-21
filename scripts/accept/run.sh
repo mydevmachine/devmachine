@@ -27,9 +27,14 @@ ACCEPT_RUN_ID="$(date +%s)-$$"
 export ACCEPT_RUN_ID
 
 cleanup_run_dir() {
+  if [ "${KEEP_ACCEPT_VM:-0}" = 1 ]; then
+    printf 'keeping %s\n' "$ACCEPT_RUN_DIR" >&2
+    return
+  fi
   rm -rf "$ACCEPT_RUN_DIR"
 }
-trap cleanup_run_dir EXIT INT TERM
+trap cleanup_run_dir EXIT
+trap 'cleanup_run_dir; exit 130' INT TERM
 
 make -C "$ROOT" build
 DEVMACHINE_ACCEPT_BIN="$ROOT/devmachine"
