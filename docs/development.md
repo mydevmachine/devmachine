@@ -109,7 +109,7 @@ Lima's `user-v2` network, because `vzNAT` keeps two VMs from reaching each
 other.
 
 `network-trust` proves pairing, the trust registry and the sentinel's check
-of the asking device on one VM, none of which is in a release yet. The hub
+of the asking device on one VM, all in v0.26.0 behind hidden flags. The hub
 runs there on a loopback port with pairing on; the machine enrolls itself with
 `pair join`, a second device pairs from a state directory of its own and is
 revoked, then `auth registry init` takes over: the hub restarts with the

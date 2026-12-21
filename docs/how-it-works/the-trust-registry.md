@@ -8,8 +8,8 @@
 > file](devices-and-auth.md), with the mitigation in [Who can write to the
 > repository](devices-and-auth.md#who-can-write-to-the-repository).
 
-This page is written for the reviewer as much as for a user: it states what
-the registry must guarantee, what it trusts, and how each guarantee is met.
+This page states what the registry must guarantee, what it trusts, and how
+each guarantee is met.
 
 ## The problem it replaces
 
@@ -249,8 +249,8 @@ addresses with no stable public name, so the choice is between:
 - a relying-party ID under the network's own domain, which needs the owner
   to serve one page there.
 
-This choice is open for the review, and passkeys are not implemented until
-it is made. A machine without a screen never joins by passkey; it joins by
+This choice is still open, and passkeys are not implemented until it is
+made. A machine without a screen never joins by passkey; it joins by
 approval.
 
 ## Moving from `auth.yml`
@@ -286,9 +286,9 @@ approval.
 Ed25519 signatures (Go's `crypto/ed25519`, through the SSH key format the
 devices already use), SHA-256, and canonical JSON. No new cryptography.
 
-## For the reviewer
+## Open questions
 
-The questions this design most wants a second opinion on:
+The questions still open after the review, where a second opinion helps most:
 
 1. The fork rule: revocations first, two revoking branches settled by
    hand, otherwise the smaller hash; orphans re-signed by their writer. A

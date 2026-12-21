@@ -148,9 +148,9 @@ Scoped clients are not built yet.
   machine with a sentinel.
 - With the trust registry, a hub can no longer admit a device either. A hub
   on a server with a public address becomes acceptable, and the docs will
-  say so once both are released.
+  say so once both are turned on.
 
-## For the reviewer
+## Open questions
 
 1. Reads other than a session's screen stay hub-authorized: the session list
    names sessions and the stats show load, neither shows what a terminal
