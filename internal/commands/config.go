@@ -323,7 +323,9 @@ func newConfigSplitCmd(opts *options) *cobra.Command {
 				// pulled the split first would have nothing to go with it.
 				if err := splitToEveryHub(cmd, dir, hubs.Hubs); err != nil {
 					if hubsMove {
-						_ = writeHubs(dir, hubs)
+						if herr := writeHubs(dir, hubs); herr != nil {
+							return fmt.Errorf("%w; and putting the hubs' addresses back in %s failed, so %s is kept: %v", err, hubFileName, config.PrivateFileName, herr)
+						}
 					}
 					if jerr := config.Join(dir); jerr != nil {
 						return fmt.Errorf("%w; and putting %s back failed: %v", err, config.FileName, jerr)
@@ -461,6 +463,9 @@ func newConfigJoinCmd(opts *options) *cobra.Command {
 			} else if hubs.Format >= hubFormat {
 				hubs.Format = hubFormatAddress
 				if err := writeHubs(dir, hubs); err != nil {
+					return err
+				}
+				if err := config.DropPrivateHubs(dir); err != nil {
 					return err
 				}
 			}

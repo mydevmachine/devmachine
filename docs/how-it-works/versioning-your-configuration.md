@@ -44,7 +44,8 @@ A package setting moves too when its package calls the variable private
 an address allowed to call a service, a host name, a login server. Every
 other setting, and the `credentials` answers (`machine` or `own`, never a
 value), stay in `config.yml`. `private.yml` lists the settings it holds
-under `private_settings`, and once it holds one it says `format: 2`, so a
+under `private_settings`, and once it holds one, or the hubs' addresses, it
+says `format: 2`, so a
 CLI from before stops and asks to be updated instead of reading a
 configuration with those settings missing. Run `config split` again after a
 package starts calling a setting private: it moves the ones the private

@@ -197,3 +197,30 @@ func TestAnInterruptedJoinOfSettingsFinishes(t *testing.T) {
 		t.Fatal("the join did not finish")
 	}
 }
+
+func TestTheHubsAddressesAreKeptAcrossWritesAndNeverDropped(t *testing.T) {
+	dir := settingsSplit(t)
+	if err := SetPrivateHubs(dir, map[string]string{"a-hub": "http://100.64.0.1:7533", "b-hub": "http://100.64.0.2:7533"}); err != nil {
+		t.Fatal(err)
+	}
+	if err := SetMachineSettings(dir, "main", map[string]any{"gate.from": "100.64.0.9"}); err != nil {
+		t.Fatal(err)
+	}
+	// A retry after a refused push writes a list without b-hub.
+	if err := SetPrivateHubs(dir, map[string]string{"a-hub": "http://100.64.0.3:7533"}); err != nil {
+		t.Fatal(err)
+	}
+	hubs, err := PrivateHubs(dir)
+	if err != nil || hubs["a-hub"] != "http://100.64.0.3:7533" || hubs["b-hub"] != "http://100.64.0.2:7533" {
+		t.Fatalf("hubs %v %v", hubs, err)
+	}
+	if strings.Contains(read(t, dir, FileName), "100.64.0.") {
+		t.Fatal("a hub's address reached config.yml")
+	}
+	if err := DropPrivateHubs(dir); err != nil {
+		t.Fatal(err)
+	}
+	if hubs, _ := PrivateHubs(dir); len(hubs) != 0 {
+		t.Fatalf("still %v", hubs)
+	}
+}

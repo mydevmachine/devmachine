@@ -246,6 +246,9 @@ check "hub2 answers from the split configuration" hub_shows "$P2" '"port":'"$POR
 TRACKED=$(on_vm "git -C /srv/config.git show main:config.yml")
 refutes "$TRACKED" "127.0.0.1" "the repository no longer holds an address" || true
 refutes "$TRACKED" "example.com" "the repository no longer holds the domain" || true
+HUBS_TRACKED=$(on_vm "git -C /srv/config.git show main:hub.yml")
+contains "$HUBS_TRACKED" "format: 2" "hub.yml keeps the hubs' names and keys only" || true
+refutes "$HUBS_TRACKED" "127.0.0.1:$P1" "the repository no longer holds a hub's address" || true
 check "the repository does not track private.yml" sh -c "! git -C '$DEVMACHINE_CONFIG' ls-files | grep -q private.yml"
 check "a hub keeps its copy readable by its account only" on_vm 'test "$(stat -c %a /var/lib/hub1/private-layer.json /var/lib/hub1/config/private.yml | sort -u)" = 600'
 
@@ -253,7 +256,8 @@ check "a hub keeps its copy readable by its account only" on_vm 'test "$(stat -c
 
 git clone -q "ssh://$VM_USER@127.0.0.1/srv/config.git" "$DESK_CONFIG" >"$SCENARIO_LOG_DIR/clone.log" 2>&1 || die "could not clone"
 refused "without the private layer it says what to run" "devmachine config sync" desktop machines list
-check "config sync takes the private layer from a hub" desktop config sync
+refused "without the private layer it asks for a hub's address" "config sync --hub" desktop config sync
+check "config sync takes the private layer from a hub" desktop config sync --hub "http://127.0.0.1:$P1"
 contains "$(desktop machines list 2>&1)" "127.0.0.1" "the second computer knows the machine's address" || true
 OLD_OUT=$(on_vm "DEVMACHINE_STATE=/tmp/oldstate DEVMACHINE_CONFIG=/var/lib/hub1/config /usr/local/libexec/devmachine/old hub get --hub http://127.0.0.1:$P1 /v1/private")
 refutes "$OLD_OUT" "$PORT" "an unknown key does not read the private layer" || true
@@ -339,5 +343,6 @@ wait_for "hub1 to use the whole file" joined_on 1
 wait_for "hub2 to use the whole file" joined_on 2
 check "the hubs answer from the whole file again" hub_shows "$P2" '"port":'"$PORT"
 check "join puts the private setting back in config.yml" grep -q 100.64.0.77 "$DEVMACHINE_CONFIG/config.yml"
+check "join puts the hubs' addresses back in hub.yml" grep -q "127.0.0.1:$P2" "$DEVMACHINE_CONFIG/hub.yml"
 
-scenario_done 64 "private-layer"
+scenario_done 68 "private-layer"

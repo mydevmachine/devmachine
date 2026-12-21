@@ -74,6 +74,9 @@ func TestJoinPutsTheHubsAddressesBack(t *testing.T) {
 	if f, err := readHubs(a.dir); err != nil || len(f.Hubs) != 2 {
 		t.Fatalf("%+v %v", f, err)
 	}
+	if config.IsSplit(a.dir) {
+		t.Fatal("private.yml is still there")
+	}
 }
 
 func mustReadFile(t *testing.T, path string) string {

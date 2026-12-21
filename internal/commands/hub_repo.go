@@ -183,13 +183,15 @@ func updateHubs(ctx context.Context, dir, message string, change func(*hubFile) 
 		if err := change(&f); err != nil {
 			return err
 		}
+		before, _ := os.ReadFile(filepath.Join(dir, hubFileName))
 		if err := writeHubs(dir, f); err != nil {
 			return err
 		}
 		if f.Format >= hubFormat && len(f.Hubs) > 0 {
 			// The hubs learn the addresses before git tells them about a hub.
 			if _, err := syncPrivate(ctx, dir, f.Hubs, false); err != nil {
-				return fmt.Errorf("the hubs did not take the new address, so nothing was pushed: %w", err)
+				_ = os.WriteFile(filepath.Join(dir, hubFileName), before, 0o644)
+				return fmt.Errorf("the hubs did not take the new address, so nothing was changed: %w", err)
 			}
 		}
 		if err := repo.CommitFiles(ctx, dir, message, hubFileName); errors.Is(err, repo.ErrNothingToCommit) {

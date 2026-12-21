@@ -497,7 +497,7 @@ func newConfigSyncCmd(opts *options) *cobra.Command {
 				return err
 			}
 			f, err := readHubs(dir)
-			if hub != "" && (err == nil || errors.Is(err, errHubAddresses) || errors.Is(err, config.ErrNoPrivateLayer)) {
+			if hub != "" && (errors.Is(err, errHubAddresses) || errors.Is(err, config.ErrNoPrivateLayer)) {
 				// A new computer: hub.yml names the hubs, and only the
 				// private layer says where they are.
 				f, err = hubFile{Hubs: []hubEntry{{Name: hub, Address: hub}}}, nil
@@ -610,6 +610,10 @@ func publishPrivate(cmd *cobra.Command, opts *options) {
 		return
 	}
 	f, err := readHubs(dir)
+	if errors.Is(err, errHubAddresses) {
+		cmd.PrintErrf("A change to %s stays on this computer: %v\n", config.PrivateFileName, err)
+		return
+	}
 	if err != nil || len(f.Hubs) == 0 {
 		return
 	}

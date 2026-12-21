@@ -220,6 +220,18 @@ func carryOver(private, old *yaml.Node) {
 	}
 }
 
+// withoutPartitioned is the top-level keys of a private layer that partition
+// does not write.
+func withoutPartitioned(private *yaml.Node) *yaml.Node {
+	out := &yaml.Node{Kind: yaml.MappingNode, Tag: "!!map"}
+	for i := 0; i+1 < len(private.Content); i += 2 {
+		if !slices.Contains(partitioned, private.Content[i].Value) {
+			out.Content = append(out.Content, private.Content[i], private.Content[i+1])
+		}
+	}
+	return out
+}
+
 // PrivateHubs is the address of each hub, by name, that the private layer
 // here holds: in a split configuration whose hub.yml leaves them out.
 func PrivateHubs(dir string) (map[string]string, error) {
@@ -241,7 +253,9 @@ func PrivateHubs(dir string) (map[string]string, error) {
 }
 
 // SetPrivateHubs writes the address of each hub into the private layer of a
-// split configuration, and leaves everything else in it as it was.
+// split configuration, and leaves everything else in it as it was. It never
+// drops an address: hub.yml says which hubs there are, and a push that is
+// refused and tried again must still find every hub it names.
 func SetPrivateHubs(dir string, addresses map[string]string) error {
 	return locked(dir, func() error {
 		if !IsSplit(dir) {
@@ -251,6 +265,16 @@ func SetPrivateHubs(dir string, addresses map[string]string) error {
 		if err != nil {
 			return err
 		}
+		all := map[string]string{}
+		if held := field(private, "hubs"); held != nil && held.Kind == yaml.SequenceNode {
+			for _, h := range held.Content {
+				if name := scalar(field(h, "name")); name != "" {
+					all[name] = scalar(field(h, "address"))
+				}
+			}
+		}
+		maps.Copy(all, addresses)
+		addresses = all
 		list := &yaml.Node{Kind: yaml.SequenceNode, Tag: "!!seq"}
 		for _, name := range slices.Sorted(maps.Keys(addresses)) {
 			list.Content = append(list.Content, &yaml.Node{Kind: yaml.MappingNode, Tag: "!!map", Content: []*yaml.Node{
@@ -264,6 +288,25 @@ func SetPrivateHubs(dir string, addresses map[string]string) error {
 			setField(private, "hubs", list)
 			setField(private, "format", intNode(privateSettingsFormat))
 		}
+		return writeYAML(filepath.Join(dir, PrivateFileName), privateDocument(private), 0o600)
+	})
+}
+
+// DropPrivateHubs takes the hubs' addresses out of the private layer, once
+// hub.yml holds them again.
+func DropPrivateHubs(dir string) error {
+	return locked(dir, func() error {
+		if !IsSplit(dir) {
+			return nil
+		}
+		private, err := readPrivate(dir)
+		if err != nil {
+			return err
+		}
+		if field(private, "hubs") == nil {
+			return nil
+		}
+		setField(private, "hubs", nil)
 		return writeYAML(filepath.Join(dir, PrivateFileName), privateDocument(private), 0o600)
 	})
 }
@@ -697,7 +740,11 @@ func samePrivate(dir string) (bool, error) {
 		return false, err
 	}
 	_, theirs := partition(document.Content[0], settingsList(ours))
-	carryOver(theirs, ours)
+	// What a whole config.yml cannot hold, such as the hubs' addresses, is
+	// not part of the comparison: Join keeps private.yml when it differs.
+	if carried := withoutPartitioned(ours); len(carried.Content) > 0 {
+		return false, nil
+	}
 	var a, b any
 	if err := theirs.Decode(&a); err != nil {
 		return false, err
