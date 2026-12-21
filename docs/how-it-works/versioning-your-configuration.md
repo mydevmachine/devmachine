@@ -68,8 +68,6 @@ Some things the split does not do:
 
 - It does not rewrite history. What was committed before is still there, so
   start a fresh repository if other people will read it.
-- `hub.yml` stays in the repository, and it holds each hub's address in your
-  private network.
 - Without a hub, `private.yml` lives only on this computer. Back it up.
 
 ### With a hub
@@ -81,8 +79,14 @@ The hubs hold the private layer, and each computer keeps a copy in
   refuses otherwise. The hubs get the private layer first. They keep using the
   configuration they had until you push the repository with `devmachine hub
   sync`.
+- **The hubs' addresses** leave `hub.yml` too, once every hub can find the
+  others in the private layer (it lists `private.hubs`). `hub.yml` keeps each
+  hub's name and key and says `format: 2`, and `private.yml` holds where each
+  hub answers. A CLI from before stops at it and asks to be updated. Run
+  `config split --yes` again after updating the hubs if the split left them.
 - **Another computer** runs `devmachine hub sync`, then `devmachine config
-  sync`, which takes the private layer from a hub. It must be a trusted
+  sync --hub <address>`, which takes the private layer from that hub; from
+  then on it knows every hub's address. It must be a trusted
   principal ([Devices and trust](devices-and-auth.md)).
 - **A change** made with the CLI goes to the hubs when the command ends. After
   an edit by hand, run `devmachine config sync`. If no hub answers, the change

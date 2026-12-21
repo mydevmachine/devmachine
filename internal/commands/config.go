@@ -9,6 +9,7 @@ import (
 
 	"github.com/mydevmachine/devmachine/internal/config"
 	"github.com/mydevmachine/devmachine/internal/repo"
+	"github.com/mydevmachine/devmachine/internal/serve"
 	"github.com/spf13/cobra"
 )
 
@@ -275,6 +276,10 @@ func newConfigSplitCmd(opts *options) *cobra.Command {
 				cmd.Printf("  %s\n", f)
 			}
 			printSettingsPlan(cmd, settings)
+			hubsMove := len(hubs.Hubs) > 0 && hubs.Format < hubFormat
+			if hubsMove {
+				printHubsPlan(cmd, hubs)
+			}
 			if !yes {
 				if len(hubs.Hubs) > 0 {
 					cmd.Println("\nThe hubs would hold them, signed by this device.")
@@ -291,12 +296,24 @@ func newConfigSplitCmd(opts *options) *cobra.Command {
 						return err
 					}
 				}
+				canMove := hubsHoldCapability(cmd.Context(), hubs.Hubs, serve.CapPrivateHubs, errHubTooOldForHubs) == nil
+				if hubsMove && !canMove {
+					hubsMove = false
+					cmd.Println("The hubs' addresses stay in hub.yml until every hub is updated; then run `devmachine config split --yes` again.")
+				}
 				if _, _, err := principalSigner(dir); err != nil {
 					return err
 				}
 			}
 			if err := config.Split(dir, settings...); err != nil {
 				return err
+			}
+			if hubsMove {
+				private := hubs
+				private.Format = hubFormat
+				if err := writeHubs(dir, private); err != nil {
+					return err
+				}
 			}
 			if _, err := loadConfig(opts); err != nil {
 				return fmt.Errorf("the split configuration does not load, put it back with `devmachine config join`: %w", err)
@@ -305,6 +322,9 @@ func newConfigSplitCmd(opts *options) *cobra.Command {
 				// The hubs hold it before the repository loses it: a hub that
 				// pulled the split first would have nothing to go with it.
 				if err := splitToEveryHub(cmd, dir, hubs.Hubs); err != nil {
+					if hubsMove {
+						_ = writeHubs(dir, hubs)
+					}
 					if jerr := config.Join(dir); jerr != nil {
 						return fmt.Errorf("%w; and putting %s back failed: %v", err, config.FileName, jerr)
 					}
@@ -340,48 +360,72 @@ func printSettingsPlan(cmd *cobra.Command, settings []string) {
 	}
 }
 
-// splitSettings moves into the private layer of a split configuration the
-// package settings it does not hold yet, such as those of a package that
-// learned to call a setting private after the split.
+// splitSettings moves into the private layer of a split configuration what
+// it does not hold yet: the package settings of a package that learned to
+// call a setting private after the split, and the hubs' addresses.
 func splitSettings(cmd *cobra.Command, opts *options, dir string, settings []string, yes bool) error {
 	moving, err := newPrivateSettings(dir, settings)
 	if err != nil {
 		return err
 	}
-	if len(moving) == 0 {
+	hubs, err := readHubs(dir)
+	if err != nil {
+		return err
+	}
+	hubsMove := len(hubs.Hubs) > 0 && hubs.Format < hubFormat
+	if len(moving) == 0 && !hubsMove {
 		return errors.New("the configuration is already split")
 	}
 	cmd.Printf("The configuration is split. To %s:\n", config.PrivateFileName)
 	printSettingsPlan(cmd, moving)
-	hubs, err := readHubs(dir)
-	if err != nil {
-		return err
+	if hubsMove {
+		printHubsPlan(cmd, hubs)
 	}
 	if !yes {
 		cmd.Println("\nNothing moved. Run again with --yes to move them.")
 		return nil
 	}
 	if len(hubs.Hubs) > 0 {
-		if err := hubsHoldPrivateSettings(cmd.Context(), dir); err != nil {
-			return err
+		if len(moving) > 0 {
+			if err := hubsHoldPrivateSettings(cmd.Context(), dir); err != nil {
+				return err
+			}
+		}
+		if hubsMove {
+			if err := hubsHoldCapability(cmd.Context(), hubs.Hubs, serve.CapPrivateHubs, errHubTooOldForHubs); err != nil {
+				return err
+			}
 		}
 		if _, _, err := principalSigner(dir); err != nil {
 			return err
 		}
 	}
-	if err := config.AddPrivateSettings(dir, moving...); err != nil {
-		return err
-	}
-	if _, err := loadConfig(opts); err != nil {
-		return fmt.Errorf("the configuration does not load after moving the settings: %w", err)
-	}
-	if len(hubs.Hubs) > 0 {
-		// The hubs hold the settings before config.yml loses them in git.
-		if err := splitToEveryHub(cmd, dir, hubs.Hubs); err != nil {
-			return fmt.Errorf("%w\nconfig.yml was not committed: run `devmachine config sync`, then this again", err)
+	if len(moving) > 0 {
+		if err := config.AddPrivateSettings(dir, moving...); err != nil {
+			return err
 		}
 	}
-	repo.AutoCommit(cmd.Context(), dir, "chore(config): move private package settings into "+config.PrivateFileName)
+	if hubsMove {
+		private := hubs
+		private.Format = hubFormat
+		if err := writeHubs(dir, private); err != nil {
+			return err
+		}
+	}
+	if _, err := loadConfig(opts); err != nil {
+		return fmt.Errorf("the configuration does not load after the move: %w", err)
+	}
+	if len(hubs.Hubs) > 0 {
+		// The hubs hold what moved before git takes it from config.yml and
+		// hub.yml.
+		if err := splitToEveryHub(cmd, dir, hubs.Hubs); err != nil {
+			if hubsMove {
+				_ = writeHubs(dir, hubs)
+			}
+			return fmt.Errorf("%w\nnothing was committed: run `devmachine config sync`, then this again", err)
+		}
+	}
+	repo.AutoCommit(cmd.Context(), dir, "chore(config): move private settings and hub addresses into "+config.PrivateFileName)
 	if len(hubs.Hubs) > 0 {
 		cmd.Println("\nMoved. Run `devmachine hub sync` to push the repository.")
 	} else {
@@ -393,6 +437,14 @@ func splitSettings(cmd *cobra.Command, opts *options, dir string, settings []str
 	return nil
 }
 
+// printHubsPlan names the hubs whose addresses leave hub.yml.
+func printHubsPlan(cmd *cobra.Command, f hubFile) {
+	cmd.Println("And the address of each hub, out of hub.yml:")
+	for _, h := range f.Hubs {
+		cmd.Printf("  %s\n", h.Name)
+	}
+}
+
 func newConfigJoinCmd(opts *options) *cobra.Command {
 	return &cobra.Command{
 		Use:   "join",
@@ -402,6 +454,15 @@ func newConfigJoinCmd(opts *options) *cobra.Command {
 			dir, _, err := config.Dir(opts.configDir)
 			if err != nil {
 				return err
+			}
+			// The hubs' addresses go back in hub.yml before private.yml goes.
+			if hubs, err := readHubs(dir); err != nil {
+				return err
+			} else if hubs.Format >= hubFormat {
+				hubs.Format = hubFormatAddress
+				if err := writeHubs(dir, hubs); err != nil {
+					return err
+				}
 			}
 			if err := config.Join(dir); err != nil {
 				return err

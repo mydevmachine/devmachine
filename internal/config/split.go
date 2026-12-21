@@ -3,6 +3,7 @@ package config
 import (
 	"errors"
 	"fmt"
+	"maps"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -180,6 +181,7 @@ func writeSplit(dir string, document *yaml.Node, mode os.FileMode, old *yaml.Nod
 	path := filepath.Join(dir, FileName)
 	shared, private := partition(document.Content[0], keys)
 	addGuard(shared)
+	carryOver(private, old)
 	privatePath := filepath.Join(dir, PrivateFileName)
 	// Every entry the old private layer had stays in it until config.yml no
 	// longer names it: a crash between the two writes then loses nothing.
@@ -192,6 +194,78 @@ func writeSplit(dir string, document *yaml.Node, mode os.FileMode, old *yaml.Nod
 		return err
 	}
 	return writeYAML(privatePath, privateDocument(private), 0o600)
+}
+
+// partitioned are the top-level keys of private.yml that partition writes.
+// Every other key, such as hubs or one a later release added, is carried
+// from the old private layer as it was.
+var partitioned = append([]string{"format", "machines", "workspaces", PrivateSettingsKey}, privateTop...)
+
+// carryOver copies into private the top-level keys of old that partition
+// does not write, and raises the format when one of them needs it.
+func carryOver(private, old *yaml.Node) {
+	if old == nil || old.Kind != yaml.MappingNode {
+		return
+	}
+	for i := 0; i+1 < len(old.Content); i += 2 {
+		key := old.Content[i].Value
+		if slices.Contains(partitioned, key) {
+			continue
+		}
+		setField(private, key, nil)
+		private.Content = append(private.Content, old.Content[i], old.Content[i+1])
+	}
+	if f := scalar(field(old, "format")); f != "" && f != "1" && scalar(field(private, "format")) != f {
+		setField(private, "format", &yaml.Node{Kind: yaml.ScalarNode, Tag: "!!int", Value: f})
+	}
+}
+
+// PrivateHubs is the address of each hub, by name, that the private layer
+// here holds: in a split configuration whose hub.yml leaves them out.
+func PrivateHubs(dir string) (map[string]string, error) {
+	private, err := readPrivate(dir)
+	if err != nil {
+		return nil, err
+	}
+	out := map[string]string{}
+	list := field(private, "hubs")
+	if list == nil || list.Kind != yaml.SequenceNode {
+		return out, nil
+	}
+	for _, h := range list.Content {
+		if name := scalar(field(h, "name")); name != "" {
+			out[name] = scalar(field(h, "address"))
+		}
+	}
+	return out, nil
+}
+
+// SetPrivateHubs writes the address of each hub into the private layer of a
+// split configuration, and leaves everything else in it as it was.
+func SetPrivateHubs(dir string, addresses map[string]string) error {
+	return locked(dir, func() error {
+		if !IsSplit(dir) {
+			return errors.New("the configuration is not split")
+		}
+		private, err := readPrivate(dir)
+		if err != nil {
+			return err
+		}
+		list := &yaml.Node{Kind: yaml.SequenceNode, Tag: "!!seq"}
+		for _, name := range slices.Sorted(maps.Keys(addresses)) {
+			list.Content = append(list.Content, &yaml.Node{Kind: yaml.MappingNode, Tag: "!!map", Content: []*yaml.Node{
+				{Kind: yaml.ScalarNode, Tag: "!!str", Value: "name"}, {Kind: yaml.ScalarNode, Tag: "!!str", Value: name},
+				{Kind: yaml.ScalarNode, Tag: "!!str", Value: "address"}, {Kind: yaml.ScalarNode, Tag: "!!str", Value: addresses[name]},
+			}})
+		}
+		if len(list.Content) == 0 {
+			setField(private, "hubs", nil)
+		} else {
+			setField(private, "hubs", list)
+			setField(private, "format", intNode(privateSettingsFormat))
+		}
+		return writeYAML(filepath.Join(dir, PrivateFileName), privateDocument(private), 0o600)
+	})
 }
 
 func privateDocument(root *yaml.Node) *yaml.Node {
@@ -623,6 +697,7 @@ func samePrivate(dir string) (bool, error) {
 		return false, err
 	}
 	_, theirs := partition(document.Content[0], settingsList(ours))
+	carryOver(theirs, ours)
 	var a, b any
 	if err := theirs.Decode(&a); err != nil {
 		return false, err

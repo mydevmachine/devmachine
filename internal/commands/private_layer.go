@@ -478,7 +478,10 @@ func meetDelegates(files, other map[string]string) error {
 }
 
 func newConfigSyncCmd(opts *options) *cobra.Command {
-	var replace bool
+	var (
+		replace bool
+		hub     string
+	)
 	c := &cobra.Command{
 		Use:   "sync",
 		Short: "Bring " + config.PrivateFileName + " and the hubs together",
@@ -494,6 +497,11 @@ func newConfigSyncCmd(opts *options) *cobra.Command {
 				return err
 			}
 			f, err := readHubs(dir)
+			if hub != "" && (err == nil || errors.Is(err, errHubAddresses) || errors.Is(err, config.ErrNoPrivateLayer)) {
+				// A new computer: hub.yml names the hubs, and only the
+				// private layer says where they are.
+				f, err = hubFile{Hubs: []hubEntry{{Name: hub, Address: hub}}}, nil
+			}
 			if err != nil {
 				return err
 			}
@@ -525,6 +533,7 @@ func newConfigSyncCmd(opts *options) *cobra.Command {
 	}
 	c.Flags().BoolVar(&replace, "replace", false,
 		"put this computer's version in the place of one signed by a device that is not trusted any more")
+	c.Flags().StringVar(&hub, "hub", "", "ask this hub, for a computer that does not know the hubs' addresses yet")
 	return c
 }
 
@@ -829,6 +838,9 @@ func exchangePrivate(ctx context.Context, store *layer.Store, dir string, signer
 func copyPrivate(ctx context.Context, store *layer.Store, dir string, signer ssh.Signer, devices func() (auth.File, error), log io.Writer) bool {
 	took := false
 	for _, h := range otherHubs(dir, signer.PublicKey()) {
+		if h.Address == "" {
+			continue
+		}
 		l, err := fetchPrivate(ctx, h.Address, signer)
 		if errors.Is(err, errNoHubLayer) || errors.Is(err, errHubTooOld) || ctx.Err() != nil {
 			continue

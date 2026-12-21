@@ -29,6 +29,11 @@ To get the latest version, see [Upgrade](upgrade.md).
   before, and `machines edit` and `workspaces edit` put a new one there. A
   `private.yml` that holds settings says `format: 2`: update every computer
   and every hub first, since an older CLI stops at it.
+- **The hubs' addresses leave the repository.** In a split configuration,
+  `config split --yes` moves each hub's address out of `hub.yml` into the
+  private layer, which every hub and computer holds. `hub.yml` keeps the names
+  and keys, as format 2. A new computer takes the layer with `devmachine config
+  sync --hub <address>`, and `config join` puts the addresses back.
 
 ### Fixed
 
