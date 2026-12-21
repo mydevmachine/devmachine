@@ -1,0 +1,32 @@
+docs/development.md
+  s_3b9a5220ecfe84::t_3fbcd35bee836c 112
+docs/how-it-works/sentinels-verify-the-device.md
+  s_3b9a5220ecfe84::t_07baf9b0011960 151,153
+docs/how-it-works/the-trust-registry.md
+  s_3b9a5220ecfe84::t_d44982d182d339 11-12,252-253,289,291
+docs/guides/pair-a-device.md
+  s_3b9a5220ecfe84::t_1f5613f99b2b8b 1-165
+  s_3b9a5220ecfe84::t_79cd40193e5a1a 166-170
+docs/guides/index.md
+  s_3b9a5220ecfe84::t_06e84d90e09408 136-137
+docs/index.md
+  s_3b9a5220ecfe84::t_e452ceabae3442 131
+docs/reference/commands.md
+  s_3b9a5220ecfe84::t_a96a1982fb6c72 1558-1560
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "dc075ce4c19f6e3ba942f2906af06ad3f2d8dd3a",
+  "prompts": {},
+  "sessions": {
+    "s_3b9a5220ecfe84": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "483fce43-b085-4d4c-8a2e-0a24a95f98fb",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Djalma Araujo <djalma@nossomos.cc>"
+    }
+  }
+}
