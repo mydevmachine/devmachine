@@ -949,7 +949,7 @@ func uploadBinary(ctx context.Context, raw, root remote.Client, path string) err
 		return fmt.Errorf("copying the binary to the machine: %w", err)
 	}
 	dest := sentinelQuote(sentinelBinary)
-	if _, err := root.Run(ctx, "set -e\n"+placeLibexec()+"install -o root -g 0 -m 0755 "+
+	if _, err := root.Run(ctx, "set -e\nt="+sentinelQuote(tmp)+"\ntrap 'rm -rf \"$t\"' EXIT\n"+placeLibexec()+"install -o root -g 0 -m 0755 "+
 		sentinelQuote(tmp+"/devmachine")+" "+dest+".new; mv -f "+dest+".new "+dest+"; rm -rf "+sentinelQuote(tmp)); err != nil {
 		return fmt.Errorf("installing the binary: %w", err)
 	}
@@ -967,20 +967,29 @@ func placeLibexecIn(folder string) string {
 	return `d=` + sentinelQuote(folder) + `
 [ ! -L "$d" ] || { echo "$d is a link: not installing the sentinel there" >&2; exit 1; }
 p=$(dirname "$d")
-while :; do
-  if [ -e "$p" ] && [ -n "$(find "$p" -maxdepth 0 \( ! -user 0 -o \( \( -perm -0002 -o -perm -0020 \) ! -perm -1000 \) \) -print)" ]; then
-    echo "$p must belong to root and be writable by root only, since the sentinel runs as root from under it" >&2; exit 1
+while [ ! -e "$p" ]; do p=$(dirname "$p"); done
+p=$(cd -P "$p" && pwd -P)
+check() {
+  if [ -e "$1" ] && [ -n "$(find "$1" -maxdepth 0 \( ! -user 0 -o \( \( -perm -0002 -o -perm -0020 \) ! -perm -1000 \) \) -print)" ]; then
+    echo "$1 must belong to root and be writable by root only, since the sentinel runs as root from under it." >&2
+    echo "Fix it with: sudo chown root $1 && sudo chmod go-w $1 (on an Intel Mac, Homebrew may own it: check first). --binary does not get past this." >&2
+    exit 1
   fi
+}
+check "$d"
+while :; do
+  check "$p"
   [ "$p" = / ] && break
   p=$(dirname "$p")
 done
 install -d -o root -g 0 -m 0755 "$d"
+rm -f "$d/devmachine.new"
 `
 }
 
 // checkReleaseSum is the shell that refuses $tmp/release.tar.gz unless
 // $tmp/checksums.txt names $file with the same SHA-256.
-const checkReleaseSum = `want=$(awk -v f="$file" '$2 == f { print $1 }' "$tmp/checksums.txt")
+const checkReleaseSum = `want=$(awk -v f="$file" '$2 == f || $2 == "*" f { print $1 }' "$tmp/checksums.txt")
 got=$( (sha256sum "$tmp/release.tar.gz" 2>/dev/null || shasum -a 256 "$tmp/release.tar.gz") | awk '{ print $1 }')
 if [ -z "$want" ] || [ "$got" != "$want" ]; then echo "$file does not match the release's checksums.txt: not installing it" >&2; rm -rf "$tmp"; exit 1; fi
 `

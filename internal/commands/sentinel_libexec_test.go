@@ -60,3 +60,19 @@ func TestADownloadedReleaseMustMatchItsChecksums(t *testing.T) {
 		t.Fatal("a release the checksums do not name was installed")
 	}
 }
+
+func TestTheSentinelsFolderIsCheckedThroughALinkedParent(t *testing.T) {
+	if os.Geteuid() == 0 {
+		t.Skip("a folder root made is root's")
+	}
+	real := t.TempDir()
+	link := filepath.Join(t.TempDir(), "usr-local")
+	if err := os.Symlink(real, link); err != nil {
+		t.Fatal(err)
+	}
+	out, err := remote.Local().Run(context.Background(), "set -e\n"+placeLibexecIn(filepath.Join(link, "libexec", "devmachine")))
+	// The folder the link points at is this user's, not root's.
+	if err == nil || !strings.Contains(out+err.Error(), "must belong to root") || !strings.Contains(out+err.Error(), "sudo chown root") {
+		t.Fatalf("installed through a linked parent: %v %s", err, out)
+	}
+}
