@@ -118,6 +118,17 @@ func refuseForeignAdd(dir string, cfg config.Config, target packageTarget, name 
 		name, foreign[0].clause(), machine.Name, platform)
 }
 
+// refuseWrongScope stops an edit before it writes a workspace package on a
+// machine, or the reverse. Like foreignPackages, it leaves a name the store
+// does not hold to sync.
+func refuseWrongScope(dir, release string, target packageTarget, name string) error {
+	found, err := packages.OpenCached(dir, release).Get(name)
+	if err != nil {
+		return nil
+	}
+	return packages.CheckScope(found.Manifest, target.kind, target.name)
+}
+
 func workspacePackageTarget(name string) packageTarget {
 	return packageTarget{kind: packages.ScopeWorkspace, name: name}
 }

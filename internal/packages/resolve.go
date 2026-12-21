@@ -231,8 +231,8 @@ func resolveTarget(store *Store, target Target, cliVersion string) (Resolved, er
 		if err != nil {
 			return err
 		}
-		if found.Manifest.Scope != target.Kind {
-			return scopeError(found.Manifest, target)
+		if err := CheckScope(found.Manifest, target.Kind, target.Name); err != nil {
+			return err
 		}
 		if c := found.Manifest.Requires.CLI; c != "" {
 			constraint, err := ParseConstraint(c)
@@ -277,19 +277,23 @@ func resolveTarget(store *Store, target Target, cliVersion string) (Resolved, er
 // release carries it; only a set of packages without one goes without.
 const AccountPackage = "workspace"
 
-// scopeError says what to do, not just what was wrong. Naming the wrong kind
-// of target is a mistake anybody makes once.
-func scopeError(m Manifest, target Target) error {
+// CheckScope refuses a package on the wrong kind of target. It says what to do,
+// not just what was wrong: naming the wrong kind is a mistake anybody makes
+// once.
+func CheckScope(m Manifest, kind, target string) error {
+	if m.Scope == kind {
+		return nil
+	}
 	if m.Scope == ScopeWorkspace {
 		return fmt.Errorf(
 			"package %q is a workspace package, and %q is a machine: "+
 				"add it with `devmachine packages add %s --workspace <name>`",
-			m.Name, target.Name, m.Name)
+			m.Name, target, m.Name)
 	}
 	return fmt.Errorf(
 		"package %q is a machine package, and %q is a workspace: "+
 			"add it with `devmachine packages add %s --machine <name>`",
-		m.Name, target.Name, m.Name)
+		m.Name, target, m.Name)
 }
 
 // wireExtensions resolves each `extends` onto the absolute path the extended

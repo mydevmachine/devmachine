@@ -157,6 +157,9 @@ func editPackage(cmd *cobra.Command, opts *options, name, workspace string, add,
 	}
 
 	if add {
+		if err := refuseWrongScope(dir, cfg.Packages, target, name); err != nil {
+			return err
+		}
 		if err := refuseForeignAdd(dir, cfg, target, name); err != nil {
 			return err
 		}
