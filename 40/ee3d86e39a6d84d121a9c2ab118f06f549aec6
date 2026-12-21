@@ -1,0 +1,47 @@
+docs/changelog.md
+  s_a03a01f733f843::t_cb8e881e7382a7 30-32
+docs/how-it-works/versioning-your-configuration.md
+  s_a03a01f733f843::t_b45bc103482681 47-48
+internal/commands/config.go
+  s_a03a01f733f843::t_e6aa3c3e8dd41b 326-328,468-470
+internal/commands/delegate.go
+  s_a03a01f733f843::t_07eac706a0df11 400-404
+internal/commands/hub_repo.go
+  s_a03a01f733f843::t_8b11ec08461482 186,193-194
+internal/commands/private_hubs_test.go
+  s_10555ef54d2281::t_5c84e9cecc85fb 77-79
+internal/commands/private_layer.go
+  s_a03a01f733f843::t_c6da6e8b52274b 500,613-616
+internal/commands/update_network.go
+  s_a03a01f733f843::t_22e708762fd715 441,512-517
+internal/config/split.go
+  s_a03a01f733f843::t_74ad6d66acf4e2 223-234,256-258,268-277,295-313,743-747
+internal/config/split_settings_test.go
+  s_10555ef54d2281::t_6152fab1d6c552 200-226
+scripts/accept/private-layer.sh
+  s_a03a01f733f843::t_e019f1bb8ca57b 249-251,259-260,346,348
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "40ee3d86e39a6d84d121a9c2ab118f06f549aec6",
+  "prompts": {},
+  "sessions": {
+    "s_10555ef54d2281": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "0b769e96-2024-4b5d-892b-1bc580d7ae1e",
+        "model": "claude-fable-5-2"
+      },
+      "human_author": "Djalma Araujo <djalma@nossomos.cc>"
+    },
+    "s_a03a01f733f843": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "21f065e4-fac2-461b-b284-ee518236ec8d",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Djalma Araujo <djalma@nossomos.cc>"
+    }
+  }
+}
