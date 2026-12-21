@@ -8,11 +8,11 @@ page](https://github.com/mydevmachine/devmachine/releases).
 
 To get the latest version, see [Upgrade](upgrade.md).
 
-## Unreleased
+## v0.27.1 — 2026-12-21
 
 ### Fixed
 
-- **`devmachine update` upgrades a machine with a workspace without tmux.**
+- **`devmachine update` upgrades a machine when a workspace has no tmux.**
   The new version was put in and answered, but the check that proves it could
   not read a workspace's error, so the previous version went back with
   `cannot unmarshal object`. A workspace that cannot be reached still stops
