@@ -9,7 +9,7 @@
 > repository](devices-and-auth.md#who-can-write-to-the-repository).
 
 This page states what the registry must guarantee, what it trusts, and how
-each guarantee is met.
+each guarantee is met. The short version is [Security](../security.md).
 
 ## The problem it replaces
 
