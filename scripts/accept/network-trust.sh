@@ -400,10 +400,16 @@ LISTED=$("$DM" auth list 2>&1)
 contains "$LISTED" "Signed with the recovery key:" "auth list shows what the recovery key signed" || true
 contains "$LISTED" "rotate-recovery" "auth list shows the recovery key replaced itself" || true
 check "the hub announced the recovery key's use" on_vm "journalctl -u devmachine-hub --no-pager | grep -q 'The recovery key signed entry'"
-if printf '%s\n' "$RECOVERY" | "$DM" auth registry recover --remove spare2 >>"$SCENARIO_LOG_DIR/checks.log" 2>&1; then
+if OLD=$(printf '%s\n' "$RECOVERY" | "$DM" auth registry recover --remove spare2 2>&1); then
   fail "the old recovery key no longer works"
 else
   pass "the old recovery key no longer works"
+fi
+printf '%s\n' "$OLD" >>"$SCENARIO_LOG_DIR/checks.log"
+if printf '%s\n' "$OLD" | grep -Eq '400 Bad Request: [a-z]'; then
+  pass "the hub's refusal of the old recovery key says why"
+else
+  fail "the hub's refusal of the old recovery key says why"
 fi
 check "the device the old key tried to remove is still trusted" as_device "$SPARE2_STATE" hub get --hub "$HUB" /v1/machines
 check "the new recovery key removes it" sh -c "printf '%s\n' \"\$1\" | '$DM' auth registry recover --remove spare2" _ "$NEW_RECOVERY"
@@ -526,4 +532,4 @@ fi
 
 on_vm "systemctl stop devmachine-hub2" >/dev/null 2>&1 || true
 
-scenario_done 69 "network-trust"
+scenario_done 70 "network-trust"
