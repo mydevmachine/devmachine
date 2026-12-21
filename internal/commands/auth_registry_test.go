@@ -423,8 +423,10 @@ func TestTheRecoveryKeyRemovesAStolenPrincipalAndIsReplaced(t *testing.T) {
 	if next == "" || next == line {
 		t.Fatalf("no new recovery line:\n%s", out)
 	}
-	if _, err := w.as("phone", line, "auth", "registry", "recover", "--anchor", anchor); err == nil {
+	if out, err := w.as("phone", line, "auth", "registry", "recover", "--anchor", anchor); err == nil {
 		t.Fatal("the old recovery line still works")
+	} else if !strings.Contains(out+err.Error(), "400 Bad Request: ") || strings.HasSuffix(strings.TrimSpace(out), "400 Bad Request:") {
+		t.Fatalf("the hub's reason for refusing the old line is not shown: %v\n%s", err, out)
 	}
 	if out, err := w.as("phone", next, "auth", "registry", "recover", "--anchor", anchor); err != nil || !w.health("phone", 0) {
 		t.Fatalf("the new recovery line does not work: %v\n%s", err, out)
