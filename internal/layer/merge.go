@@ -90,10 +90,15 @@ func mergeValue(path string, base, ours, theirs any, conflicts *[]string) any {
 	}
 	no, order1, ok1 := byName(ours)
 	nt, order2, ok2 := byName(theirs)
-	nb, _, ok3 := byName(base)
+	nb, order0, ok3 := byName(base)
 	if ok1 && ok2 && (ok3 || base == nil) {
 		out := []any{}
-		for _, name := range append(order2, order1...) {
+		// The side that moved entries around keeps its order.
+		first, second := order2, order1
+		if inOrder(order0, order2) {
+			first, second = order1, order2
+		}
+		for _, name := range slices.Concat(first, second) {
 			if holds(out, name) {
 				continue
 			}
@@ -106,6 +111,22 @@ func mergeValue(path string, base, ours, theirs any, conflicts *[]string) any {
 	}
 	*conflicts = append(*conflicts, path)
 	return ours
+}
+
+// inOrder says whether the names a and b share come in the same order.
+func inOrder(a, b []string) bool {
+	last := -1
+	for _, name := range b {
+		i := slices.Index(a, name)
+		if i < 0 {
+			continue
+		}
+		if i < last {
+			return false
+		}
+		last = i
+	}
+	return true
 }
 
 func holds(list []any, name string) bool {

@@ -343,7 +343,7 @@ func TestOnlyAPrincipalReachesTheLayerAndARemovedOneLosesItsHold(t *testing.T) {
 		t.Fatal(err)
 	}
 	held, _ := n.hubs[0].store.Held()
-	forged, _ := layer.Next(held, map[string]string{"private.yml": "x"}, n.hubs[1].key, now())
+	forged, _ := layer.Next(map[string]string{"private.yml": "x"}, n.hubs[1].key, now(), *held)
 	if err := postPrivate(t.Context(), f.Hubs[0].Address, n.hubs[1].key, forged); err == nil {
 		t.Fatal("a hub wrote the layer")
 	}
@@ -353,9 +353,14 @@ func TestOnlyAPrincipalReachesTheLayerAndARemovedOneLosesItsHold(t *testing.T) {
 	b.must(t, "config", "sync")
 	n.authYML.Remove("desktop")
 	n.share(a)
-	out := a.must(t, "config", "sync")
-	if !strings.Contains(out, "not trusted any more") || hostOf(t, a.dir, "main") != "203.0.113.10" {
-		t.Fatal(out)
+	if _, err := a.run(t, "config", "sync"); err == nil || !strings.Contains(err.Error(), "--replace") {
+		t.Fatalf("what a removed device had changed was replaced without asking: %v", err)
+	}
+	out := a.must(t, "config", "sync", "--replace")
+	_, path, _ := strings.Cut(out, "which is in ")
+	path, _, _ = strings.Cut(path, ": look")
+	if kept, err := os.ReadFile(path); err != nil || !strings.Contains(string(kept), "203.0.113.70") || hostOf(t, a.dir, "main") != "203.0.113.10" {
+		t.Fatalf("%v\n%s", err, out)
 	}
 	held, _ = n.hubs[1].store.Held()
 	trusted, _ := auth.Read(a.dir)
@@ -415,5 +420,49 @@ func TestRemovingADeviceKeepsWhatItChangedBefore(t *testing.T) {
 		if err := held.Verify(trusted); err != nil {
 			t.Fatalf("%s holds a layer signed by the removed device: %v", h.name, err)
 		}
+	}
+}
+
+func TestVersionsMadeApartAreSettledAndTheOtherIsKept(t *testing.T) {
+	n, a, b := splitNet(t)
+	n.hubs[1].down = true
+	setHost(t, a, "main", "203.0.113.90")
+	a.must(t, "config", "sync")
+	n.hubs[0].down, n.hubs[1].down = true, false
+	setHost(t, b, "main", "203.0.113.91")
+	b.must(t, "config", "sync")
+	n.hubs[0].down = false
+	first := a.must(t, "config", "sync")
+	second := b.must(t, "config", "sync")
+	a.must(t, "config", "sync")
+	got := hostOf(t, a.dir, "main")
+	if got != hostOf(t, b.dir, "main") {
+		t.Fatalf("the two computers did not settle\n%s\n%s", first, second)
+	}
+	left, _ := n.hubs[0].store.Held()
+	right, _ := n.hubs[1].store.Held()
+	if left.Hash() != right.Hash() {
+		t.Fatal("the two hubs did not settle")
+	}
+	_, path, ok := strings.Cut(first+second, " is in ")
+	path, _, _ = strings.Cut(path, ": ")
+	kept, err := os.ReadFile(path)
+	lost := map[string]string{"203.0.113.90": "203.0.113.91", "203.0.113.91": "203.0.113.90"}[got]
+	if !ok || err != nil || !strings.Contains(string(kept), lost) {
+		t.Fatalf("the version not kept is gone: %v\n%s\n%s", err, first, second)
+	}
+}
+
+func TestJoinDoesNotThrowAwayAChangeOnlyThisComputerHas(t *testing.T) {
+	n, a, b := splitNet(t)
+	setHost(t, b, "main", "203.0.113.95")
+	a.must(t, "config", "join")
+	n.git(a, b.dir)
+	if _, err := b.run(t, "config", "join"); err == nil || !strings.Contains(err.Error(), "says something else") {
+		t.Fatal(err)
+	}
+	body, err := os.ReadFile(filepath.Join(b.dir, config.PrivateFileName))
+	if err != nil || !strings.Contains(string(body), "203.0.113.95") {
+		t.Fatalf("the change is gone: %v", err)
 	}
 }

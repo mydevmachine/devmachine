@@ -3,15 +3,19 @@ package commands
 import (
 	"bytes"
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
+	"maps"
 	"net/http"
 	"os"
 	"path/filepath"
 	"slices"
 	"strings"
+	"sync"
 	"time"
 
 	"golang.org/x/crypto/ssh"
@@ -154,28 +158,58 @@ type privateSync struct {
 	Changed   bool
 	// Missed are the hubs that did not take or give it, and why.
 	Missed map[string]error
-	// Untrusted are the hubs whose layer a device no longer trusted had
-	// signed, and which this one replaced.
-	Untrusted []string
-	// Saved is where this computer's own version was kept, when it could not
-	// be joined with the network's.
+	// Saved is where a version that was not kept went, and Ours says it was
+	// this computer's own.
 	Saved string
+	Ours  bool
 }
 
 // syncPrivate brings private.yml and the hubs together. What changed here
 // since the last time is joined with what changed there, field by field, and
 // the result is signed and sent to every hub that lacks it.
-func syncPrivate(ctx context.Context, dir string, hubs []hubEntry) (privateSync, error) {
+//
+// replace lets this computer's version take the place of one that a device no
+// longer trusted signed, and that this computer never took.
+func syncPrivate(ctx context.Context, dir string, hubs []hubEntry, replace bool) (privateSync, error) {
+	saved, ours := "", false
 	for range 3 {
-		s, err := syncPrivateOnce(ctx, dir, hubs)
+		s, err := syncPrivateOnce(ctx, dir, hubs, replace)
+		if s.Saved != "" {
+			saved, ours = s.Saved, s.Ours
+		}
 		if !errors.Is(err, errMoved) {
+			s.Saved, s.Ours = saved, ours
 			return s, err
 		}
 	}
 	return privateSync{}, errors.New("the private layer kept changing on the hubs: try again")
 }
 
-func syncPrivateOnce(ctx context.Context, dir string, hubs []hubEntry) (privateSync, error) {
+type hubAnswer struct {
+	hub   hubEntry
+	layer *layer.Layer
+	err   error
+}
+
+// askHubs reads every hub's layer at once, so one that is down costs its own
+// timeout and not everybody's.
+func askHubs(ctx context.Context, hubs []hubEntry, signer ssh.Signer) []hubAnswer {
+	out := make([]hubAnswer, len(hubs))
+	var wait sync.WaitGroup
+	for i, h := range hubs {
+		wait.Go(func() {
+			l, err := fetchPrivate(ctx, h.Address, signer)
+			out[i] = hubAnswer{hub: h, err: err}
+			if err == nil {
+				out[i].layer = &l
+			}
+		})
+	}
+	wait.Wait()
+	return out
+}
+
+func syncPrivateOnce(ctx context.Context, dir string, hubs []hubEntry, replace bool) (privateSync, error) {
 	out := privateSync{Missed: map[string]error{}}
 	signer, devices, err := principalSigner(dir)
 	if err != nil {
@@ -188,81 +222,102 @@ func syncPrivateOnce(ctx context.Context, dir string, hubs []hubEntry) (privateS
 	}
 	held := map[string]string{}
 	var head *layer.Layer
-	for _, h := range hubs {
-		l, err := fetchPrivate(ctx, h.Address, signer)
-		if errors.Is(err, errNoHubLayer) {
+	var untrusted []hubAnswer
+	for _, a := range askHubs(ctx, hubs, signer) {
+		if errors.Is(a.err, errNoHubLayer) {
 			continue
 		}
-		if err == nil {
-			verr := l.Verify(devices)
-			if errors.Is(verr, layer.ErrNotPrincipal) {
-				// The principal that signed it is gone since. This device
-				// checked what it holds itself, so it signs that again; anything
-				// else is replaced, and a hub takes that.
-				held[h.Name] = l.Hash()
-				if base == nil || base.Hash() != l.Hash() {
-					out.Untrusted = append(out.Untrusted, h.Name)
-				}
+		if a.err == nil {
+			a.err = a.layer.Verify(devices)
+			if errors.Is(a.err, layer.ErrNotPrincipal) {
+				held[a.hub.Name] = a.layer.Hash()
+				untrusted = append(untrusted, a)
 				continue
 			}
-			err = verr
 		}
-		if err != nil {
-			out.Missed[h.Name] = err
+		if a.err != nil {
+			out.Missed[a.hub.Name] = a.err
 			continue
 		}
-		held[h.Name] = l.Hash()
-		if head == nil || layer.Newer(l, *head) {
-			head = &l
+		held[a.hub.Name] = a.layer.Hash()
+		if head == nil || layer.Newer(*a.layer, *head) {
+			head = a.layer
 		}
 	}
 	if len(out.Missed) == len(hubs) {
 		return out, errors.Join(errors.New("no hub gave its private layer"), missedError(out.Missed))
 	}
-	// Hubs that lost what they held, or that never had it, do not take this
-	// computer back in time.
-	if base != nil && (head == nil || base.Follows(*head)) {
-		head = base
-	}
-	resign := head != nil && head.Verify(devices) != nil
 
 	local, there, err := config.ReadPrivate(dir)
 	if err != nil {
 		return out, err
 	}
+	// parents are the versions the next one is made from, the one whose
+	// files count first.
+	var parents []layer.Layer
+	apart := false
+	switch {
+	case base == nil && head == nil:
+	case base == nil:
+		parents = []layer.Layer{*head}
+	case head == nil || base.Hash() == head.Hash() || base.Follows(*head):
+		// Hubs that lost what they held, or that never had it, do not take
+		// this computer back in time.
+		head = base
+		parents = []layer.Layer{*base}
+	case head.Follows(*base):
+		parents = []layer.Layer{*head}
+	default:
+		// Made apart, by devices that reached different hubs. The same rule
+		// the hubs apply says which stays; the other is kept in a file.
+		apart = true
+		if layer.Newer(*head, *base) {
+			parents = []layer.Layer{*head, *base}
+			out.Ours = true
+			out.Saved, err = savePrivate(local)
+		} else {
+			parents = []layer.Layer{*base, *head}
+			out.Saved, err = savePrivate([]byte(head.Files[config.PrivateFileName]))
+			head = base
+		}
+		if err != nil {
+			return out, err
+		}
+	}
+	for _, a := range untrusted {
+		if base != nil && (base.Hash() == a.layer.Hash() || base.Follows(*a.layer)) || head != nil && head.Follows(*a.layer) {
+			// This computer checked it while its signer was trusted.
+			continue
+		}
+		if !replace {
+			return out, fmt.Errorf("%s holds %s of the private layer, which a device that is not trusted any more signed and this "+
+				"computer never took. Nothing was changed. To put this computer's in its place, run `devmachine config sync --replace`: "+
+				"it keeps the other one in a file", a.hub.Name, a.layer.Name())
+		}
+		if out.Saved, err = savePrivate([]byte(a.layer.Files[config.PrivateFileName])); err != nil {
+			return out, err
+		}
+		parents = append(parents, *a.layer)
+	}
+
 	files := map[string]string{}
 	switch {
 	case head == nil && !there:
 		return out, fmt.Errorf("neither this computer nor a hub holds %s: run this on the computer that split the configuration", config.PrivateFileName)
 	case head == nil:
 		files[config.PrivateFileName] = string(local)
-	case !there:
+	case !there, apart && out.Ours:
 		files = head.Files
 	default:
 		var before map[string]string
-		ours := map[string]string{config.PrivateFileName: string(local)}
 		if base != nil {
 			before = base.Files
-			for name, body := range base.Files {
-				if _, mine := ours[name]; !mine {
-					ours[name] = body
-				}
-			}
-			if base.Hash() != head.Hash() && !head.Follows(*base) {
-				// Two hubs apart took a version each, and this computer's lost.
-				if out.Saved, err = savePrivate(local); err != nil {
-					return out, err
-				}
-				ours, before = head.Files, head.Files
-			}
-		} else {
-			// Nothing says which side changed what is only on the hubs.
-			for name, body := range head.Files {
-				if _, mine := ours[name]; !mine {
-					ours[name] = body
-				}
-			}
 		}
+		ours := maps.Clone(head.Files)
+		if base != nil {
+			ours = maps.Clone(base.Files)
+		}
+		ours[config.PrivateFileName] = string(local)
 		if files, err = layer.Merge(before, ours, head.Files); err != nil {
 			var conflict layer.ConflictError
 			if errors.As(err, &conflict) {
@@ -280,8 +335,8 @@ func syncPrivateOnce(ctx context.Context, dir string, hubs []hubEntry) (privateS
 	}
 
 	next := head
-	if head == nil || resign || !layer.SameFiles(files, head.Files) {
-		l, err := layer.Next(head, files, signer, now())
+	if head == nil || len(parents) > 1 || head.Verify(devices) != nil || !layer.SameFiles(files, head.Files) {
+		l, err := layer.Next(files, signer, now(), parents...)
 		if err != nil {
 			return out, err
 		}
@@ -341,7 +396,8 @@ func missedError(missed map[string]error) error {
 	return errors.Join(errs...)
 }
 
-// savePrivate keeps this computer's private.yml beside its device key.
+// savePrivate keeps a private.yml that was not chosen, beside this device's
+// key.
 func savePrivate(body []byte) (string, error) {
 	stateDir, err := device.Dir()
 	if err != nil {
@@ -349,13 +405,14 @@ func savePrivate(body []byte) (string, error) {
 	}
 	path := filepath.Join(stateDir, config.PrivateFileName+"."+now().UTC().Format("20060102T150405Z"))
 	if err := os.WriteFile(path, body, 0o600); err != nil {
-		return "", fmt.Errorf("keeping this computer's %s: %w", config.PrivateFileName, err)
+		return "", fmt.Errorf("keeping a copy of %s: %w", config.PrivateFileName, err)
 	}
 	return path, nil
 }
 
 func newConfigSyncCmd(opts *options) *cobra.Command {
-	return &cobra.Command{
+	var replace bool
+	c := &cobra.Command{
 		Use:   "sync",
 		Short: "Bring " + config.PrivateFileName + " and the hubs together",
 		Long: "In a split configuration the hubs hold " + config.PrivateFileName + ", signed by the device that last " +
@@ -383,7 +440,7 @@ func newConfigSyncCmd(opts *options) *cobra.Command {
 			if len(f.Hubs) == 0 {
 				return fmt.Errorf("there is no hub to hold %s: `devmachine hub deploy` makes one", config.PrivateFileName)
 			}
-			s, err := syncPrivate(cmd.Context(), dir, f.Hubs)
+			s, err := syncPrivate(cmd.Context(), dir, f.Hubs, replace)
 			if err != nil {
 				return err
 			}
@@ -399,6 +456,9 @@ func newConfigSyncCmd(opts *options) *cobra.Command {
 			return nil
 		},
 	}
+	c.Flags().BoolVar(&replace, "replace", false,
+		"put this computer's version in the place of one signed by a device that is not trusted any more")
+	return c
 }
 
 func reportPrivate(out io.Writer, s privateSync) {
@@ -424,14 +484,16 @@ func reportMissed(out io.Writer, s privateSync) {
 	for _, n := range names {
 		fmt.Fprintf(out, "%s was left out, and copies it from another hub later: %v\n", n, s.Missed[n])
 	}
-	if len(s.Untrusted) > 0 {
-		fmt.Fprintf(out, "%s held a version signed by a device that is not trusted any more, which this computer had not taken. "+
-			"It was replaced with this computer's: check that nothing is missing.\n", strings.Join(s.Untrusted, " and "))
+	if s.Saved == "" {
+		return
 	}
-	if s.Saved != "" {
-		fmt.Fprintf(out, "The hubs settled on another device's version while they could not reach each other. "+
-			"This computer's is kept in %s: make its changes again if you still want them.\n", s.Saved)
+	if s.Ours {
+		fmt.Fprintf(out, "Another device's version was made apart from this computer's, and the network kept that one. "+
+			"This computer's is in %s: make its changes again if you still want them.\n", s.Saved)
+		return
 	}
+	fmt.Fprintf(out, "This computer's version was kept over another one made apart from it, which is in %s: "+
+		"look there for changes to make again.\n", s.Saved)
 }
 
 // takePrivateFirst takes the private layer before a device stops being
@@ -448,10 +510,14 @@ func takePrivateFirst(cmd *cobra.Command, opts *options) {
 	}
 	ctx, cancel := context.WithTimeout(cmd.Context(), 20*time.Second)
 	defer cancel()
-	if _, err := syncPrivate(ctx, dir, f.Hubs); err != nil {
+	if _, err := syncPrivate(ctx, dir, f.Hubs, false); err != nil {
 		cmd.PrintErrf("Could not take the private layer first, so a change that device made to it may be missing here: %v\n", err)
 	}
 }
+
+// publishBudget is the longest a command waits, once it is done, to send the
+// private layer it changed.
+const publishBudget = 8 * time.Second
 
 // publishPrivate sends a private layer that the command just run changed.
 // It never fails that command: what was not sent is sent by the next one.
@@ -472,21 +538,39 @@ func publishPrivate(cmd *cobra.Command, opts *options) {
 	if err != nil {
 		return
 	}
-	_, devices, err := principalSigner(dir)
-	if err != nil {
-		// A hub's own copy of the configuration, for one.
-		return
+	edited := string(local) != base.Files[config.PrivateFileName]
+	if !edited {
+		devices, err := trustedDevicesFor(dir)
+		if err != nil || !errors.Is(base.Verify(devices), layer.ErrNotPrincipal) {
+			return
+		}
+		if _, _, err := principalSigner(dir); err != nil {
+			// A hub's own copy, for one: a principal signs it again.
+			return
+		}
 	}
-	if string(local) == base.Files[config.PrivateFileName] && base.Verify(devices) == nil {
-		return
+	only := func(why string) {
+		cmd.PrintErrf("The change to %s is on this computer only: %s\nSend it with `devmachine config sync`.\n", config.PrivateFileName, why)
 	}
-	ctx, cancel := context.WithTimeout(context.WithoutCancel(cmd.Context()), 20*time.Second)
+	// While the hubs are away, not every command waits for them again.
+	tried := filepath.Join(dir, "cache", "private-unsent")
+	sum := sha256.Sum256(local)
+	mark := hex.EncodeToString(sum[:])
+	if info, err := os.Stat(tried); err == nil && now().Sub(info.ModTime()) < time.Minute {
+		if last, _ := os.ReadFile(tried); string(last) == mark {
+			only("it was not sent less than a minute ago")
+			return
+		}
+	}
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(cmd.Context()), publishBudget)
 	defer cancel()
-	s, err := syncPrivate(ctx, dir, f.Hubs)
+	s, err := syncPrivate(ctx, dir, f.Hubs, false)
 	if err != nil {
-		cmd.PrintErrf("The change to %s is on this computer only: %v\nSend it with `devmachine config sync`.\n", config.PrivateFileName, err)
+		_ = os.WriteFile(tried, []byte(mark), 0o600)
+		only(err.Error())
 		return
 	}
+	_ = os.Remove(tried)
 	if s.Changed {
 		reportPrivate(cmd.ErrOrStderr(), s)
 		return
@@ -535,7 +619,7 @@ func hubCapabilities(ctx context.Context, address string) ([]string, error) {
 }
 
 func splitToEveryHub(cmd *cobra.Command, dir string, hubs []hubEntry) error {
-	s, err := syncPrivate(cmd.Context(), dir, hubs)
+	s, err := syncPrivate(cmd.Context(), dir, hubs, false)
 	if err != nil {
 		return err
 	}
@@ -570,7 +654,7 @@ func giveHubPrivate(ctx context.Context, cmd *cobra.Command, dir string, h hubEn
 	if err != nil {
 		return err
 	}
-	s, err := syncPrivate(ctx, dir, f.Hubs)
+	s, err := syncPrivate(ctx, dir, f.Hubs, false)
 	if err == nil {
 		err = s.Missed[h.Name]
 	}

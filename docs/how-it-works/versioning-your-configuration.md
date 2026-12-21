@@ -81,18 +81,28 @@ The hubs hold the private layer, and each computer keeps a copy in
   stays on this computer, the command says so, and the next one tries again.
 - **Two computers changing it at once** are joined field by field. When both
   changed the same field, nothing is written and the error names the field.
+  Comments in `private.yml` are lost in a join.
+- **Two versions made apart**, by computers that reached different hubs, are
+  settled the same way everywhere: one stays, and the computer that finds out
+  keeps the other in a file and says where.
 
 Each version is signed by the computer that made it and names the version
 before it. A hub stores it and cannot write one: hubs and computers refuse a
-version no trusted principal signed, and a computer never goes back to an
-older version than its own. A hub's client token does not open it.
+version no trusted principal signed, and a hub that lost the newer versions
+does not take a computer back. A hub's client token does not open it.
+
+Other hubs copy it with their own key, which `hub.yml` lists. So whoever can
+push to the repository can add a hub there and read the private layer: write
+access to the repository is still worth guarding.
 
 The hub reads the private layer to answer for your machines, so it is not
 hidden from the hub, or from the root account of the machine it runs on.
 
 When you remove a device with `devmachine auth rm`, the computer you run it on
-signs the private layer again in its own name. The removed device may still
-have the copy it took.
+signs the private layer again in its own name. If that device had changed
+something this computer never took, `config sync` stops and says so, and
+`config sync --replace` puts this computer's version in its place. The removed
+device may still have the copy it took.
 
 `devmachine config join` puts the fields back into `config.yml` and removes
 `private.yml`. With hubs, push it with `devmachine hub sync`, and they go back

@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"sync"
 	"time"
 
 	"github.com/mydevmachine/devmachine/internal/auth"
@@ -113,7 +114,12 @@ func newHubServeCmd(opts *options) *cobra.Command {
 			}
 			private := layer.Open(stateDir)
 			arrived := make(chan struct{}, 1)
-			usePrivate := func() { activatePrivate(dir, private, cmd.ErrOrStderr()) }
+			var using sync.Mutex
+			usePrivate := func() {
+				using.Lock()
+				defer using.Unlock()
+				activatePrivate(dir, private, cmd.ErrOrStderr())
+			}
 			go exchangePrivate(ctx, private, dir, signer, func() (auth.File, error) { return devices() }, privateExchangeEvery, cmd.ErrOrStderr(), usePrivate)
 			if gitSync > 0 {
 				go keepRepoInStep(ctx, dir, gitSync, cmd.ErrOrStderr(), arrived, usePrivate)

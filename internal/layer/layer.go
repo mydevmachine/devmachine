@@ -26,8 +26,11 @@ import (
 const Format = 1
 
 // maxAncestors bounds how many earlier versions a layer names. A copy older
-// than that is replaced as if it had nothing to do with the new one.
-const maxAncestors = 200
+// than that is treated as one made apart from the new one.
+const maxAncestors = 2000
+
+// maxVersion keeps a version far from where adding one would wrap.
+const maxVersion = 1 << 52
 
 // context keeps a layer's signature from ever passing for the signature of
 // something else made with the same key.
@@ -75,17 +78,27 @@ func (l Layer) Hash() string {
 		return ""
 	}
 	sum := sha256.Sum256(body)
-	return hex.EncodeToString(sum[:])
+	// Half of it is enough to name a version, and layers list many.
+	return hex.EncodeToString(sum[:16])
 }
 
-// Next signs files as the version after before, or as the first one.
-func Next(before *Layer, files map[string]string, signer ssh.Signer, now time.Time) (Layer, error) {
+// Next signs files as the version after every one of parents, or as the
+// first one. More than one parent settles versions made apart: a hub that
+// holds any of them takes the new one.
+func Next(files map[string]string, signer ssh.Signer, now time.Time, parents ...Layer) (Layer, error) {
 	l := Layer{Format: Format, Version: 1, Time: now.UTC(), By: ssh.FingerprintSHA256(signer.PublicKey()), Files: files}
-	if before != nil {
-		l.Version = before.Version + 1
-		l.Ancestors = append([]string{before.Hash()}, before.Ancestors...)
-		if len(l.Ancestors) > maxAncestors {
-			l.Ancestors = l.Ancestors[:maxAncestors]
+	add := func(hash string) {
+		if len(l.Ancestors) < maxAncestors && !slices.Contains(l.Ancestors, hash) {
+			l.Ancestors = append(l.Ancestors, hash)
+		}
+	}
+	for _, p := range parents {
+		l.Version = max(l.Version, p.Version+1)
+		add(p.Hash())
+	}
+	for _, p := range parents {
+		for _, h := range p.Ancestors {
+			add(h)
 		}
 	}
 	body, err := l.signed()
@@ -101,8 +114,8 @@ func (l Layer) Verify(devices auth.File) error {
 	if l.Format > Format {
 		return fmt.Errorf("the private layer is format %d, newer than this CLI reads: update the CLI", l.Format)
 	}
-	if l.Version < 1 {
-		return errors.New("the private layer has no version")
+	if l.Version < 1 || l.Version > maxVersion {
+		return errors.New("the private layer has no usable version")
 	}
 	d, ok := devices.Find(l.By)
 	if !ok || d.Role != auth.Principal {

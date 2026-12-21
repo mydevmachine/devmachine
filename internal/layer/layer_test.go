@@ -43,7 +43,11 @@ func trusting(t *testing.T, role auth.Role, signers ...ssh.Signer) auth.File {
 
 func next(t *testing.T, before *Layer, s ssh.Signer, body string) Layer {
 	t.Helper()
-	l, err := Next(before, map[string]string{"private.yml": body}, s, at)
+	var parents []Layer
+	if before != nil {
+		parents = append(parents, *before)
+	}
+	l, err := Next(map[string]string{"private.yml": body}, s, at, parents...)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -196,5 +200,45 @@ func TestMergeRefusesAFieldBothSidesChanged(t *testing.T) {
 	same, err := Merge(entry("203.0.113.1"), gone, entry("203.0.113.1"))
 	if err != nil || strings.Contains(same["private.yml"], "main") {
 		t.Fatal(same, err)
+	}
+}
+
+func TestAVersionWithTwoParentsSettlesTwoMadeApart(t *testing.T) {
+	alice := newSigner(t)
+	trust := trusting(t, auth.Principal, alice)
+	one := next(t, nil, alice, "a: 1\n")
+	left, right := next(t, &one, alice, "a: 2\n"), next(t, &one, alice, "a: 3\n")
+	both, err := Next(left.Files, alice, at, left, right)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, before := range []Layer{left, right} {
+		s := Open(t.TempDir())
+		if err := s.Set(before); err != nil {
+			t.Fatal(err)
+		}
+		if err := s.Put(both, trust); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if !both.Follows(one) {
+		t.Fatal("the common ancestor was forgotten")
+	}
+}
+
+func TestMergeKeepsTheOrderOfTheSideThatMovedEntries(t *testing.T) {
+	list := func(entries string) map[string]string { return map[string]string{"f": "l:\n" + entries} }
+	base := list("  - {name: a, v: 1}\n  - {name: b, v: 1}\n")
+	moved := list("  - {name: b, v: 1}\n  - {name: a, v: 1}\n")
+	edited := list("  - {name: a, v: 2}\n  - {name: b, v: 1}\n  - {name: c, v: 1}\n")
+	for _, sides := range [][2]map[string]string{{moved, edited}, {edited, moved}} {
+		got, err := Merge(base, sides[0], sides[1])
+		if err != nil {
+			t.Fatal(err)
+		}
+		f := got["f"]
+		if strings.Index(f, "name: b") > strings.Index(f, "name: a") || !strings.Contains(f, "v: 2") || !strings.Contains(f, "name: c") {
+			t.Fatalf("merged:\n%s", f)
+		}
 	}
 }

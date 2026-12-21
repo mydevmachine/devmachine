@@ -75,9 +75,7 @@ func (s *Store) Put(l Layer, devices auth.File) error {
 		return err
 	}
 	switch {
-	case held == nil || l.Follows(*held) || errors.Is(held.Verify(devices), ErrNotPrincipal):
-		// What a principal signed before it was removed gives way to anything
-		// a trusted one signs: otherwise it would hold the layer for good.
+	case held == nil || l.Follows(*held):
 		return s.write(l)
 	case held.Hash() == l.Hash():
 		return nil
@@ -102,7 +100,7 @@ func (s *Store) Adopt(l Layer, devices auth.File) (bool, error) {
 	if err != nil {
 		return false, err
 	}
-	if held != nil && !Newer(l, *held) && !errors.Is(held.Verify(devices), ErrNotPrincipal) {
+	if held != nil && !Newer(l, *held) {
 		return false, nil
 	}
 	return true, s.write(l)

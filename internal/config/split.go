@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"reflect"
 	"slices"
 	"strings"
 
@@ -404,7 +405,16 @@ func Join(dir string) error {
 			return err
 		} else if whole {
 			// An earlier join wrote config.yml whole and stopped before
-			// removing private.yml.
+			// removing private.yml, or git brought a whole config.yml. A
+			// change that is only in private.yml is not thrown away.
+			same, err := samePrivate(dir)
+			if err != nil {
+				return err
+			}
+			if !same {
+				return fmt.Errorf("%s holds the whole configuration, and %s here says something else: "+
+					"put what you want to keep in %s, then remove %s", FileName, PrivateFileName, FileName, PrivateFileName)
+			}
 			return os.Remove(privatePath)
 		}
 		document, err := readDocument(dir)
@@ -428,6 +438,31 @@ func joinComments(a, b string) string {
 		return a
 	}
 	return a + "\n\n" + b
+}
+
+// samePrivate says whether private.yml holds what a whole config.yml does.
+func samePrivate(dir string) (bool, error) {
+	body, err := os.ReadFile(filepath.Join(dir, FileName))
+	if err != nil {
+		return false, err
+	}
+	var document yaml.Node
+	if err := yaml.Unmarshal(body, &document); err != nil {
+		return false, err
+	}
+	_, theirs := partition(document.Content[0])
+	ours, err := readPrivate(dir)
+	if err != nil {
+		return false, err
+	}
+	var a, b any
+	if err := theirs.Decode(&a); err != nil {
+		return false, err
+	}
+	if err := ours.Decode(&b); err != nil {
+		return false, err
+	}
+	return reflect.DeepEqual(a, b), nil
 }
 
 // joinedAlready says config.yml is whole again: no guard, and private
@@ -529,9 +564,6 @@ func DropPrivate(dir string, was []byte) (bool, error) {
 // configuration, private.yml here or not.
 func Guarded(dir string) (bool, error) {
 	body, err := os.ReadFile(filepath.Join(dir, FileName))
-	if errors.Is(err, os.ErrNotExist) {
-		return false, nil
-	}
 	if err != nil {
 		return false, err
 	}
