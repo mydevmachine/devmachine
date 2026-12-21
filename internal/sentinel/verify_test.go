@@ -291,3 +291,65 @@ func TestChangesAreRefusedWhileTheKeptOnesCannotBeRead(t *testing.T) {
 		t.Fatalf("a change ran though the kept changes could not be read: %v", err)
 	}
 }
+
+func TestPastTheCutOverOnlyTheDeviceThatAskedReadsASessionsScreen(t *testing.T) {
+	w := newVerifyWorld(t)
+	before := hub.Request{Op: OpSessionsScreen, Workspace: "web", User: "root", Args: map[string]any{"name": "build", "lines": 0}}
+	if err := w.v.Check(&before); err != nil {
+		t.Fatalf("the hub's own screen read with no cut-over: %v", err)
+	}
+	w.v.HubCommandsUntil = verifyAt.Add(-time.Hour)
+	for _, op := range []string{OpSessionsScreen, OpSessionsStream} {
+		req := hub.Request{Op: op, Workspace: "web", User: "root", Args: map[string]any{"name": "build", "lines": 0, "output": "o1"}}
+		if err := w.v.Check(&req); !errors.Is(err, ErrNeedsDevice) || !strings.Contains(err.Error(), "screen is read only") {
+			t.Fatalf("%s on the hub's word past the cut-over: %v", op, err)
+		}
+	}
+	list := hub.Request{Op: OpSessionsList, Workspace: "web", User: "root"}
+	if err := w.v.Check(&list); err != nil {
+		t.Fatalf("listing sessions stays with the hub: %v", err)
+	}
+
+	screen := hub.Request{Op: OpSessionsScreen, Workspace: "web", User: "root", Args: map[string]any{"name": "build", "lines": 40},
+		Origin: signed(t, w.alice, "GET", "/v1/workspaces/web/sessions/build/screen?lines=40", "")}
+	if err := w.v.Check(&screen); err != nil || screen.User != "web" {
+		t.Fatalf("the device's own screen read: %v, as %q", err, screen.User)
+	}
+	stream := hub.Request{Op: OpSessionsStream, Workspace: "web", User: "root", Args: map[string]any{"name": "build", "output": "o2"},
+		Origin: signed(t, w.alice, "GET", "/v1/workspaces/web/sessions/build/stream", "")}
+	if err := w.v.Check(&stream); err != nil {
+		t.Fatalf("the device's own stream, with the hub's output id: %v", err)
+	}
+	other := hub.Request{Op: OpSessionsScreen, Workspace: "web", Args: map[string]any{"name": "secrets", "lines": 40},
+		Origin: signed(t, w.alice, "GET", "/v1/workspaces/web/sessions/build/screen?lines=40", "")}
+	if err := w.v.Check(&other); !errors.Is(err, ErrNeedsDevice) {
+		t.Fatalf("a signed read of one session opened another: %v", err)
+	}
+	again := hub.Request{Op: OpSessionsScreen, Workspace: "web", Args: map[string]any{"name": "build", "lines": 40}, Origin: screen.Origin}
+	if err := w.v.Check(&again); !errors.Is(err, ErrNeedsDevice) {
+		t.Fatalf("the hub read the screen again with a used signature: %v", err)
+	}
+	stranger := hub.Request{Op: OpSessionsScreen, Workspace: "web", Args: map[string]any{"name": "build", "lines": 0},
+		Origin: signed(t, w.stranger, "GET", "/v1/workspaces/web/sessions/build/screen", "")}
+	if err := w.v.Check(&stranger); !errors.Is(err, ErrNeedsDevice) {
+		t.Fatalf("a stranger read a screen: %v", err)
+	}
+}
+
+func TestAScreenReadIsRememberedInMemoryAndNeverWrittenToTheKeptChanges(t *testing.T) {
+	w := newVerifyWorld(t)
+	w.v.HubCommandsUntil = verifyAt.Add(-time.Hour)
+	w.v.SeenFile = filepath.Join(t.TempDir(), "seen-changes")
+	origin := signed(t, w.alice, "GET", "/v1/workspaces/web/sessions/build/screen", "")
+	read := hub.Request{Op: OpSessionsScreen, Workspace: "web", Args: map[string]any{"name": "build", "lines": 0}, Origin: origin}
+	if err := w.v.Check(&read); err != nil {
+		t.Fatal(err)
+	}
+	if body, _ := os.ReadFile(w.v.SeenFile); len(body) != 0 {
+		t.Fatalf("a read was written to the kept changes: %q", body)
+	}
+	again := hub.Request{Op: OpSessionsScreen, Workspace: "web", Args: map[string]any{"name": "build", "lines": 0}, Origin: origin}
+	if err := w.v.Check(&again); !errors.Is(err, ErrNeedsDevice) {
+		t.Fatalf("a used signature read the screen again: %v", err)
+	}
+}

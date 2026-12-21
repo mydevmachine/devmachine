@@ -450,3 +450,31 @@ func TestASentinelWhoseCopyDoesNotVerifyAsksAgainSoon(t *testing.T) {
 		t.Fatalf("an unverified copy asked %d times in 300ms; want it to ask again soon, backing off", n)
 	}
 }
+
+func TestPastTheCutOverTheHubReadsAScreenOnlyForTheDeviceThatAsked(t *testing.T) {
+	w := newVerifiedWorld(t, time.Now().Add(-time.Hour))
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	resp, err := w.reg.Call(ctx, "main", hub.Request{Op: sentinel.OpSessionsScreen, Workspace: "web",
+		Args: map[string]any{"name": "build", "lines": 0}})
+	if err != nil || resp.OK || resp.Kind != sentinel.KindForbidden {
+		t.Fatalf("the hub read a screen on its own word: %v %+v", err, resp)
+	}
+	req, _ := http.NewRequest(http.MethodGet, w.hub.URL+"/v1/workspaces/web/sessions/no-such-session/screen", nil)
+	if err := auth.Sign(req, w.alice, nil, time.Now()); err != nil {
+		t.Fatal(err)
+	}
+	got, err := http.DefaultClient.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer got.Body.Close()
+	var buf bytes.Buffer
+	_, _ = buf.ReadFrom(got.Body)
+	// The sentinel took the device's signature and asked tmux, which knows no
+	// such session: anything but a refusal of the device.
+	if got.StatusCode == http.StatusForbidden || strings.Contains(buf.String(), `"forbidden"`) ||
+		strings.Contains(buf.String(), "screen is read only") {
+		t.Fatalf("the device's own screen read was refused: %d %s", got.StatusCode, buf.String())
+	}
+}

@@ -223,6 +223,15 @@ func (b serveBackend) inWorkspaceFor(ctx context.Context, limit time.Duration, w
 	return inWorkspaceFor(ctx, limit, cfg, b.via, workspace, do)
 }
 
+// deviceOrigin is what the asking device signed, when a device did, for a
+// read a sentinel past its cut-over checks as it checks a change.
+func deviceOrigin(ctx context.Context) *hub.Origin {
+	if o, ok := hub.OriginFrom(ctx); ok {
+		return &o
+	}
+	return nil
+}
+
 // change sends a change to a sentinel that checks the asking device: the
 // typed operation the device's own request means, with that request beside
 // it. It reports false when the machine is reached the earlier way.
@@ -287,7 +296,7 @@ func (b serveBackend) Screen(ctx context.Context, workspace, session string, lin
 		ctx, cancel := context.WithTimeout(ctx, sessionsTimeout)
 		defer cancel()
 		err := b.via.call(ctx, m, hub.Request{Op: sentinel.OpSessionsScreen, Workspace: workspace, User: w.LinuxUser(),
-			Args: map[string]any{"name": session, "lines": lines}}, &out)
+			Args: map[string]any{"name": session, "lines": lines}, Origin: deviceOrigin(ctx)}, &out)
 		return out.Screen, err
 	}
 	var screen string
@@ -467,7 +476,7 @@ func (b serveBackend) Follow(ctx context.Context, workspace, session string, sen
 	called := make(chan error, 1)
 	go func() {
 		called <- b.via.call(ctx, m, hub.Request{Op: sentinel.OpSessionsStream, Workspace: workspace, User: w.LinuxUser(),
-			Args: map[string]any{"name": session, "output": id}}, nil)
+			Args: map[string]any{"name": session, "output": id}, Origin: deviceOrigin(ctx)}, nil)
 	}()
 	silent := time.NewTimer(streamSilence)
 	defer silent.Stop()
