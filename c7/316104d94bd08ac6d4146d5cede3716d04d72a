@@ -1,0 +1,23 @@
+docs/changelog.md
+  s_10555ef54d2281::t_578e83b3520fa5 11-20
+docs/getting-started.md
+  s_10555ef54d2281::t_e1c25810ef271e 17
+docs/supported-systems.md
+  s_10555ef54d2281::t_14b35239e21252 19
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "c7316104d94bd08ac6d4146d5cede3716d04d72a",
+  "prompts": {},
+  "sessions": {
+    "s_10555ef54d2281": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "0b769e96-2024-4b5d-892b-1bc580d7ae1e",
+        "model": "claude-fable-5-2"
+      },
+      "human_author": "Djalma Araujo <djalma@nossomos.cc>"
+    }
+  }
+}
