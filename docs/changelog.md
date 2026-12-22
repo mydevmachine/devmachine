@@ -8,6 +8,32 @@ page](https://github.com/mydevmachine/devmachine/releases).
 
 To get the latest version, see [Upgrade](upgrade.md).
 
+## App v0.22.0 — 2026-12-22
+
+### Fixed
+
+- **A link with a title opens in a local session after the pane comes
+  back.** Links such as the ones Claude Code prints under a title (an
+  artifact, a pull request) turned into plain text once a local pane was
+  shown again. The app now carries zmx 1.0.2, which keeps them, and still
+  reaches every local session the previous version started, so updating
+  closes none.
+
+## App v0.21.0 — 2026-12-22
+
+### Added
+
+- **Links you use every day sit on the Preview tab.** An Essentials list
+  under Tunnels opens GitHub, Slack, Linear, Vercel, Cloudflare, MDN and npm
+  in one click, beside your session or in the browser, the same way a port
+  does.
+
+### Fixed
+
+- **"Continue with Google" works in the in-app browser.** Sign-in buttons
+  that open their window from a script, like Google's, did nothing. Their
+  window now opens as a tab.
+
 ## v0.29.0 — 2026-12-22
 
 ### Added
