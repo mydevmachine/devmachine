@@ -243,6 +243,10 @@ func Validate(w Widget, path string, root *yaml.Node) []Problem {
 		at("requires.engine", `a widget with %s needs requires.engine ">= 1.9": an app on engine %s does not know it`,
 			what, LastEngineWithoutControlViews)
 	}
+	if what := needsPainelViewEngine(w); what != "" {
+		at("requires.engine", `a widget with %s needs requires.engine ">= 1.10": an app on engine %s does not know it`,
+			what, LastEngineWithoutPainelViews)
+	}
 
 	scope := sourceScope{inputs: w.Inputs, context: w.Context, packageDir: w.Owner.Dir,
 		owner: w.Owner.Name, providers: w.Owner.scope()}

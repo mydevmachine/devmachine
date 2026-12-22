@@ -292,6 +292,42 @@ Colour is never the only sign. The change carries an arrow, so it reads
 the same on a display that shows no colour and to somebody who cannot tell
 red from green.
 
+## Drawn with PainelKit
+
+Engine 1.10 added the `painel.*` views. Each draws what an older view
+reads, its family, another way, and takes that view's fields, source and
+history, so a widget switches between them by changing `view.kind` only.
+
+| Family | PainelKit views |
+|---|---|
+| `stat` | `painel.delta-card`, `painel.metric-card`, `painel.status-spark` |
+| `timeseries` | `painel.area-trend`, `painel.range-trend`, `painel.bar-series`, `painel.band`, `painel.brush`, `painel.curve` |
+| `progress` | `painel.ring`, `painel.ring-stats`, `painel.meter` |
+| `gauge` | `painel.arc-gauge` |
+| `top` | `painel.hbars`, `painel.donut`, `painel.rings`, `painel.breakdown`, `painel.numeric-table`, `painel.lines`, `painel.stream`, `painel.columns`, `painel.spark-table` |
+| `grid` | `painel.status-header`, `painel.event-list`, `painel.pipeline-list` |
+| `uptime` | `painel.uptime-row`, `painel.provider-card`, `painel.timeline-strip` |
+| `heatmap` | `painel.day-columns` |
+| `button` | `painel.action-tile` |
+| `toggle` | `painel.toggle-tile` |
+
+A few take a field of their own:
+
+- `painel.lines`, `painel.stream` and `painel.columns` draw one series per
+  item: the item's value is a list of numbers, and `labels` names the
+  points, like `"{{json.hours}}"`.
+- `painel.event-list` and `painel.pipeline-list` add `detail` and `time`,
+  read once per item like `name`, such as `"{{item.message}}"`.
+- `painel.delta-card`, `painel.metric-card` and `painel.provider-card`
+  take an `icon`, an SF Symbol name.
+
+None of them grows: each draws in the frame it is given.
+
+```yaml
+- source: {kind: command, run: process-list, every: 30s, parse: json}
+  view: {kind: painel.donut, items: "{{json.processes}}", name: "{{item.command}}", value: "{{item.cpu}}", limit: 6}
+```
+
 ## Whole pages to start from
 
 Each board below is one Home page. Save it as `boards/home/<name>.yml` in
@@ -582,3 +618,7 @@ app shows "Needs a newer app" in its place. Written out in a board, where
 there is no `requires`, an app or a CLI built before engine 1.9 refuses the
 board, naming the view it does not know, and keeps the last layout it could
 read.
+
+The `painel.*` views came with engine 1.10. A `widget.yml` that uses one
+says `requires: {engine: ">= 1.10"}`; the CLI refuses one that lets an app
+on engine 1.9 try.

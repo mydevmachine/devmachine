@@ -51,6 +51,9 @@ type ViewRef struct {
 	Sort       string    `yaml:"sort,omitempty" json:"sort,omitempty"`
 	Range      string    `yaml:"range,omitempty" json:"range,omitempty"`
 	Date       string    `yaml:"date,omitempty" json:"date,omitempty"`
+	Labels     string    `yaml:"labels,omitempty" json:"labels,omitempty"`
+	Detail     string    `yaml:"detail,omitempty" json:"detail,omitempty"`
+	Time       string    `yaml:"time,omitempty" json:"time,omitempty"`
 	Pattern    string    `yaml:"pattern,omitempty" json:"pattern,omitempty"`
 	IgnoreCase *bool     `yaml:"ignore_case,omitempty" json:"ignore_case,omitempty"`
 	Item       *ListItem `yaml:"item,omitempty" json:"item,omitempty"`
@@ -173,7 +176,7 @@ func checkViewFields(v ViewRef, node *yaml.Node, view View, s Source, output str
 	itemNode := field(node, "item")
 	// A top view's and a heatmap's value is read once per item, so
 	// checkMetric checks it.
-	if _, takesValue := view.Fields["value"]; takesValue && v.Kind != ViewTop && v.Kind != ViewHeatmap {
+	if _, takesValue := view.Fields["value"]; takesValue && Family(v.Kind) != ViewTop && Family(v.Kind) != ViewHeatmap {
 		switch {
 		case output == ParseJSON && v.Value == "":
 			at("view", `view.value picks what to show out of the JSON: write it like "{{json.used}}"`)
@@ -190,7 +193,7 @@ func checkViewFields(v ViewRef, node *yaml.Node, view View, s Source, output str
 			checkNumber(name, numbers[name], f, at)
 		}
 	}
-	if v.Kind == "gauge" {
+	if Family(v.Kind) == "gauge" {
 		low, lowOK := floatOf(orAny(v.Min, view.Fields["min"].Default))
 		high, highOK := floatOf(orAny(v.Max, view.Fields["max"].Default))
 		if lowOK && highOK && low >= high {
@@ -226,7 +229,7 @@ func checkViewFields(v ViewRef, node *yaml.Node, view View, s Source, output str
 
 	checkMetric(v, view, output, scope, at)
 
-	if v.Kind == ViewButton {
+	if Family(v.Kind) == ViewButton {
 		checkButton(s, at)
 	}
 	if v.Kind == ViewLauncher {
@@ -245,7 +248,7 @@ func checkViewFields(v ViewRef, node *yaml.Node, view View, s Source, output str
 		checkSlider(v, view, at)
 		checkAction(v.Set, field(node, "set"), "view.set", v.Kind, view.Fields["set"], scope, c, at)
 	}
-	if v.Kind == ViewToggle {
+	if Family(v.Kind) == ViewToggle {
 		checkAction(v.TurnOn, field(node, "turn_on"), "view.turn_on", v.Kind, view.Fields["turn_on"], scope, c, at)
 		checkAction(v.TurnOff, field(node, "turn_off"), "view.turn_off", v.Kind, view.Fields["turn_off"], scope, c, at)
 	}
