@@ -1,0 +1,54 @@
+internal/commands/device_join.go
+  s_a03a01f733f843::t_a4f1d380c6d28c 1-275
+  s_a03a01f733f843::t_78031c7d77d5e5 276-298
+SURFACE.txt
+  s_a03a01f733f843::t_be45fe7dcd0b28 45
+docs/changelog.md
+  s_a03a01f733f843::t_fa95ebec0f79ef 25-34
+docs/guides/a-new-or-replaced-computer.md
+  s_a03a01f733f843::t_51e198d09908d7 1-73
+docs/guides/index.md
+  s_a03a01f733f843::t_ff442568f34831 22-23
+docs/reference/commands.md
+  s_a03a01f733f843::t_fdcc6373f64ec2 1549,1565-1583
+internal/commands/access.go
+  s_a03a01f733f843::t_b56b345d20392d 174
+internal/commands/device.go
+  s_a03a01f733f843::t_57de313d4a43fd 28
+internal/commands/device_join_test.go
+  s_a03a01f733f843::t_56dcc7aff93a12 1-176
+internal/commands/machines_replace.go
+  s_a03a01f733f843::t_8501e94229266d 126
+internal/commands/session_control.go
+  s_a03a01f733f843::t_50e5fb74081b01 80
+internal/commands/setup.go
+  s_a03a01f733f843::t_983a31615d1367 578-579,805
+internal/config/access_test.go
+  s_a03a01f733f843::t_daac9bac2d33a6 131-164
+internal/config/config.go
+  s_a03a01f733f843::t_4328ee9178484c 148-154,345,1544-1572
+internal/remote/mux.go
+  s_a03a01f733f843::t_c2658a5a2ab4ab 67
+internal/remote/remote.go
+  s_a03a01f733f843::t_ea84e46b8a598a 222-223
+internal/remote/sshargs.go
+  s_a03a01f733f843::t_d38a64690ee0da 36-37
+scripts/accept/private-layer.sh
+  s_a03a01f733f843::t_7e92f5199fc6a0 321-343,371
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "669218b767918d891dbe4364cd04dfb3dd4eaacf",
+  "prompts": {},
+  "sessions": {
+    "s_a03a01f733f843": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "21f065e4-fac2-461b-b284-ee518236ec8d",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Djalma Araujo <djalma@nossomos.cc>"
+    }
+  }
+}
