@@ -141,6 +141,10 @@ type Machine struct {
 	// login off before any package exists, and ssh_hardening reads it to
 	// keep the same exceptions on every converge.
 	PasswordLoginKeep []string `yaml:"password_login_keep,omitempty"`
+	// Access is what devmachine may do on the machine: empty or
+	// "administrator" for everything, "account" for one OS account only, in
+	// which case User is that account. See AccountOnly.
+	Access string `yaml:"access,omitempty"`
 	// KnownHostsFile is runtime metadata resolved from the configuration
 	// directory. It is never another source of user configuration.
 	KnownHostsFile string `yaml:"-"`
@@ -519,6 +523,10 @@ func (c Config) Validate() error {
 				return fmt.Errorf("machine %q and machine %q are both `self: true`: only one machine can be your computer", selfMachine, m.Name)
 			}
 			selfMachine = m.Name
+			if m.AccountOnly() {
+				return fmt.Errorf("machine %q is your computer (self: true) and says `access: %s`: "+
+					"remove `access`, since this computer is reached as you", m.Name, m.Access)
+			}
 			if !m.SelfByDevice {
 				if err := refusesAddress(m); err != nil {
 					return err
@@ -1054,6 +1062,9 @@ func machineNode(m Machine) *yaml.Node {
 		setField(node, "packages", sequenceNode(m.Packages))
 	}
 	setField(node, "password_login_keep", sequenceNode(m.PasswordLoginKeep))
+	if m.AccountOnly() {
+		setField(node, "access", stringNode(m.Access))
+	}
 	return node
 }
 

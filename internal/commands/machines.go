@@ -36,6 +36,8 @@ func newMachinesCmd(opts *options) *cobra.Command {
 		newMachinesEditCmd(opts),
 		newMachinesRmCmd(opts),
 		newMachinesReplaceCmd(opts),
+		newMachinesElevateCmd(opts),
+		newMachinesRestrictCmd(opts),
 		newMachinesCreateLocalCmd(opts),
 		newMachinesStartCmd(),
 		newMachinesStopCmd(),
@@ -86,7 +88,13 @@ func printMachinesTable(out io.Writer, cfg config.Config) error {
 		for _, ws := range cfg.WorkspacesOn(m.Name) {
 			names = append(names, ws.Name)
 		}
-		fmt.Fprintf(w, "%s\t%s\t%s\t%s\t%s\n", m.Name, orDash(strings.Join(addresses, ",")),
+		name := m.Name
+		if m.AccountOnly() {
+			// Discreet on purpose: someone with only machines of their own
+			// never sees it.
+			name += " (account only)"
+		}
+		fmt.Fprintf(w, "%s\t%s\t%s\t%s\t%s\n", name, orDash(strings.Join(addresses, ",")),
 			orDash(portText(m.Port)), m.EffectiveLocation(), orNone(strings.Join(names, ", ")))
 	}
 	if err := w.Flush(); err != nil {
@@ -169,6 +177,10 @@ func newMachinesAddCmd(opts *options) *cobra.Command {
 		"the domain, written only when there is no config.yml yet and add writes a new one")
 	c.Flags().BoolVar(&s.passwordStdin, "password-stdin", false,
 		"with --address, read the admin password from stdin, used once to install the key")
+	c.Flags().StringVar(&s.access, "access", "",
+		"administrator (the default), or account: devmachine uses --user's account only and nothing on the system")
+	c.Flags().StringVar(&s.workspace, "workspace", "",
+		"with --access account, the workspace the account becomes; left out, the account's name")
 	c.Flags().StringVar(&s.location, "location", "",
 		"where the machine is, such as hostinger, home or office; left out, it is asked, "+
 			"or external with --address (local with --self)")
@@ -435,6 +447,9 @@ func runMachinesAdd(ctx context.Context, dir string, in io.Reader, out io.Writer
 	if err := checkKeepPasswordLogin(opts); err != nil {
 		return err
 	}
+	if err := checkAccessFlags(opts); err != nil {
+		return err
+	}
 	location, err := config.NormalizeLocation(opts.location)
 	if err != nil {
 		return err
@@ -540,7 +555,11 @@ func runMachinesAdd(ctx context.Context, dir string, in io.Reader, out io.Writer
 	if fresh {
 		release = pinForNewConfig(ctx, out)
 	}
-	m.Packages = startingPackages(ctx, dir, release, opts.noEssentials, out)
+	if opts.access == config.AccessAccount {
+		m.Access = config.AccessAccount
+	} else {
+		m.Packages = startingPackages(ctx, dir, release, opts.noEssentials, out)
+	}
 
 	// The machine is written only after the bootstrap proved the key. Written
 	// first, a failed run left an entry behind, and running again to fix it
@@ -555,6 +574,18 @@ func runMachinesAdd(ctx context.Context, dir string, in io.Reader, out io.Writer
 	prep.replaceStarting = func(names []string) error {
 		m.Packages = names
 		return nil
+	}
+	prep.accountOnly = m.AccountOnly()
+	if opts.access == "" && !opts.unattended() {
+		prep.offerAccountOnly = func(user string, why error) (bool, error) {
+			fmt.Fprintf(out, "\n%v\n", why)
+			agreed, err := confirm(r, out, fmt.Sprintf("May devmachine use %s's account only: sessions, commands "+
+				"and apps inside it, and nothing on the system?", user))
+			if agreed {
+				m.Access, m.Packages = config.AccessAccount, nil
+			}
+			return agreed, err
+		}
 	}
 	login := passwordLoginFor(opts, r, out)
 	if opts.unattended() {
@@ -591,6 +622,9 @@ func runMachinesAdd(ctx context.Context, dir string, in io.Reader, out io.Writer
 	}
 	repo.AutoCommit(ctx, dir, "chore(config): add machine "+m.Name)
 	fmt.Fprintf(out, "\nadded %s to %s\n\n", m.Name, filepath.Join(dir, config.FileName))
+	if m.AccountOnly() {
+		return finishAccountOnly(ctx, dir, out, m, opts)
+	}
 	if err := offerSSHAliases(r, out, dir, opts.noAliases, opts.yes || opts.unattended()); err != nil {
 		return err
 	}
@@ -917,8 +951,8 @@ func reportLocalMachine(cmd *cobra.Command, opts *options, m config.Machine, siz
 		return writeJSON(cmd.OutOrStdout(), machineJSON{
 			Name: m.Name, Hosts: addresses, AdminUser: m.User,
 			Port: m.Port, Key: m.Key, AgentKey: m.AgentKey, Workspaces: []string{}, Packages: onOrNone(m.Packages),
-			Location: m.EffectiveLocation(),
-			Size:     &sizeJSON{CPUs: size.CPUs, MemoryGiB: size.MemoryGiB, DiskGiB: size.DiskGiB},
+			Location: m.EffectiveLocation(), Access: accessName(m),
+			Size: &sizeJSON{CPUs: size.CPUs, MemoryGiB: size.MemoryGiB, DiskGiB: size.DiskGiB},
 		})
 	}
 

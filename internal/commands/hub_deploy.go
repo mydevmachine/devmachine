@@ -186,6 +186,9 @@ func newHubDeployCmd(opts *options) *cobra.Command {
 			if err != nil {
 				return err
 			}
+			if err := requireAdministrator(m, "run a hub there, which is a system service"); err != nil {
+				return err
+			}
 			if m.Self {
 				return errors.New("this computer is that machine: run `devmachine hub serve` and `hub join` here instead")
 			}

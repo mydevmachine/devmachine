@@ -364,6 +364,9 @@ devmachine machines scan --address <a> [--port p]   the SSH fingerprint of a ser
 devmachine machines edit <name> [--set k=v] [--unset k] [--location l] [--check] [--yes]   change a machine's package settings or location
 devmachine machines rm <name> [--yes]     forget a machine; the server keeps running
 devmachine machines replace <name> --address <a> [--port p] [--fingerprint <SHA256:…>] [--password-stdin] [--package-manager brew|ports] [--install-prerequisites]   put a new server in its place, keeping its name, workspaces and packages
+devmachine machines add --name <n> --address <a> --fingerprint <SHA256:…> --user <account> --access account [--workspace w] [--password-stdin]   add a server where devmachine uses one account only
+devmachine machines elevate <name> [--user u] [--password-stdin]   let devmachine administer a machine it held one account of
+devmachine machines restrict <name> [--user <account>]   make devmachine use one account of a machine, and nothing on its system
 devmachine machines create-local <name> [--distro ubuntu|arch] [--cpus n] [--memory GiB] [--disk GiB] [--add [--key k] [--no-essentials] [--no-aliases] [--location l]]   a machine on your computer
 devmachine machines start <name>          start a local machine
 devmachine machines stop <name>           stop a local machine
@@ -382,11 +385,39 @@ machine's own package list from `config.yml`, `[]` when it has none),
 none), `platform` (`linux` or `macos`, the names `platforms` uses in a
 `package.yml`, from what a command last read on the machine; `macos` on your
 own computer; left out for a machine no command has read yet), and
-`self: true` on your own computer. Without `--format json`,
-`list` prints a table with a `LOCATION` column. `config show --format json` carries the
+`self: true` on your own computer, and `access` (`administrator`, or
+`account` for a machine devmachine holds one account of). Without `--format json`,
+`list` prints a table with a `LOCATION` column, and `(account only)` after
+the name of a machine devmachine holds one account of. `config show --format json` carries the
 same machine entries. **Your computer is never picked by default** — a
 command with no `--machine` still acts on the server, even with a self
 machine also configured.
+
+**Access levels.** A machine is administered, as every machine was before
+levels existed and as one with no `access:` in `config.yml` still is, or
+**this account only** (`access: account`): devmachine holds one OS account
+there, the machine's `user`, and runs sessions, commands and apps inside it,
+through the workspace that owns it. Everything that needs an administrator
+is refused with why and what to do instead: `sync`, `update --machine`,
+`setup --machine`, machine packages, `workspaces create`, `hub deploy`,
+`sentinel deploy`, `machines password-login`, `expose add` without `--via`,
+and `run`, `ssh`, `tunnel`, `upload`, `stats` or `dns` without a workspace.
+`doctor` checks only that the account still answers, and `update` with no
+`--machine` leaves such machines out. A level a newer CLI wrote and this one
+does not know counts as this account only.
+
+`machines add --access account --user <account>` installs and proves the key
+in that account and changes nothing else: password login and Ansible are
+left as they are, no package is added, and the account becomes the workspace
+`--workspace` (its own name when left out). Asked interactively, `add` offers
+this level when the login it was given cannot reach root. `machines
+restrict <name>` lowers a machine without touching it, once the key logs in
+as the account (`--user`, or the account of its only workspace).
+`machines elevate <name>` raises it: it logs in as `--user` (root by
+default) with the machine's key, asks for that login's password once to
+install the key when it does not log in yet (`--password-stdin` reads it),
+checks the login reaches root, and only then writes; `devmachine setup
+--machine <name>` then installs Ansible.
 
 `show` prints one machine — the one named, or the one `--machine` or the
 configuration picks — with what `setup`, `sync` or `doctor` last read

@@ -25,6 +25,10 @@ func machineTarget(opts *options) (target, error) {
 	if err != nil {
 		return target{}, err
 	}
+	if err := requireAdministrator(m, "act as its administrator",
+		useAWorkspace(cfg, m, "name one of its workspaces")); err != nil {
+		return target{}, err
+	}
 	return target{machine: m}, nil
 }
 

@@ -56,6 +56,10 @@ func resolvePackageTarget(cfg config.Config, machine, workspace string) (package
 	if err != nil {
 		return packageTarget{}, err
 	}
+	if err := requireAdministrator(m, "change its system packages",
+		"give the package to one of its workspaces with --workspace"); err != nil {
+		return packageTarget{}, err
+	}
 	return packageTarget{kind: packages.ScopeMachine, name: m.Name}, nil
 }
 

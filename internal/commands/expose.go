@@ -336,6 +336,16 @@ func newExposeAddCmd(opts *options) *cobra.Command {
 					return err
 				}
 			}
+			if via == "" {
+				err = requireAdministrator(serving, "put a public route on its Caddy",
+					"publish it through a machine that has Caddy with `--via <machine>`")
+			} else {
+				err = requireAdministrator(serving, "put a public route on its Caddy",
+					"name another machine with `--via`")
+			}
+			if err != nil {
+				return err
+			}
 			if _, err := caddySitesDir(cmd.Context(), dir, cfg, serving); err != nil {
 				if noCaddy := (errNoCaddy{}); via == "" && errors.As(err, &noCaddy) {
 					if others := servingMachines(cmd.Context(), dir, cfg); len(others) > 0 {

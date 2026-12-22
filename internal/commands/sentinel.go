@@ -517,6 +517,9 @@ func newSentinelDeployCmd(opts *options) *cobra.Command {
 			if err != nil {
 				return err
 			}
+			if err := requireAdministrator(m, "run a sentinel there, which is a system service"); err != nil {
+				return err
+			}
 			if m.Self {
 				return errors.New("this computer is that machine: run `devmachine sentinel install` here instead")
 			}

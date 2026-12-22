@@ -8,6 +8,21 @@ page](https://github.com/mydevmachine/devmachine/releases).
 
 To get the latest version, see [Upgrade](upgrade.md).
 
+## Unreleased
+
+### Added
+
+- **A machine can be "this account only".** `machines add --access account
+  --user <account>` adds a server where you have one account and no
+  administrator: devmachine installs its key there, changes nothing else,
+  and makes the account a workspace for sessions, commands and apps.
+  `sync`, `setup`, system packages, new workspaces, `expose add` without
+  `--via`, and `run` or `ssh` without a workspace refuse there, with why and
+  what to do instead. `machines elevate` and `machines restrict` raise and
+  lower a machine without adding it again. Every existing machine stays
+  administered, and `machines list` and `--format json` (`access`) show the
+  level.
+
 ## v0.28.1 — 2026-12-21
 
 ### Fixed

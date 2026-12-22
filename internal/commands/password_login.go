@@ -216,6 +216,9 @@ func runMachinesPasswordLogin(ctx context.Context, dir, name string, in io.Reade
 	if err != nil {
 		return err
 	}
+	if err := requireAdministrator(m, "change how its SSH server logs people in"); err != nil {
+		return err
+	}
 	if err := requiresAddress(m, "machines password-login"); err != nil {
 		return err
 	}
