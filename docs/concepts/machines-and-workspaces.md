@@ -81,6 +81,27 @@ exists. It cannot be removed; `devmachine workspaces rm` removes the whole
 workspace instead. Its settings, such as `workspace.groups` and
 `workspace.git_email`, work like any other package's.
 
+## A machine where you only have an account
+
+Most machines are yours to administer: devmachine installs packages,
+publishes sites and creates workspaces there. Some are not, such as a
+client's server where you were given one account. Add those as **this
+account only**:
+
+```sh
+devmachine machines add --name client --address 203.0.113.30 \
+  --fingerprint SHA256:… --user alice --access account
+```
+
+devmachine installs its key in that account and changes nothing else. The
+account becomes a workspace, and sessions, `run --workspace` and apps work
+there as anywhere. Whatever needs an administrator (`sync`, system packages,
+new workspaces, `expose add` without `--via`) is refused with the reason and
+what to do instead. `devmachine machines elevate client` raises it once you
+may administer it, and `machines restrict` lowers one. `machines list` marks
+such a machine `(account only)`; every other machine is administered, as
+before.
+
 ## Making and removing a workspace
 
 ```

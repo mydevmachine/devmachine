@@ -90,6 +90,23 @@ devmachine update --rollback office
 It puts back the version the machine ran before its last upgrade, restarts
 the hub and sentinel on it, and checks they answer.
 
+## What a new version lets you do afterwards
+
+An upgrade changes nothing about how the network works; these wait until you
+ask for them:
+
+- **v0.27 and v0.28:** `devmachine config split` takes addresses, logins,
+  routes, the domain, the hubs' addresses and private package settings out
+  of Git, onto the hubs. The hubs' addresses and private settings move only
+  once every hub runs v0.28. See [Move your network to a
+  hub](move-to-a-hub.md#6-keep-addresses-out-of-git-optional).
+- **v0.27:** `devmachine workspaces delegate` lets one workspace work in
+  others through the hub.
+- **v0.29:** `devmachine device join <repository>` brings a new computer in
+  with one command ([A new or replaced computer](a-new-or-replaced-computer.md)),
+  and `machines add --access account` adds a server where you have only an
+  account.
+
 ## Not covered
 
 - A machine reached only over SSH, with no sentinel, is left as it is. It

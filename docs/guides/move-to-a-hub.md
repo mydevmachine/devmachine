@@ -1,5 +1,5 @@
 ---
-description: "Run a hub, put a sentinel on each machine, and let a second computer join, without changing how anything works until you do."
+description: "Run a hub, put a sentinel on each machine, keep addresses out of Git, let workspaces work in each other, and bring in a new computer with one command, without changing how anything works until you do."
 category: Workspaces
 level: Advanced
 needs:
@@ -69,6 +69,11 @@ there and push, or trust its key from a computer already trusted:
 devmachine auth add bob-laptop --key "ssh-ed25519 AAAA…" --role principal
 ```
 
+Once a hub runs (step 3), a computer that comes later needs none of this by
+hand: `devmachine device join <repository>` clones the configuration, names
+the device, asks to be trusted and gives it keys of its own on every
+workspace. See [A new or replaced computer](a-new-or-replaced-computer.md).
+
 ## 3. Run the hubs
 
 Pick one or two machines that stay on, inside your tailnet. Two is better:
@@ -125,6 +130,53 @@ this Mac, runs a hub on the machines you pick and installs the sentinels,
 showing each command's output. A network with no hub sees the offer once, at
 the bottom of Home.
 
+## 6. Keep addresses out of Git (optional)
+
+With two hubs running, the addresses, logins, which machine each workspace
+lives on, the published routes and the domain can leave the repository:
+
+```sh
+devmachine config split          # what would move, and changes nothing
+devmachine config split --yes
+```
+
+They move to `private.yml`, which Git ignores and the hubs hold, signed by
+the computer that wrote it. Since v0.28 the hubs' own addresses and every
+package setting marked `private: true` move too, once every hub runs v0.28
+or later. Everything works as before; the hubs wait for the `config.yml`
+that goes with the new layer before they use it.
+
+From then on a change made with the CLI reaches the hubs by itself. After an
+edit by hand, run `devmachine config sync`. A computer that clones the
+repository needs a hub's address to fetch the rest: `device join --hub
+http://<address>:7533`, or `config sync --hub` on a computer already set up.
+What was committed before the split stays in the history, so keep the
+repository private. [Versioning your
+configuration](../how-it-works/versioning-your-configuration.md#splitting-the-private-layer-out)
+has the details.
+
+## 7. Let one workspace work in others (optional)
+
+A workspace can be allowed to start sessions, or run commands, in other
+workspaces through the hub, so an agent in one can be driven from your phone
+and reach the rest:
+
+```sh
+devmachine workspaces delegate barauna --to dev,pessoal --can run
+```
+
+The list lives on the hubs, not in Git, and `--remove` takes it away. See
+[Delegates](../how-it-works/delegates.md).
+
+## A server where you only have an account
+
+A machine whose owner gives you one account and no administrator, such as a
+client's server, is added with `devmachine machines add --access account
+--user <account>`. devmachine then runs sessions, commands and apps in that
+account and nothing on the system; a sentinel needs an administrator, so it
+is reached over SSH. `machines elevate` and `machines restrict` change the
+level later.
+
 ## Taking it back
 
 - `devmachine sentinel uninstall`, on the machine, removes its service and
@@ -133,3 +185,4 @@ the bottom of Home.
   themselves when no hub answers.
 - `devmachine device self <machine>` or removing the device file restores
   what `self: true` says.
+- `devmachine config join` puts the private layer back into `config.yml`.
