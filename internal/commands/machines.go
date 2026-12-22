@@ -505,6 +505,11 @@ func runMachinesAdd(ctx context.Context, dir string, in io.Reader, out io.Writer
 	if _, err := current.Machine(m.Name); err == nil {
 		return fmt.Errorf("a machine named %q is already configured: pick another name", m.Name)
 	}
+	if opts.access == config.AccessAccount {
+		if err := accountCanBeKept(current, m.User, opts.workspace); err != nil {
+			return err
+		}
+	}
 	if location == "" && !opts.unattended() {
 		if location, err = askForLocation(r, out); err != nil {
 			return err
@@ -579,6 +584,9 @@ func runMachinesAdd(ctx context.Context, dir string, in io.Reader, out io.Writer
 	if opts.access == "" && !opts.unattended() {
 		prep.offerAccountOnly = func(user string, why error) (bool, error) {
 			fmt.Fprintf(out, "\n%v\n", why)
+			if err := accountCanBeKept(current, user, opts.workspace); err != nil {
+				return false, err
+			}
 			agreed, err := confirm(r, out, fmt.Sprintf("May devmachine use %s's account only: sessions, commands "+
 				"and apps inside it, and nothing on the system?", user))
 			if agreed {

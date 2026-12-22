@@ -52,6 +52,7 @@ func TestEveryAdministratorJobIsRefusedOnAnAccountOnlyMachine(t *testing.T) {
 		{"hub", "deploy", "client"},
 		{"sentinel", "deploy", "client"},
 		{"machines", "password-login", "client", "--off", "--yes"},
+		{"machines", "replace", "client", "--address", "203.0.113.40", "--fingerprint", "SHA256:x"},
 	} {
 		t.Run(strings.Join(args, " "), func(t *testing.T) {
 			out, err := execute(t, append([]string{"--config", dir}, args...)...)
@@ -416,5 +417,68 @@ func TestUpdateWithoutAMachineLeavesAccountOnlyMachinesOut(t *testing.T) {
 	}
 	if len(u.machines) != 1 || u.machines[0].Name != "main" {
 		t.Fatalf("machines = %+v", u.machines)
+	}
+}
+
+func TestAnAccountOnlyMachineCannotKeepARootWorkspace(t *testing.T) {
+	cfg := strings.Replace(accountOnlyNetwork, "  - name: alice\n    machine: client\n",
+		"  - name: alice\n    machine: client\n    user: root\n", 1)
+	dir := writeConfigDir(t, cfg)
+	if _, err := execute(t, "--config", dir, "run", "--workspace", "alice", "id"); err == nil ||
+		!strings.Contains(err.Error(), "logs in as root") {
+		t.Fatalf("a root workspace on an account-only machine was accepted: %v", err)
+	}
+}
+
+func TestMachinesRestrictRefusesWhileAWorkspaceLogsInAsRoot(t *testing.T) {
+	dir := writeConfigDir(t, "machines:\n  - name: client\n    hosts: [203.0.113.30]\nworkspaces:\n"+
+		"  - name: ops\n    user: root\n  - name: acme\n    user: alice\n")
+	before := readConfigFile(t, dir)
+	t.Cleanup(swap(&dial, func(context.Context, config.Machine, string) (remote.Client, string, error) {
+		return nopClient{}, "203.0.113.30", nil
+	}))
+	if _, err := execute(t, "--config", dir, "machines", "restrict", "client", "--user", "alice"); err == nil ||
+		!strings.Contains(err.Error(), "workspace ops logs in as root") {
+		t.Fatalf("got %v", err)
+	}
+	if readConfigFile(t, dir) != before {
+		t.Fatal("a refused restrict changed config.yml")
+	}
+}
+
+func TestMachinesAddRefusesAnAccountItCannotKeepBeforeConnecting(t *testing.T) {
+	dir := writeConfigDir(t, accountOnlyNetwork)
+	before := readConfigFile(t, dir)
+	steps := stubBootstrap(t, bootstrapStubs{keyWorks: true})
+
+	var out strings.Builder
+	err := runMachinesAdd(context.Background(), dir, answers("other", "203.0.113.40", "", "22", "", "1"), &out,
+		setupOptions{noAliases: true, key: "new", access: config.AccessAccount})
+	if err == nil || !strings.Contains(err.Error(), "not root's") {
+		t.Fatalf("the default root login was kept as the account: %v", err)
+	}
+	if _, err := execute(t, "--config", dir, "machines", "add", "--name", "other", "--address", "203.0.113.40",
+		"--fingerprint", hostkeys.Fingerprint(steps.hostKey), "--user", "alice", "--access", "account",
+		"--no-aliases"); err == nil || !strings.Contains(err.Error(), "already exists") {
+		t.Fatalf("a taken workspace name was accepted: %v", err)
+	}
+	if len(steps.events) != 0 {
+		t.Fatalf("it connected before refusing: %q", steps.events)
+	}
+	if readConfigFile(t, dir) != before {
+		t.Fatal("a refused add changed config.yml")
+	}
+}
+
+func TestARemoteLearnsThatAMachineIsAccountOnly(t *testing.T) {
+	cfg := config.Config{
+		Machines: []config.Machine{{Name: "client", Hosts: []config.Host{{Address: "203.0.113.30"}}, User: "alice",
+			Access: config.AccessAccount}},
+		Workspaces: []config.Workspace{{Name: "alice", Machine: "client", Packages: []string{remoteGatePackage},
+			Settings: map[string]any{remoteGateSetting: []any{map[string]any{"name": "phone"}}}}},
+	}
+	reduced := reducedConfig(cfg, "phone")
+	if len(reduced.Machines) != 1 || !reduced.Machines[0].AccountOnly() {
+		t.Fatalf("the Remote's copy lost the level: %+v", reduced.Machines)
 	}
 }

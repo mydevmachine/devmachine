@@ -82,8 +82,9 @@ func newMachinesElevateCmd(opts *options) *cobra.Command {
 		Short: "Let devmachine administer a machine it held one account of",
 		Long: "Raises a machine added as \"this account only\" to administrator, without adding it again. " +
 			"It logs in as the administrator with the machine's key, or, when that key does not log in " +
-			"there yet, asks for the administrator's password once to install it, and proves the login " +
-			"reaches root before it writes anything.\n\n" +
+			"there yet, asks for the administrator's password once to install it. The configuration is written " +
+			"only once the login is proved to reach root; a key installed for a login that cannot stays " +
+			"in its authorized_keys.\n\n" +
 			"Afterwards `devmachine setup --machine <machine>` installs Ansible, and `sync` works there.",
 		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
@@ -228,6 +229,12 @@ func runMachinesRestrict(ctx context.Context, dir string, out io.Writer, name, u
 		return errors.New("root is the administrator: --user names the one account devmachine keeps")
 	}
 
+	for _, w := range workspaces {
+		if w.LinuxUser() == config.DefaultAdminUser {
+			return fmt.Errorf("workspace %s logs in as root on %s, which an account-only machine cannot keep: "+
+				"give it another account first (`devmachine workspaces edit %s --user <account>`)", w.Name, m.Name, w.Name)
+		}
+	}
 	account := m
 	account.User = user
 	client, address, err := dial(ctx, account, user)
@@ -270,6 +277,23 @@ func checkAccessFlags(opts setupOptions) error {
 	}
 	if opts.tailscale {
 		return errors.New("--tailscale installs a system package, which --access account leaves to the machine's administrator")
+	}
+	return nil
+}
+
+// accountCanBeKept refuses, before anything connects or is written, an
+// account an account-only machine cannot keep: root, which is the
+// administrator, or one whose workspace name is already taken.
+func accountCanBeKept(cfg config.Config, user, workspace string) error {
+	if user == "" || user == config.DefaultAdminUser {
+		return errors.New("an account-only machine keeps one account, not root's: give the account's login instead")
+	}
+	if workspace == "" {
+		workspace = user
+	}
+	if _, err := cfg.Workspace(workspace); err == nil {
+		return fmt.Errorf("the account would become the workspace %q, which already exists: name another with --workspace",
+			workspace)
 	}
 	return nil
 }

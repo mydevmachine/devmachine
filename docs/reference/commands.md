@@ -399,7 +399,7 @@ levels existed and as one with no `access:` in `config.yml` still is, or
 there, the machine's `user`, and runs sessions, commands and apps inside it,
 through the workspace that owns it. Everything that needs an administrator
 is refused with why and what to do instead: `sync`, `update --machine`,
-`setup --machine`, machine packages, `workspaces create`, `hub deploy`,
+`setup --machine`, machine packages, `workspaces new`, `machines replace`, joining a network with `login`, `hub deploy`,
 `sentinel deploy`, `machines password-login`, `expose add` without `--via`,
 and `run`, `ssh`, `tunnel`, `upload`, `stats` or `dns` without a workspace.
 `doctor` checks only that the account still answers, and `update` with no

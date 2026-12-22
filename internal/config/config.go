@@ -593,6 +593,12 @@ func (c Config) Validate() error {
 				"workspace %q runs on %q, which is your computer as a machine: a workspace is an account on a machine reached over SSH",
 				w.Name, resolved)
 		}
+		if resolved := w.resolvedMachine(c); resolved != "" && w.LinuxUser() == DefaultAdminUser {
+			if m, err := c.Machine(resolved); err == nil && m.AccountOnly() {
+				return fmt.Errorf("workspace %q logs in as root on %q, where devmachine uses one account only: "+
+					"give it that account with `user:`", w.Name, resolved)
+			}
+		}
 		if name, dup := firstDuplicate(w.Packages); dup {
 			return fmt.Errorf("workspace %q lists the package %q twice", w.Name, name)
 		}
