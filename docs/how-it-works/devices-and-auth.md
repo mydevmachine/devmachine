@@ -54,7 +54,9 @@ it decides who is trusted. That was already true before the auth file, since
 the same person can change every machine's packages.
 
 `devmachine auth join` adds this device as a principal. A new computer joins
-by cloning the configuration and running it. Another device can do the same
+by cloning the configuration and running it; `devmachine device join
+<repository>` does both in one step, and gives the computer keys of its own
+on every workspace, authorized through a hub. Another device can do the same
 for it with `devmachine auth add <name> --key <line>`, using what the new
 device's `devmachine device show` prints, so no private key ever travels
 between computers.

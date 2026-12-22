@@ -3124,7 +3124,8 @@ directory removed) since it was deployed. For a device, it never joined.
 
 **What to do:** For a sentinel, run `devmachine sentinel deploy <machine>`
 again: it trusts the new key in place of the old one. For a device, run
-`devmachine auth join` on it, or `devmachine auth add` from a device that is
+`devmachine auth join` on it (on a new computer, `devmachine device join`
+does that and the rest), or `devmachine auth add` from a device that is
 already trusted.
 
 ## The hub answers 401 "the request's time is more than 5 minutes from the hub's clock"
