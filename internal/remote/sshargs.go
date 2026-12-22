@@ -33,8 +33,8 @@ func StrictSSHArgs(m config.Machine) []string {
 		"-o", "HostKeyAlgorithms=" + algorithms,
 	}
 	switch {
-	case m.Key != "":
-		args = append(args, "-i", m.Key, "-o", "IdentitiesOnly=yes")
+	case m.KeyPath() != "":
+		args = append(args, "-i", m.KeyPath(), "-o", "IdentitiesOnly=yes")
 	case m.AgentKeyFile != "":
 		// Pointing IdentityFile at the public half alone is enough: with no
 		// private key beside it, ssh matches it against the agent instead of

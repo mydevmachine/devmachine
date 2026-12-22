@@ -42,6 +42,7 @@ devmachine delegate screen
 devmachine delegate send
 devmachine delegate sessions
 devmachine device
+devmachine device join
 devmachine device name
 devmachine device self
 devmachine device show

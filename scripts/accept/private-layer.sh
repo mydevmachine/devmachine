@@ -318,6 +318,29 @@ wait_for "hub2 again" answers "$P2"
 wait_for "hub2 to copy what it missed" hub_shows "$P2" 203.0.113.10
 pass "the hub that was away copies the layer from the other one"
 
+# ---- a new computer, in one command ----------------------------------------
+
+LAP_CONFIG="$SCENARIO_DIR/laptop-config"
+LAP_STATE="$SCENARIO_DIR/laptop"
+mkdir -p "$LAP_STATE"
+laptop() {
+  DEVMACHINE_CONFIG="$LAP_CONFIG" DEVMACHINE_STATE="$LAP_STATE" "$DM" "$@"
+}
+# The operator's keys are out of sight, as they would be on another computer.
+mv "$DEVMACHINE_CONFIG/keys" "$SCENARIO_DIR/operator-keys"
+JOIN=$(laptop device join "ssh://$VM_USER@127.0.0.1/srv/config.git" --name laptop --none --hub "http://127.0.0.1:$P1" 2>&1)
+JOIN_RC=$?
+printf '%s\n' "$JOIN" >"$SCENARIO_LOG_DIR/device-join.log"
+equals "$JOIN_RC" "0" "device join brings a new computer in" || show_got "$JOIN"
+contains "$JOIN" "alice: authorized." "the hub authorizes the new computer's key in a workspace" || true
+check "the new computer has a key of its own" test -f "$LAP_CONFIG/keys/$VM"
+equals "$(laptop run --workspace alice -- whoami 2>&1)" "alice" "it reaches the workspace over SSH with its own key" || true
+contains "$JOIN" "devmachine run --machine $VM --" "it says how to authorize the administrator login" || true
+AGAIN=$(laptop device join "ssh://$VM_USER@127.0.0.1/srv/config.git" --none --hub "http://127.0.0.1:$P1" 2>&1)
+contains "$AGAIN" "already has its key" "a second join leaves the key alone" || true
+mv "$SCENARIO_DIR/operator-keys" "$DEVMACHINE_CONFIG/keys"
+"$DM" hub sync >/dev/null 2>&1
+
 # ---- a removed device -------------------------------------------------------
 
 check "the second computer is removed" "$DM" auth rm desktop
@@ -345,4 +368,4 @@ check "the hubs answer from the whole file again" hub_shows "$P2" '"port":'"$POR
 check "join puts the private setting back in config.yml" grep -q 100.64.0.77 "$DEVMACHINE_CONFIG/config.yml"
 check "join puts the hubs' addresses back in hub.yml" grep -q "127.0.0.1:$P2" "$DEVMACHINE_CONFIG/hub.yml"
 
-scenario_done 68 "private-layer"
+scenario_done 74 "private-layer"

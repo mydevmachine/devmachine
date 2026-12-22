@@ -575,8 +575,8 @@ func installKeyOverTailscaleSSH(ctx context.Context, client remote.Client, out i
 // empty when the agent offers whatever it holds and there is no one key.
 func machinePublicKey(m config.Machine) (string, error) {
 	switch {
-	case m.Key != "":
-		return keys.PublicFor(m.Key)
+	case m.KeyPath() != "":
+		return keys.PublicFor(m.KeyPath())
 	case m.AgentKey != "":
 		return m.AgentKey, nil
 	}
@@ -802,7 +802,7 @@ func (k chosenKey) describe() string {
 // latter, once the key has logged in.
 func recordKey(m *config.Machine, key chosenKey) {
 	if key.Path != "" {
-		m.Key = key.Path
+		m.Key, m.KeyFile = key.Path, key.Path
 		return
 	}
 	if key.Public == "" {

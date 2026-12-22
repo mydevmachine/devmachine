@@ -22,6 +22,16 @@ To get the latest version, see [Upgrade](upgrade.md).
   lower a machine without adding it again. Every existing machine stays
   administered, and `machines list` and `--format json` (`access`) show the
   level.
+- **`devmachine device join <repository>` brings a new computer in.** It
+  clones the configuration, names the device, asks to be trusted (with a
+  pairing `--link` or `auth join`), takes the private layer from the hubs,
+  makes this computer's own key for each machine and has every workspace
+  authorize it through a hub. It prints what is left: administrator logins,
+  to authorize from another computer, and secrets to set again. Guide: "A new
+  or replaced computer".
+- **A machine's key is found on another computer.** When `key:` names a path
+  that only exists on the computer that added the machine, the key of the
+  same name in this configuration's `keys` folder is used.
 
 ## v0.28.1 — 2026-12-21
 

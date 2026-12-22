@@ -25,7 +25,7 @@ func newDeviceCmd(opts *options) *cobra.Command {
 			"configuration it is. Two computers can then share one configuration without either " +
 			"one claiming to be the other.",
 	}
-	c.AddCommand(newDeviceShowCmd(opts), newDeviceSelfCmd(opts), newDeviceNameCmd())
+	c.AddCommand(newDeviceShowCmd(opts), newDeviceSelfCmd(opts), newDeviceNameCmd(), newDeviceJoinCmd(opts))
 	return c
 }
 

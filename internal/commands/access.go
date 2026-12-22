@@ -171,7 +171,7 @@ func adminLogin(ctx context.Context, out io.Writer, m config.Machine, password p
 			"(it logs in with whatever the SSH agent offers): add that key to %s's authorized_keys, then run this again",
 			m.User, m.Name, m.User)
 	}
-	key := chosenKey{Path: m.Key, Public: public}
+	key := chosenKey{Path: m.KeyPath(), Public: public}
 	proved, _, err := installWithPassword(ctx, out, m, key, password)
 	return proved, err
 }

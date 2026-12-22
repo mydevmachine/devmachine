@@ -123,7 +123,7 @@ func runMachinesReplace(ctx context.Context, dir string, in io.Reader, out io.Wr
 		return err
 	}
 
-	keyArg := old.Key
+	keyArg := old.KeyPath()
 	if keyArg == "" && old.AgentKey != "" {
 		return errors.New("this machine logs in with a key the SSH agent holds; replace it with " +
 			"`machines rm` and `machines add --key agent:<fingerprint>` instead")

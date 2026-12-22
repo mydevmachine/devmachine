@@ -219,8 +219,8 @@ func Dial(ctx context.Context, m config.Machine, user string) (Client, string, e
 // authFor is what a machine's configuration implies: its own key when it has
 // one, and the agent otherwise.
 func authFor(m config.Machine) (Auth, error) {
-	if m.Key != "" {
-		return Auth{KeyPath: m.Key}, nil
+	if m.KeyPath() != "" {
+		return Auth{KeyPath: m.KeyPath()}, nil
 	}
 	if os.Getenv("SSH_AUTH_SOCK") == "" {
 		return Auth{}, fmt.Errorf("no key in the configuration and no SSH agent: set `key` in config.yml or start an agent")

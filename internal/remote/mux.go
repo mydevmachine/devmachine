@@ -64,7 +64,7 @@ func DialMux(ctx context.Context, m config.Machine, user string) (Client, string
 		user:       user,
 		machine:    m.Name,
 		known:      knownHostKey(m),
-		keyOnDisk:  m.Key != "",
+		keyOnDisk:  m.KeyPath() != "",
 	}
 	return client, addresses[0], nil
 }
