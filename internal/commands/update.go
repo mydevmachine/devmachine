@@ -394,10 +394,19 @@ func (u *updater) loadConfig() error {
 		if err != nil {
 			return err
 		}
+		if err := requireAdministrator(m, "update it, since that converges it as root"); err != nil {
+			return err
+		}
 		u.machines = []config.Machine{m}
 		return nil
 	}
-	u.machines = u.cfg.Machines
+	// A machine devmachine holds one account of has nothing of devmachine's
+	// on its system to update, so it is left out rather than failed.
+	for _, m := range u.cfg.Machines {
+		if !m.AccountOnly() {
+			u.machines = append(u.machines, m)
+		}
+	}
 	return nil
 }
 

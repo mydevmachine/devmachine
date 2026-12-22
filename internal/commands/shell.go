@@ -25,13 +25,31 @@ var (
 	runInteractive  = realExecCommand
 	realLookPath    = exec.LookPath
 	lookPath        = realLookPath
-	dial            = remote.Dial
+	dial            = asAdministratorOnly(remote.Dial)
 	// dialMux is what `run` uses instead of dial: it multiplexes over one
 	// system ssh connection, kept open for ControlPersist, so a program that
 	// polls `run` every few seconds does not pay for a new handshake each
 	// time.
-	dialMux = remote.DialMux
+	dialMux = asAdministratorOnly(remote.DialMux)
 )
+
+type dialer = func(context.Context, config.Machine, string) (remote.Client, string, error)
+
+// asAdministratorOnly refuses to log in as the machine's administrator, an
+// empty user, on a machine devmachine holds one account of. Every command
+// that needs one says so itself, with what to do instead; this is the net
+// under them, so a command nobody taught about access levels fails before it
+// connects rather than halfway through a change.
+func asAdministratorOnly(next dialer) dialer {
+	return func(ctx context.Context, m config.Machine, user string) (remote.Client, string, error) {
+		if user == "" {
+			if err := requireAdministrator(m, "log in as its administrator"); err != nil {
+				return nil, "", err
+			}
+		}
+		return next(ctx, m, user)
+	}
+}
 
 // execCommand runs a session-holding command such as ssh, mosh, or a tunnel.
 //

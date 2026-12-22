@@ -81,9 +81,11 @@ devmachine machines add
 devmachine machines create-local
 devmachine machines delete-local
 devmachine machines edit
+devmachine machines elevate
 devmachine machines list
 devmachine machines password-login
 devmachine machines replace
+devmachine machines restrict
 devmachine machines rm
 devmachine machines scan
 devmachine machines show

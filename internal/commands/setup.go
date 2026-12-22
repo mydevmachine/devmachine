@@ -88,6 +88,12 @@ type setupOptions struct {
 	// installPrerequisites is consent to install what a Mac lacks. It is
 	// apart from yes on purpose: see agreeToInstall.
 	installPrerequisites bool
+	// access is administrator, account, or empty for administrator unless
+	// the login turns out to have no way to root and the person says so.
+	access string
+	// workspace names the account of an account-only machine as a
+	// workspace; empty means the account's own name.
+	workspace string
 }
 
 // addPrerequisiteFlags adds the two flags that answer setup's questions about
@@ -499,6 +505,9 @@ func prepareExisting(ctx context.Context, dir string, r *bufio.Reader, in io.Rea
 		return err
 	}
 
+	if err := requireAdministrator(m, "install Ansible on it"); err != nil {
+		return err
+	}
 	fmt.Fprintf(out, "%s already describes %s; preparing it without rewriting configuration.\n", config.FileName, m.Name)
 
 	if m.Self {
@@ -1011,8 +1020,27 @@ func bootstrap(ctx context.Context, out io.Writer, dir string, m config.Machine,
 
 	// Before anything is changed: an admin with no way to root is one clear
 	// sentence here, rather than an apt lock error halfway through.
-	if err := checkRoot(ctx, client, m.User); err != nil {
-		return nil, err
+	if !prep.accountOnly {
+		if err := checkRoot(ctx, client, m.User); err != nil {
+			if prep.offerAccountOnly == nil {
+				return nil, err
+			}
+			agreed, askErr := prep.offerAccountOnly(m.User, err)
+			if askErr != nil {
+				return nil, askErr
+			}
+			if !agreed {
+				return nil, err
+			}
+			prep.accountOnly = true
+		}
+	}
+	if prep.accountOnly {
+		// Password login and Ansible belong to whoever administers the
+		// machine, which devmachine is not.
+		fmt.Fprintf(out, "this account only: password login and Ansible are left as they are.\n")
+		facts.Record(ctx, dir, m.Name, client, time.Now())
+		return nil, nil
 	}
 
 	var keep []string

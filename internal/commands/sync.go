@@ -174,10 +174,17 @@ func prepareSync(ctx context.Context, opts *options, workspace string) (prepared
 // workspace lives on. Naming both is fine as long as they agree.
 func syncMachine(cfg config.Config, machine, workspace string) (config.Machine, error) {
 	if workspace == "" {
-		return cfg.Machine(machine)
+		m, err := cfg.Machine(machine)
+		if err != nil {
+			return m, err
+		}
+		return m, requireAdministrator(m, "sync it, since Ansible runs there as root")
 	}
 	home, _, err := cfg.MachineFor(workspace)
 	if err != nil {
+		return config.Machine{}, err
+	}
+	if err := requireAdministrator(home, "sync a workspace there, since Ansible runs as root"); err != nil {
 		return config.Machine{}, err
 	}
 	if machine != "" && machine != home.Name {

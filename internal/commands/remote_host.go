@@ -201,7 +201,7 @@ func reducedConfig(cfg config.Config, remoteName string) config.Config {
 	for _, m := range cfg.Machines {
 		if on[m.Name] {
 			out.Machines = append(out.Machines, config.Machine{
-				Name: m.Name, Hosts: m.Hosts, User: m.User, Port: m.Port, Location: m.Location,
+				Name: m.Name, Hosts: m.Hosts, User: m.User, Port: m.Port, Location: m.Location, Access: m.Access,
 			})
 		}
 	}

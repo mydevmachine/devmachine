@@ -270,6 +270,9 @@ func runWorkspaceNew(cmd *cobra.Command, opts *options, name string, o workspace
 	if err != nil {
 		return err
 	}
+	if err := requireAdministrator(machine, "create a workspace, which is a new account"); err != nil {
+		return err
+	}
 	if err := adminKey(machine); err != nil {
 		return err
 	}

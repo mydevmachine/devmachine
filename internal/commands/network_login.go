@@ -38,6 +38,9 @@ func joinable(plan packages.MachinePlan, name string) (network.Provider, bool) {
 // knows only where the scripts are and what to do with the name.
 func joinNetwork(cmd *cobra.Command, opts *options, found declared, p network.Provider) error {
 	m := found.machine
+	if err := requireAdministrator(m, "join it to a network, which is a system service"); err != nil {
+		return err
+	}
 	address, err := firstAddress(m, "login")
 	if err != nil {
 		return err

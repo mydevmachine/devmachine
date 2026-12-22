@@ -69,6 +69,10 @@ func runMachinesReplace(ctx context.Context, dir string, in io.Reader, out io.Wr
 	if err != nil {
 		return err
 	}
+	if err := requireAdministrator(old, "take a new server over under its name, which hardens it and installs Ansible",
+		"`devmachine machines rm "+name+"` and `machines add --access account` for the new server"); err != nil {
+		return err
+	}
 	if old.Self {
 		return fmt.Errorf("%s is this computer, which has no address to replace", name)
 	}

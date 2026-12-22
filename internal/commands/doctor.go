@@ -123,6 +123,11 @@ func doctorEvery(cmd *cobra.Command, opts *options, dir, pinned string, machines
 func machineChecks(ctx context.Context, opts *options, dir, machine string) []doctor.Check {
 	machineOpts := *opts
 	machineOpts.machine = machine
+	if cfg, err := loadConfig(&machineOpts); err == nil {
+		if m, err := cfg.Machine(machine); err == nil && m.AccountOnly() {
+			return []doctor.Check{accessCheck(ctx, m)}
+		}
+	}
 
 	// A configuration or a package set this cannot read is not a
 	// reason to report nothing at all: doctor's first check is what

@@ -59,6 +59,12 @@ type ansiblePrep struct {
 	// replaceStarting swaps a new machine's starting packages for the Mac's.
 	// It is nil where the machine's packages are already the person's.
 	replaceStarting func(names []string) error
+	// accountOnly is a machine devmachine holds one account of: the
+	// bootstrap installs and proves the key there and changes nothing else.
+	accountOnly bool
+	// offerAccountOnly asks, when the login cannot reach root, whether to
+	// keep the machine as this account only. Nil means the failure stands.
+	offerAccountOnly func(user string, why error) (bool, error)
 }
 
 // newAnsiblePrep reads the answers a run was given.

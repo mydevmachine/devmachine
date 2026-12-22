@@ -151,6 +151,8 @@ type machineJSON struct {
 	Location   string    `json:"location"`
 	Platform   string    `json:"platform,omitempty"`
 	Size       *sizeJSON `json:"size,omitempty"`
+	// Access is "administrator" or "account": what devmachine may do there.
+	Access string `json:"access"`
 }
 
 // sizeJSON is the size create-local gave a VM. Only create-local reports it:
@@ -214,7 +216,7 @@ func asJSON(dir string, cfg config.Config) configJSON {
 			Name: m.Name, Hosts: addresses, AdminUser: m.User,
 			Port: m.Port, Key: m.Key, AgentKey: m.AgentKey, Workspaces: names,
 			Packages: onOrNone(m.Packages), Self: m.Self, Location: m.EffectiveLocation(),
-			Platform: knownPlatform(dir, m),
+			Platform: knownPlatform(dir, m), Access: accessName(m),
 		})
 	}
 
