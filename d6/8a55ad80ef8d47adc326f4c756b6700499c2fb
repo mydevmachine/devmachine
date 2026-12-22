@@ -1,0 +1,27 @@
+docs/concepts/machines-and-workspaces.md
+  s_a03a01f733f843::t_0e9c0680a12f5d 84-104
+docs/guides/move-to-a-hub.md
+  s_a03a01f733f843::t_6c7b339ca9a829 2,72-76,133-179,188
+docs/guides/upgrading-an-existing-network.md
+  s_a03a01f733f843::t_421bc3951e002c 93-109
+docs/how-it-works/devices-and-auth.md
+  s_a03a01f733f843::t_5c3be46624f8d0 57-59
+docs/troubleshooting.md
+  s_a03a01f733f843::t_d31e16df5dea8e 3127-3128
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "d68a55ad80ef8d47adc326f4c756b6700499c2fb",
+  "prompts": {},
+  "sessions": {
+    "s_a03a01f733f843": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "21f065e4-fac2-461b-b284-ee518236ec8d",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Djalma Araujo <djalma@nossomos.cc>"
+    }
+  }
+}
