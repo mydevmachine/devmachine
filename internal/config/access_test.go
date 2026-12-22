@@ -128,3 +128,37 @@ func TestValidateRefusesAnAccessLevelOnASelfMachine(t *testing.T) {
 		t.Fatalf("err = %v", err)
 	}
 }
+
+func TestAKeyPathFromAnotherComputerResolvesToThisConfigurationsOwnKey(t *testing.T) {
+	dir := configDirWith(t, "machines:\n  - name: main\n    hosts: [203.0.113.10]\n    key: /home/someone-else/.config/devmachine/keys/main\n")
+	cfg, err := Load(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if m, _ := cfg.Machine("main"); m.KeyPath() != "/home/someone-else/.config/devmachine/keys/main" {
+		t.Fatalf("with no local key, the path stays as written: %q", m.KeyPath())
+	}
+
+	local := filepath.Join(dir, "keys", "main")
+	if err := os.MkdirAll(filepath.Dir(local), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(local, []byte("key"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	cfg, _ = Load(dir)
+	m, _ := cfg.Machine("main")
+	if m.KeyPath() != local || m.Key != "/home/someone-else/.config/devmachine/keys/main" {
+		t.Fatalf("key %q resolves to %q, want this configuration's own", m.Key, m.KeyPath())
+	}
+
+	elsewhere := filepath.Join(t.TempDir(), "main")
+	if err := os.WriteFile(elsewhere, []byte("key"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	dir2 := configDirWith(t, "machines:\n  - name: main\n    hosts: [203.0.113.10]\n    key: "+elsewhere+"\n")
+	cfg, _ = Load(dir2)
+	if m, _ := cfg.Machine("main"); m.KeyPath() != elsewhere {
+		t.Fatalf("a path that exists is taken as written: %q", m.KeyPath())
+	}
+}

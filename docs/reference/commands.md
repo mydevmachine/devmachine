@@ -1546,6 +1546,7 @@ administrative account.
 devmachine device show
 devmachine device self <machine> | --none
 devmachine device name <name>
+devmachine device join <repository> [--link <pair link>] [--hub <url>] [--name n] [--self <machine> | --none]
 ```
 
 What belongs to this computer and never to the shared configuration: the
@@ -1561,6 +1562,26 @@ configuration it is. They live in the device's state directory
   `self: true` in `config.yml`, so two computers can share one
   configuration. See [Devices and the auth file](../how-it-works/devices-and-auth.md).
 - `name` sets the name used by `auth join`. Left unset, it is the host name.
+- `join` brings a new computer into the network in one step. It clones the
+  repository into the configuration folder (or uses the configuration
+  already there), runs `device name` and `device self` with `--name`,
+  `--self` or `--none`, and asks to be trusted as a principal: through
+  `pair join` with `--link`, otherwise through `auth join` and a push. A
+  device `auth.yml` already trusts is not asked again. A split configuration
+  then waits for the hub to trust the device and runs `hub sync` and `config
+  sync --hub`; `--hub` names the hub when the repository holds no address,
+  and a `--link` already does. For every machine this computer has no key
+  for, it makes one in the configuration's `keys` folder, under the file
+  name `key:` gives, and asks the hub to add it to the `authorized_keys` of
+  each workspace on that machine, once; a key it already has is authorized
+  again, and the command fails while any workspace has not. Machines that log
+  in through the SSH agent are left alone. It ends with the command to authorize each
+  administrator login from a computer that already has it, and a reminder
+  that secrets stay on the computer that set them.
+
+A machine's `key:` is a path on the computer that added it. When that path is
+not on this computer and this configuration's `keys` folder holds a key of
+the same file name, that key is used instead; nothing is written.
 
 ## auth
 

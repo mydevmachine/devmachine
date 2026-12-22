@@ -145,6 +145,13 @@ type Machine struct {
 	// "administrator" for everything, "account" for one OS account only, in
 	// which case User is that account. See AccountOnly.
 	Access string `yaml:"access,omitempty"`
+	// KeyFile is Key as this computer finds it: Key itself, or, when Key
+	// names a path that is not on this computer, the key of the same name in
+	// this configuration's own keys folder. Key is a path on the computer
+	// that added the machine; another computer of the same network keeps its
+	// own key for the machine there (`devmachine device join` makes it).
+	// Runtime metadata, never written.
+	KeyFile string `yaml:"-"`
 	// KnownHostsFile is runtime metadata resolved from the configuration
 	// directory. It is never another source of user configuration.
 	KnownHostsFile string `yaml:"-"`
@@ -335,6 +342,7 @@ func Load(dir string) (Config, error) {
 		c.Machines[i].KnownHostsFile = filepath.Join(dir, KnownHostsFileName)
 		c.Machines[i].ConfigDir = dir
 		c.Machines[i].PackagesRelease = c.Packages
+		c.Machines[i].KeyFile = localKeyFile(dir, c.Machines[i].Key)
 		if c.Machines[i].AgentKey != "" {
 			c.Machines[i].AgentKeyFile = keys.AgentFile(dir, c.Machines[i].Name)
 		}
@@ -1532,4 +1540,33 @@ func settingsNode(settings map[string]any) (*yaml.Node, error) {
 			&yaml.Node{Kind: yaml.ScalarNode, Tag: "!!str", Value: key}, value)
 	}
 	return node, nil
+}
+
+// KeyPath is the private key file to log in with: KeyFile once Load has
+// resolved it, Key for a machine built in code.
+func (m Machine) KeyPath() string {
+	if m.KeyFile != "" {
+		return m.KeyFile
+	}
+	return m.Key
+}
+
+// localKeyFile resolves a machine's key on this computer. A path that exists
+// is taken as it is. One that does not, but whose file name is a key in this
+// configuration's keys folder, is that key: the path was written on another
+// computer, whose keys folder this one mirrors.
+func localKeyFile(dir, key string) string {
+	if key == "" {
+		return ""
+	}
+	if _, err := os.Stat(key); err == nil {
+		return key
+	}
+	local := filepath.Join(keys.Dir(dir), filepath.Base(key))
+	if local != key {
+		if _, err := os.Stat(local); err == nil {
+			return local
+		}
+	}
+	return key
 }

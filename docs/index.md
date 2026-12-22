@@ -26,6 +26,8 @@ computer, while you wait for a real one.
 - [When a machine dies](guides/when-a-machine-dies.md) — keep working on
   your other machines, put a new server in its place with one command, and
   sync it back.
+- [A new or replaced computer](guides/a-new-or-replaced-computer.md) — one
+  command brings a new laptop in, with keys of its own and nothing copied.
 - [Upgrading an existing network](guides/upgrading-an-existing-network.md) —
   one command brings every hub and sentinel to the new release, hubs first.
 - [Set up with a coding agent](agent-setup.md) — hand this page to your coding

@@ -19,6 +19,8 @@ session. Only a reboot stops it.
   virtual machine with Lima, used exactly like a VPS.
 - [When a machine dies](when-a-machine-dies.md) — keep working while it is
   down, put a new server in its place with one command, and sync it back.
+- [A new or replaced computer](a-new-or-replaced-computer.md) — one command
+  brings a new laptop into the network, with its own keys and nothing copied.
 - [Upgrading an existing network](upgrading-an-existing-network.md) — one
   command brings every hub and sentinel to the new release, hubs first, and
   proves each answers.

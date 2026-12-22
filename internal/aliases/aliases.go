@@ -120,7 +120,7 @@ func List(cfg config.Config, opts Options) ([]Alias, error) {
 			return nil, fmt.Errorf("reading SSH host trust for machine %q: %w", machine.Name, err)
 		}
 
-		identityFile := machine.Key
+		identityFile := machine.KeyPath()
 		if identityFile == "" {
 			identityFile = machine.AgentKeyFile
 		}

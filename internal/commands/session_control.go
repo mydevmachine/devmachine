@@ -77,7 +77,7 @@ func (r reach) call(ctx context.Context, m config.Machine, req hub.Request, out 
 
 func (r reach) machine(m config.Machine) config.Machine {
 	if r.identity != "" {
-		m.Key, m.AgentKey, m.AgentKeyFile = r.identity, "", ""
+		m.Key, m.KeyFile, m.AgentKey, m.AgentKeyFile = r.identity, r.identity, "", ""
 	}
 	return m
 }
