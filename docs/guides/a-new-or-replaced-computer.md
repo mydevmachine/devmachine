@@ -64,7 +64,9 @@ from here.
   `devmachine secrets list` names them; set each again here.
 
 Run the command again at any time: a device already trusted is not asked
-again, and a machine that already has its key is left alone.
+again, a key this computer already has is kept, and each workspace is asked
+again to authorize it, which adds nothing when the line is already there. The
+command fails, naming them, while any workspace has not authorized the key.
 
 ## A lost computer
 

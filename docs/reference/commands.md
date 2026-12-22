@@ -1573,8 +1573,9 @@ configuration it is. They live in the device's state directory
   and a `--link` already does. For every machine this computer has no key
   for, it makes one in the configuration's `keys` folder, under the file
   name `key:` gives, and asks the hub to add it to the `authorized_keys` of
-  each workspace on that machine, once. Machines that log in through the SSH
-  agent are left alone. It ends with the command to authorize each
+  each workspace on that machine, once; a key it already has is authorized
+  again, and the command fails while any workspace has not. Machines that log
+  in through the SSH agent are left alone. It ends with the command to authorize each
   administrator login from a computer that already has it, and a reminder
   that secrets stay on the computer that set them.
 

@@ -13,7 +13,6 @@ import (
 	"github.com/mydevmachine/devmachine/internal/auth"
 	"github.com/mydevmachine/devmachine/internal/config"
 	"github.com/mydevmachine/devmachine/internal/device"
-	"github.com/mydevmachine/devmachine/internal/serve"
 	"github.com/mydevmachine/devmachine/internal/sessions"
 )
 
@@ -22,8 +21,8 @@ import (
 func joinFixture(t *testing.T, keyPath string) (repoBody string, hubURL string) {
 	t.Helper()
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.URL.Path == serve.PairPrefix+"devices" {
-			_, _ = w.Write([]byte(`{"devices":[]}`))
+		if r.URL.Path == "/v1/health" {
+			_, _ = w.Write([]byte(`{"ok":true}`))
 			return
 		}
 		http.NotFound(w, r)
@@ -124,13 +123,18 @@ func TestDeviceJoinAgainLeavesAKeyItAlreadyHas(t *testing.T) {
 	if out, err := execute(t, "--config", dir, "device", "join", "repo", "--none", "--hub", hub); err != nil {
 		t.Fatalf("%v\n%s", err, out)
 	}
+	first, err := os.ReadFile(filepath.Join(dir, "keys", "main.pub"))
+	if err != nil {
+		t.Fatal(err)
+	}
 	*calls = nil
 	out, err := execute(t, "--config", dir, "device", "join", "repo", "--none", "--hub", hub)
 	if err != nil {
 		t.Fatalf("a second join failed: %v\n%s", err, out)
 	}
-	if len(*calls) != 0 || !strings.Contains(out, "main: this computer already has its key") {
-		t.Fatalf("it made or authorized a key again: %+v\n%s", *calls, out)
+	if !strings.Contains(out, "main: this computer already has its key") || len(*calls) != 2 ||
+		!strings.Contains((*calls)[0].command, strings.TrimSpace(string(first))) {
+		t.Fatalf("a second join should keep the key and authorize it again: %+v\n%s", *calls, out)
 	}
 }
 
@@ -172,5 +176,49 @@ func TestTheAuthorizeCommandAddsTheKeyOnceAndPrivately(t *testing.T) {
 	}
 	if info, _ := os.Stat(filepath.Join(home, ".ssh")); info.Mode().Perm() != 0o700 {
 		t.Fatalf(".ssh is %v", info.Mode().Perm())
+	}
+}
+
+func TestDeviceJoinFailsWhenAWorkspaceDoesNotAuthorizeTheKey(t *testing.T) {
+	body, hub := joinFixture(t, "/home/someone-else/.config/devmachine/keys/main")
+	stubJoin(t, body)
+	t.Cleanup(swap(&hubRun, func(_ context.Context, _, workspace, _ string) (sessions.ExecResult, error) {
+		if workspace == "bob" {
+			return sessions.ExecResult{ExitCode: 1, Output: "read-only home"}, nil
+		}
+		return sessions.ExecResult{}, nil
+	}))
+	dir := filepath.Join(t.TempDir(), "devmachine")
+
+	out, err := execute(t, "--config", dir, "device", "join", "repo", "--none", "--hub", hub)
+	if err == nil || !strings.Contains(err.Error(), "1 workspace(s)") || !strings.Contains(out, "bob: not authorized") {
+		t.Fatalf("a refused authorization was reported as success: %v\n%s", err, out)
+	}
+}
+
+func TestDeviceJoinWithNoHubSaysNothingWasAuthorized(t *testing.T) {
+	body, _ := joinFixture(t, "/home/someone-else/.config/devmachine/keys/main")
+	calls := stubJoin(t, body)
+	dir := filepath.Join(t.TempDir(), "devmachine")
+
+	out, err := execute(t, "--config", dir, "device", "join", "repo", "--none")
+	if err == nil || len(*calls) != 0 || !strings.Contains(out, "no hub to ask") {
+		t.Fatalf("no hub, yet: %v %+v\n%s", err, *calls, out)
+	}
+}
+
+func TestATrustedSentinelKeyIsNotAPrincipal(t *testing.T) {
+	t.Setenv(device.EnvVar, t.TempDir())
+	dir := t.TempDir()
+	stateDir, _ := device.Dir()
+	line, err := device.PublicKey(stateDir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := auth.Write(dir, auth.File{Format: 1, Devices: []auth.Device{{Name: "box", Role: auth.Sentinel, Key: line}}}); err != nil {
+		t.Fatal(err)
+	}
+	if ok, _ := alreadyTrusted(dir); ok {
+		t.Fatal("a sentinel's entry counted as this device being a principal")
 	}
 }

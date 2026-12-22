@@ -34,6 +34,9 @@ export GIT_CONFIG_GLOBAL="$SCENARIO_DIR/gitconfig" GIT_CONFIG_NOSYSTEM=1
 printf '[user]\n\tname = operator\n\temail = operator@example.com\n[init]\n\tdefaultBranch = main\n' >"$GIT_CONFIG_GLOBAL"
 
 cleanup_layer() {
+  if [ -d "$SCENARIO_DIR/operator-keys" ] && [ ! -e "$DEVMACHINE_CONFIG/keys" ]; then
+    mv "$SCENARIO_DIR/operator-keys" "$DEVMACHINE_CONFIG/keys"
+  fi
   destroy_accept_vm "$VM" || echo "could not delete $VM: remove it with limactl delete -f $VM" >&2
   if [ "${KEEP_ACCEPT_VM:-0}" = 1 ]; then
     printf 'keeping %s\n' "$SCENARIO_DIR" >&2

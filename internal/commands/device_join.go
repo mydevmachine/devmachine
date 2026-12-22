@@ -12,12 +12,14 @@ import (
 	"os/exec"
 	"path/filepath"
 	"strings"
+	"time"
 
 	"github.com/mydevmachine/devmachine/internal/auth"
 	"github.com/mydevmachine/devmachine/internal/config"
 	"github.com/mydevmachine/devmachine/internal/device"
 	"github.com/mydevmachine/devmachine/internal/keys"
 	"github.com/mydevmachine/devmachine/internal/pair"
+	"github.com/mydevmachine/devmachine/internal/repo"
 	"github.com/mydevmachine/devmachine/internal/sessions"
 	"github.com/spf13/cobra"
 )
@@ -29,7 +31,7 @@ type deviceJoinOptions struct {
 
 // gitClone is the seam a test replaces so nothing is fetched.
 var gitClone = func(ctx context.Context, repository, dir string) error {
-	cmd := exec.CommandContext(ctx, "git", "clone", "--quiet", repository, dir)
+	cmd := exec.CommandContext(ctx, "git", "clone", "--quiet", "--", repository, dir)
 	var stderr bytes.Buffer
 	cmd.Stderr = &stderr
 	if err := cmd.Run(); err != nil {
@@ -136,8 +138,11 @@ func runDeviceJoin(cmd *cobra.Command, opts *options, repository string, o devic
 	} else if o.link != "" {
 		err = step("pair", "join", o.link)
 	} else {
-		if err = step("auth", "join"); err == nil {
-			pushConfig(cmd, opts)
+		if err = step("auth", "join"); err == nil && repo.IsRepo(dir) {
+			if err = repo.Push(cmd.Context(), dir); err != nil {
+				err = fmt.Errorf("this device is trusted in auth.yml, but the push failed, so no hub knows it yet: "+
+					"push the configuration, then run this again: %w", err)
+			}
 		}
 	}
 	if err != nil {
@@ -153,12 +158,16 @@ func runDeviceJoin(cmd *cobra.Command, opts *options, repository string, o devic
 			}
 		}
 	}
-	if split, err := config.Guarded(dir); err == nil && split {
+	split, err := config.Guarded(dir)
+	if err != nil {
+		return err
+	}
+	if split {
 		if hubURL == "" {
 			return errors.New("the configuration is split and names no hub address: run this again with " +
 				"--hub http://<a hub's tailnet address>:7533")
 		}
-		if err := waitTrusted(cmd.Context(), hubURL); err != nil {
+		if err := waitHubTrusts(cmd.Context(), hubURL); err != nil {
 			return err
 		}
 		if err := step("hub", "sync"); err != nil {
@@ -174,12 +183,15 @@ func runDeviceJoin(cmd *cobra.Command, opts *options, repository string, o devic
 		return err
 	}
 	if hubURL != "" {
-		if err := waitTrusted(cmd.Context(), hubURL); err != nil {
+		if err := waitHubTrusts(cmd.Context(), hubURL); err != nil {
 			return err
 		}
 	}
-	admins := authorizeMachines(cmd.Context(), out, dir, cfg, hubURL)
+	admins, missed := authorizeMachines(cmd.Context(), out, dir, cfg, hubURL)
 	printLeftToBring(out, admins)
+	if missed > 0 {
+		return fmt.Errorf("%d workspace(s) did not authorize this computer's key: run this again once the hub answers", missed)
+	}
 	return nil
 }
 
@@ -214,8 +226,11 @@ type adminLeft struct{ machine, user, public string }
 
 // authorizeMachines gives this computer a key for every machine it has none
 // for, and has each workspace authorize it through the hub.
-func authorizeMachines(ctx context.Context, out io.Writer, dir string, cfg config.Config, hubURL string) []adminLeft {
+// A key this computer already has is authorized again: the command adds a
+// line only when it is missing, and a join that stopped halfway must finish.
+func authorizeMachines(ctx context.Context, out io.Writer, dir string, cfg config.Config, hubURL string) ([]adminLeft, int) {
 	var left []adminLeft
+	missed := 0
 	for _, m := range cfg.Machines {
 		switch {
 		case m.Self || m.OtherDevice:
@@ -227,27 +242,38 @@ func authorizeMachines(ctx context.Context, out io.Writer, dir string, cfg confi
 			fmt.Fprintf(out, "%s logs in with whatever the SSH agent offers: nothing to make here.\n", m.Name)
 			continue
 		}
+		var public string
 		if _, err := os.Stat(m.KeyPath()); err == nil {
+			if public, err = keys.PublicFor(m.KeyPath()); err != nil {
+				fmt.Fprintf(out, "%s: cannot read this computer's key: %v\n", m.Name, err)
+				missed++
+				continue
+			}
 			fmt.Fprintf(out, "%s: this computer already has its key.\n", m.Name)
-			continue
+		} else {
+			path, made, err := keys.Generate(keys.Dir(dir), filepath.Base(m.Key))
+			if err != nil {
+				fmt.Fprintf(out, "%s: could not make a key: %v\n", m.Name, err)
+				missed++
+				continue
+			}
+			public = made
+			fmt.Fprintf(out, "%s: made a key for this computer at %s.\n", m.Name, path)
 		}
-		path, public, err := keys.Generate(keys.Dir(dir), filepath.Base(m.Key))
-		if err != nil {
-			fmt.Fprintf(out, "%s: could not make a key: %v\n", m.Name, err)
-			continue
-		}
-		fmt.Fprintf(out, "%s: made a key for this computer at %s.\n", m.Name, path)
 		for _, w := range cfg.WorkspacesOn(m.Name) {
 			if hubURL == "" {
 				fmt.Fprintf(out, "  %s: no hub to ask; authorize it from a computer that reaches it.\n", w.Name)
+				missed++
 				continue
 			}
 			result, err := hubRun(ctx, hubURL, w.Name, authorizeKeyCommand(public))
 			switch {
 			case err != nil:
 				fmt.Fprintf(out, "  %s: not authorized: %v\n", w.Name, err)
+				missed++
 			case result.ExitCode != 0:
 				fmt.Fprintf(out, "  %s: not authorized: exit %d: %s\n", w.Name, result.ExitCode, strings.TrimSpace(result.Output))
+				missed++
 			default:
 				fmt.Fprintf(out, "  %s: authorized.\n", w.Name)
 			}
@@ -256,7 +282,7 @@ func authorizeMachines(ctx context.Context, out io.Writer, dir string, cfg confi
 			left = append(left, adminLeft{machine: m.Name, user: m.User, public: public})
 		}
 	}
-	return left
+	return left, missed
 }
 
 // authorizeKeyCommand adds one line to the account's authorized_keys, once.
@@ -294,5 +320,26 @@ func alreadyTrusted(dir string) (bool, string) {
 		return false, ""
 	}
 	d, ok := f.Find(fingerprintOf(line))
-	return ok, d.Name
+	return ok && d.Role == auth.Principal, d.Name
+}
+
+// waitHubTrusts waits until the hub answers this device's signed requests.
+// It asks /v1/health, which every hub serves, rather than the pairing
+// endpoints, which a hub without pairing does not.
+func waitHubTrusts(ctx context.Context, hubURL string) error {
+	deadline := time.Now().Add(pairTrustWait)
+	for {
+		if signedJSON(ctx, hubURL, http.MethodGet, "/v1/health", nil, nil) == nil {
+			return nil
+		}
+		if time.Now().After(deadline) {
+			return fmt.Errorf("%s does not trust this device yet: the change that trusts it may not have reached it. "+
+				"Run this again in a minute", hubURL)
+		}
+		select {
+		case <-ctx.Done():
+			return ctx.Err()
+		case <-time.After(pairPoll):
+		}
+	}
 }
