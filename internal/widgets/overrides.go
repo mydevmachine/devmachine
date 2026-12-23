@@ -34,7 +34,7 @@ func EveryOverrideProblem(every string, entry Entry, known bool) string {
 	if known && source.Kind == SourceNone {
 		return "it reads nothing and runs only when pressed, so it takes no every"
 	}
-	if known && entry.View.Kind == ViewButton {
+	if known && Family(entry.View.Kind) == ViewButton {
 		return "a button runs its command when it is pressed, so it takes no every"
 	}
 	provider := known && source.Kind == SourceProvider

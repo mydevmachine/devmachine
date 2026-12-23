@@ -9,7 +9,7 @@ import (
 )
 
 // Engine is the version of the contract this CLI implements.
-const Engine = "1.9"
+const Engine = "1.10"
 
 // LastEngineWithoutPackageProviders is the newest engine that cannot run a
 // package provider, so a widget reading one must refuse it.
@@ -27,6 +27,10 @@ const LastEngineWithoutPermissionModes = "1.5"
 // what engine 1.9 added: the control, dashboard and agent views, the none
 // source kind and border on the web view. A widget using one must refuse it.
 const LastEngineWithoutControlViews = "1.8"
+
+// LastEngineWithoutPainelViews is the newest engine whose app knows none of
+// the PainelKit views engine 1.10 added. A widget using one must refuse it.
+const LastEngineWithoutPainelViews = "1.9"
 
 // How far the app trusts a package's widgets, from where the package came
 // from: the official release, your own folder, or a git address.
@@ -318,7 +322,7 @@ type Contract struct {
 	Formats         map[string]int               `json:"formats"`
 }
 
-// CurrentContract returns engine 1.9, built fresh on every call so no caller
+// CurrentContract returns engine 1.10, built fresh on every call so no caller
 // can change what another one reads.
 func CurrentContract() Contract {
 	appProvider := func(args map[string]Arg, returns map[string]string) Provider {
@@ -469,7 +473,7 @@ func CurrentContract() Contract {
 			Approval: TrustThirdParty,
 			Trust:    []string{TrustOfficial, TrustLocal, TrustThirdParty},
 		},
-		Views: map[string]View{
+		Views: addPainelViews(map[string]View{
 			"app.clock":               {Accepts: []string{"app/clock"}},
 			"app.summary":             {Accepts: []string{"app/summary"}, Grows: true},
 			"app.machines":            {Accepts: []string{"app/machines"}, Grows: true},
@@ -638,7 +642,7 @@ func CurrentContract() Contract {
 				"label":   {Type: FieldString},
 				"options": {Type: FieldList, Required: true, Min: 2, Max: 12, Fields: selectOption},
 			}},
-		},
+		}),
 		SourceKinds: []string{SourceProvider, SourceCommand, SourceURL, SourcePrompt, SourceSession, SourceNone},
 		Sources: map[string]SourceKind{
 			SourceProvider: {Fields: map[string]Field{
